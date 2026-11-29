@@ -46,3 +46,9 @@ npm run dev          # Starts on port 5000, proxies /api/v1/* to localhost:8080
 ## Companion Repo
 
 Backend: [airframesio/airwaves-os](https://github.com/airframesio/airwaves-os) - the OS + Rust manager
+
+## Release channels
+
+Every change flows dev -> beta -> stable: stable is never ahead of beta or dev,
+and anything that reaches stable also goes into beta and dev. Details are in
+[AGENTS.md](AGENTS.md); keep the two files in sync.
