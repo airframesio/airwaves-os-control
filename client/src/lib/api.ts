@@ -772,6 +772,12 @@ export interface CloudBackups {
   configured: boolean;
   limits: DeviceEntitlements["backups"];
   usage: { bytes: number; count: number };
+  /**
+   * Set when the account holds more than its plan includes (usually after a
+   * plan change): everything stays restorable until removeAfter, then what
+   * the plan does not include is removed.
+   */
+  grace?: { overLimitSince: string; removeAfter: string } | null;
   backups: CloudBackup[];
   error?: string;
 }
