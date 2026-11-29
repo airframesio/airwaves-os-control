@@ -206,7 +206,16 @@ export default function Dashboard() {
                       contentStyle={{ backgroundColor: "hsl(var(--popover))", borderColor: "hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
                       formatter={(v: number) => [v.toLocaleString("en-US"), "Messages"]}
                     />
-                    <Area type="monotone" connectNulls={false} dataKey="messages" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashMsgs)" />
+                    <Area
+                      type="monotone"
+                      connectNulls={false}
+                      dataKey="messages"
+                      stroke="hsl(var(--primary))"
+                      strokeWidth={2}
+                      fill="url(#dashMsgs)"
+                      // Right after a start there are only one or two hours with data: show them as points.
+                      dot={chartData.filter((p) => p.messages !== null).length <= 2 ? { r: 4, fill: "hsl(var(--primary))", strokeWidth: 0 } : false}
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
