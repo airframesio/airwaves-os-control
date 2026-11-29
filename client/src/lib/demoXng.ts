@@ -1,0 +1,77 @@
+// Demo only (VITE_AIRWAVES_DEMO): sample radios for the xng setup flow, one
+// of each situation the flow handles. Never shown on device builds.
+import type { XngRadiosResponse } from "@/lib/api";
+
+const VHF = ["airband", "acars", "vdl2", "hfdl", "adsb", "uat", "ais", "iridium", "std-c", "sonde"];
+
+export const DEMO_XNG_RADIOS: XngRadiosResponse = {
+  installed: false,
+  counting_minutes: 240,
+  radios: [
+    {
+      id: "usb-1-bus001-dev004",
+      name: "RTL-SDR Blog V4",
+      device_type: "rtl_sdr",
+      vendor_id: 0x0bda,
+      product_id: 0x2838,
+      serial: "00000101",
+      key: "00000101",
+      usb: "USB 1/4",
+      modes: VHF,
+      suggested_mode: "acars",
+      usage: { state: "free" },
+    },
+    {
+      id: "usb-1-bus001-dev005",
+      name: "RTL-SDR Blog V4",
+      device_type: "rtl_sdr",
+      vendor_id: 0x0bda,
+      product_id: 0x2838,
+      serial: "00000102",
+      key: "00000102",
+      usb: "USB 1/5",
+      modes: VHF,
+      suggested_mode: "vdl2",
+      usage: { state: "free" },
+    },
+    {
+      id: "usb-1-bus002-dev002",
+      name: "Airspy HF+ Discovery",
+      device_type: "airspy_hf",
+      vendor_id: 0x03eb,
+      product_id: 0x800c,
+      serial: "3b52ab5dac1e9b52",
+      key: "3b52ab5dac1e9b52",
+      usb: "USB 2/2",
+      modes: ["airband", "acars", "vdl2", "hfdl", "ais"],
+      suggested_mode: "hfdl",
+      usage: { state: "free" },
+    },
+    {
+      id: "usb-1-bus001-dev006",
+      name: "Nooelec NESDR Smart",
+      device_type: "rtl_sdr",
+      vendor_id: 0x0bda,
+      product_id: 0x2838,
+      serial: "00000201",
+      key: "00000201",
+      usb: "USB 1/6",
+      modes: VHF,
+      suggested_mode: "adsb",
+      usage: { state: "reclaimable", app_id: "dumpvdl2", app_name: "dumpvdl2", reason: "stopped" },
+    },
+    {
+      id: "usb-1-bus001-dev007",
+      name: "RTL-SDR Blog V3",
+      device_type: "rtl_sdr",
+      vendor_id: 0x0bda,
+      product_id: 0x2838,
+      serial: "00001090",
+      key: "00001090",
+      usb: "USB 1/7",
+      modes: VHF,
+      suggested_mode: "ais",
+      usage: { state: "in_use", app_id: "readsb", app_name: "readsb" },
+    },
+  ],
+};

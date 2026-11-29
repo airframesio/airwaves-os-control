@@ -92,9 +92,10 @@ export default function AppStore() {
     env?: Record<string, string>,
     imageTag?: string,
     feed?: FeedConfig,
+    reclaim?: string[],
   ) => {
     installMutation.mutate(
-      { appId: app.id, env, imageTag },
+      { appId: app.id, env, imageTag, reclaim },
       {
         onSuccess: () => {
           if (feed) {
@@ -357,8 +358,8 @@ export default function AppStore() {
           installMutation.isPending &&
           installMutation.variables?.appId === wizardApp?.id
         }
-        onConfirm={(env, imageTag, feed) =>
-          wizardApp && doInstall(wizardApp, env, imageTag, feed)
+        onConfirm={(env, imageTag, feed, reclaim) =>
+          wizardApp && doInstall(wizardApp, env, imageTag, feed, reclaim)
         }
       />
     </div>
