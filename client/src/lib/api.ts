@@ -862,6 +862,7 @@ export const backupsApi = {
 export interface Vehicle {
   id: string;
   callsign: string;
+  /** "aircraft", "ship", "sonde", "beacon", "mesh" or "iridium". Altitudes are in feet. */
   vehicle_type: string;
   lat: number;
   lng: number;
@@ -879,6 +880,23 @@ export interface Vehicle {
   category?: string;
   /** Aircraft: ICAO type designator, when known. */
   aircraft_type?: string;
+  /**
+   * The kind within vehicle_type: beacon mode ("sarsat", "dsc"), "ads-l",
+   * mesh protocol ("meshtastic", "meshcore") or Iridium message type.
+   */
+  subtype?: string;
+  /** Aircraft: registration, when known. */
+  registration?: string;
+  /** Aircraft: transponder code, when sent. */
+  squawk?: string;
+  /** Signal strength in dBFS, when the decoder reports it. */
+  rssi?: number;
+  /** Seconds since the last message, when the decoder reports it. */
+  seen?: number;
+  /** Recent positions as [lat, lng], oldest first. */
+  trail?: [number, number][];
+  /** Other fields worth showing (mesh hardware and hops, message counts, ...). */
+  details?: Record<string, unknown>;
 }
 
 export interface TrackingResponse {
