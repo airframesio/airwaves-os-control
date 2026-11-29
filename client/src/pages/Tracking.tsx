@@ -18,6 +18,7 @@ import { useNodeStore } from "@/lib/nodeStore";
 import { useTracking } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
+import { demoModeEnabled } from "@/lib/demoMode";
 import { loadExternalFeeds, parseAircraftJson } from "@/lib/externalFeeds";
 import { formatAltitude, useAltitudeUnit } from "@/lib/altitude";
 
@@ -482,7 +483,7 @@ export default function Tracking() {
         <h1 className="text-xl font-bold mb-1 flex items-center gap-2">
           <Navigation className="w-5 h-5 text-primary" />
           Live Tracking
-          <DemoBadge show={!isLive} />
+          <DemoBadge show={demoModeEnabled && !isLive} />
         </h1>
         <p className="text-xs text-muted-foreground mb-3">
           Connected to {activeNode.name}

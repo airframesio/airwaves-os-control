@@ -1,301 +1,300 @@
-import * as React from 'react';
+import * as React from "react";
+import { Link } from "wouter";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { Activity, ArrowUpRight, Cpu, Radio, Boxes, Thermometer, MemoryStick, Waves } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Activity, ArrowUpRight, Cpu, Radio, Server, Wifi, Globe, AlertCircle, CheckCircle2 } from "lucide-react";
-import { mockApps, mockDevices, mockSystems } from "@/lib/mockData";
-import { demoModeEnabled } from "@/lib/demoMode";
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { Link } from "wouter";
-import { useSystemStats, useContainers, useSystemOverview } from "@/hooks/useAirwavesApi";
+import { demoModeEnabled } from "@/lib/demoMode";
+import { demoMessageStats } from "@/lib/demoStats";
+import { mockSystems, mockDevices, mockApps } from "@/lib/mockData";
+import { compactNumber, formatUptime, messageTypeLabel, perMinute } from "@/lib/formatters";
+import {
+  useSystemOverview,
+  useSystemStats,
+  useContainers,
+  useMessageStats,
+  useFleetStatus,
+} from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
-import DemoBadge from "@/components/DemoBadge";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
+import DemoBadge from "@/components/DemoBadge";
 
-// Simulate consolidated data
-const aggregateData = [
-  { time: "00:00", msgs: 400 * mockSystems.length },
-  { time: "04:00", msgs: 300 * mockSystems.length },
-  { time: "08:00", msgs: 1200 * mockSystems.length },
-  { time: "12:00", msgs: 2400 * mockSystems.length },
-  { time: "16:00", msgs: 3100 * mockSystems.length },
-  { time: "20:00", msgs: 2800 * mockSystems.length },
-  { time: "24:00", msgs: 1500 * mockSystems.length },
-];
+type NodeRow = { id: string; name: string; ip: string; online: boolean; primary: boolean; lastSeen: string };
+
+function StatTile({
+  label,
+  value,
+  unit,
+  hint,
+  icon: Icon,
+}: {
+  label: string;
+  value: React.ReactNode;
+  unit?: string;
+  hint?: React.ReactNode;
+  icon: React.ComponentType<{ className?: string }>;
+}) {
+  return (
+    <Card className="gap-0 py-0">
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between text-muted-foreground">
+          <span className="text-xs font-medium uppercase tracking-wider">{label}</span>
+          <Icon className="w-4 h-4" />
+        </div>
+        <div className="mt-3 flex items-baseline gap-1.5">
+          <span className="text-3xl font-semibold tabular-nums tracking-tight">{value}</span>
+          {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
+        </div>
+        {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Meter({ label, value, icon: Icon }: { label: string; value: number | null; icon: React.ComponentType<{ className?: string }> }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-sm">
+        <span className="flex items-center gap-2 text-muted-foreground">
+          <Icon className="w-3.5 h-3.5" /> {label}
+        </span>
+        <span className="font-mono tabular-nums">{value === null ? "–" : `${Math.round(value)}%`}</span>
+      </div>
+      <Progress value={value ?? 0} className="h-1.5" />
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const apiAvailable = useApiStatus();
+  const demo = demoModeEnabled && !apiAvailable;
   const { data: overview } = useSystemOverview();
   const { data: liveStats } = useSystemStats();
   const { data: liveContainers } = useContainers();
-  const { liveStats: wsStats, connected: wsConnected } = useManagerEvents();
+  const { data: liveMessageStats, isError: statsMissing } = useMessageStats();
+  const { data: fleet } = useFleetStatus();
+  const { liveStats: wsStats } = useManagerEvents();
 
-  const activeApps = demoModeEnabled ? mockApps.filter(app => app.status === "running") : [];
-  const activeDevices = demoModeEnabled ? mockDevices.filter(dev => dev.status === "active") : [];
-
-  // Use overview for one-shot dashboard data, fall back to individual calls, then
-  // demo fixtures only for explicitly configured example deployments.
-  const totalApps = overview?.containers.airwaves_apps ?? liveContainers?.filter(c => c.state === "running").length ?? (demoModeEnabled ? activeApps.length * 2 + 1 : 0);
-  const totalDevices = overview?.hardware.sdr_devices ?? (demoModeEnabled ? activeDevices.length : 0);
-  const totalContainers = overview?.containers.running ?? liveContainers?.filter(c => c.state === "running").length ?? 0;
-  const fleetSystems = demoModeEnabled ? mockSystems : [
-    {
-      id: "local",
-      name: "Airwaves Core",
-      hostname: window.location.hostname,
-      ip: window.location.hostname,
-      status: apiAvailable ? "online" : "offline",
-      role: "primary",
-      mode: "standalone",
-      lastSeen: apiAvailable ? "Just now" : "-",
-    } as const,
-  ];
-  const onlineNodes = fleetSystems.filter(s => s.status === "online");
-  // Prefer WebSocket stats (real-time) > overview > REST poll > optional demo.
-  const cpuLoad = wsStats?.cpu_usage ?? overview?.stats.cpu_usage ?? liveStats?.cpu_usage ?? (demoModeEnabled ? 32 : 0);
-  const memLoad = wsStats?.memory_percent ?? overview?.stats.memory_percent ?? liveStats?.memory_percent ?? 0;
-  
-  // Live chart data
-  const [chartData, setChartData] = React.useState(
-    demoModeEnabled ? aggregateData : aggregateData.map((point) => ({ ...point, msgs: 0 })),
+  const messageStats = React.useMemo(
+    () => liveMessageStats ?? (demo ? demoMessageStats() : undefined),
+    [liveMessageStats, demo],
   );
-  const [globalRate, setGlobalRate] = React.useState(demoModeEnabled ? 580 : 0);
 
-  // Simulate live data updates
-  React.useEffect(() => {
-    if (!demoModeEnabled) return;
-    const interval = setInterval(() => {
-      // Update global rate
-      setGlobalRate(prev => {
-        const change = Math.floor(Math.random() * 40) - 20;
-        return Math.max(100, prev + change);
-      });
+  const runningApps =
+    overview?.containers.airwaves_apps ??
+    liveContainers?.filter((c) => c.state === "running" && c.name.startsWith("airwaves-")).length ??
+    (demo ? mockApps.filter((a) => a.installed && a.status === "running").length : 0);
+  const radios = overview?.hardware.sdr_devices ?? (demo ? mockDevices.filter((d) => d.status !== "disconnected").length : 0);
+  const cpu = wsStats?.cpu_usage ?? overview?.stats.cpu_usage ?? liveStats?.cpu_usage ?? (demo ? 32 : null);
+  const mem = wsStats?.memory_percent ?? overview?.stats.memory_percent ?? liveStats?.memory_percent ?? (demo ? 48 : null);
+  const disk = wsStats?.disk_percent ?? overview?.stats.disk_percent ?? liveStats?.disk_percent ?? (demo ? 21 : null);
+  const temp = wsStats?.temperature ?? overview?.stats.temperature ?? liveStats?.temperature ?? (demo ? 51 : null);
+  const info = overview?.info;
 
-      // Update chart data - shift and add new point
-      setChartData(prev => {
-        const newData = [...prev];
-        const lastItem = newData[newData.length - 1];
-        
-        // In a real app we'd shift properly, but for this visual we'll just jitter the values
-        // to look like they are updating live without changing the x-axis time labels constantly for now
-        // or we can make it feel more "alive" by updating the last few points
-        
-        return newData.map((item, index) => {
-           // Make the graph "breathe" a bit
-           if (index > 2) {
-             const jitter = Math.floor(Math.random() * 100) - 50;
-             return { ...item, msgs: Math.max(0, item.msgs + jitter) };
-           }
-           return item;
-        });
-      });
-    }, 2000);
+  const nodes: NodeRow[] = fleet
+    ? [fleet.local_node, ...fleet.peers].map((n) => ({
+        id: n.id,
+        name: n.name,
+        ip: n.ip,
+        online: n.status === "online",
+        primary: n.role === "primary",
+        lastSeen: n.last_seen,
+      }))
+    : demo
+      ? mockSystems.map((s) => ({ id: s.id, name: s.name, ip: s.ip, online: s.status === "online", primary: s.role === "primary", lastSeen: s.lastSeen }))
+      : apiAvailable
+        ? [{ id: "local", name: info?.hostname ?? window.location.hostname, ip: window.location.hostname, online: true, primary: true, lastSeen: "Now" }]
+        : [];
 
-    return () => clearInterval(interval);
-  }, []);
+  const chartData = (messageStats?.series ?? []).map((p) => ({
+    time: new Date(p.t).toLocaleTimeString("en-US", { hour: "numeric" }),
+    messages: p.total,
+  }));
+  const rate = messageStats?.per_minute.total ?? null;
+  const types = Object.entries(messageStats?.per_minute.by_type ?? {})
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const topRate = types[0]?.[1] ?? 1;
+  const sinceHours = messageStats ? (Date.now() - Date.parse(messageStats.since)) / 3_600_000 : 24;
 
   return (
-    <>
-      <div className="relative overflow-hidden rounded-3xl bg-card border border-border/50 shadow-2xl">
-        <div className="absolute inset-0 z-0 opacity-40">
-           <img src="/header-bg.png" alt="Header Background" className="w-full h-full object-cover" />
-           <div className="absolute inset-0 bg-gradient-to-r from-background via-background/80 to-transparent" />
+    <div className="space-y-8">
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="text-sm text-muted-foreground">Overview</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight flex items-center gap-3">
+            {info?.hostname ?? (demo ? "airwaves-core" : "Airwaves OS")}
+            <DemoBadge show={demo} />
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {info
+              ? `Airwaves OS ${info.airwaves_version} on ${info.model || info.airwaves_board}, up ${formatUptime(info.uptime)}`
+              : demo
+                ? "Airwaves OS on Raspberry Pi 5, up 4d 12h"
+                : apiAvailable
+                  ? "Connected"
+                  : "Waiting for the Airwaves OS manager on this device."}
+          </p>
         </div>
-        
-        <div className="relative z-10 p-8 md:p-10">
-          <div className="max-w-2xl">
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
-              <span className="text-primary">Airwaves</span> OS{" "}
-              <span className="inline-block align-middle ml-2"><DemoBadge show={demoModeEnabled && !apiAvailable} /></span>
-            </h1>
-            <p className="text-lg text-muted-foreground mb-8">
-              {apiAvailable || demoModeEnabled
-                ? `Fleet running with ${onlineNodes.length} node${onlineNodes.length === 1 ? "" : "s"} online, processing signals across ${totalDevices} devices.`
-                : "Connect to the Airwaves OS manager to view live system activity."}
-            </p>
-            <div className="flex flex-wrap gap-4">
-               <Button size="lg" className="shadow-lg shadow-primary/20" asChild>
-                  <Link href="/apps">Manage Apps</Link>
-               </Button>
-               <Button size="lg" variant="secondary" className="bg-background/50 backdrop-blur-md border border-white/10 hover:bg-background/70" asChild>
-                  <Link href="/apps">View Logs</Link>
-               </Button>
-               <div className="hidden md:flex items-center gap-2 text-muted-foreground text-sm ml-4 px-3 py-1 bg-background/30 backdrop-blur rounded-full border border-white/5">
-                  <span className="text-xs border border-border/50 rounded px-1.5 py-0.5 bg-background/50">Cmd</span>
-                  <span>+</span>
-                  <span className="text-xs border border-border/50 rounded px-1.5 py-0.5 bg-background/50">K</span>
-                  <span>to search</span>
-               </div>
-            </div>
-          </div>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/messages">Live messages</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/store">Add an app</Link>
+          </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Fleet Status Summary */}
-      <div className="flex flex-col gap-6">
-        <h2 className="text-xl font-semibold tracking-tight">Fleet Overview</h2>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="bg-card/50 backdrop-blur-sm">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Fleet Status</CardTitle>
-              <Globe className="h-4 w-4 text-primary" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{onlineNodes.length}/{fleetSystems.length}</div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                {fleetSystems.length - onlineNodes.length > 0 ? (
-                  <>
-                    <AlertCircle className="w-3 h-3 text-destructive" />
-                    {fleetSystems.length - onlineNodes.length} node offline
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                    All systems operational
-                  </>
-                )}
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-sm">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Total Devices</CardTitle>
-              <Radio className="h-4 w-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{totalDevices}</div>
-              <p className="text-xs text-muted-foreground">
-                Active across all nodes
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-sm">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Global Msg Rate</CardTitle>
-              <Activity className="h-4 w-4 text-orange-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold transition-all duration-500">~{globalRate}<span className="text-sm font-normal text-muted-foreground">/sec</span></div>
-              <p className="text-xs text-muted-foreground">
-                Aggregated throughput
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="bg-card/50 backdrop-blur-sm">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Avg Load</CardTitle>
-              <Cpu className="h-4 w-4 text-blue-400" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{Math.round(cpuLoad)}%</div>
-              <p className="text-xs text-muted-foreground">
-                Fleet average
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile
+          label="Messages"
+          icon={Activity}
+          value={rate === null ? "–" : perMinute(rate)}
+          unit="/ min"
+          hint={rate === null ? (statsMissing && apiAvailable ? "Update the manager to count messages" : "Not counting yet") : "Average of the last 5 minutes"}
+        />
+        <StatTile
+          label={sinceHours < 23.5 ? "Since start" : "Last 24 hours"}
+          icon={Waves}
+          value={messageStats ? compactNumber(messageStats.window.total) : "–"}
+          hint={messageStats && sinceHours < 23.5 ? `Counting for ${formatUptime(sinceHours * 3600)}` : "Decoded messages"}
+        />
+        <StatTile label="Radios" icon={Radio} value={radios} hint={radios === 1 ? "SDR connected" : "SDRs connected"} />
+        <StatTile label="Apps running" icon={Boxes} value={runningApps} hint={<Link href="/apps" className="hover:text-foreground">Manage apps →</Link>} />
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Activity Chart */}
-        <Card className="lg:col-span-2 border-border/50 bg-card/50 backdrop-blur-sm">
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Global Signal Activity</CardTitle>
-            <CardDescription>
-              Total messages decoded across all nodes over last 24h (Live)
-            </CardDescription>
+            <CardTitle>Decoded messages</CardTitle>
+            <CardDescription>Messages per hour from every decoder on this device and its paired nodes.</CardDescription>
           </CardHeader>
-          <CardContent className="pl-2">
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient id="colorMsgs" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <XAxis 
-                    dataKey="time" 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
-                    tickLine={false} 
-                    axisLine={false} 
-                  />
-                  <YAxis 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tickFormatter={(value) => `${value}`} 
-                  />
-                  <Tooltip 
-                    contentStyle={{ 
-                      backgroundColor: 'hsl(var(--card))', 
-                      borderColor: 'hsl(var(--border))',
-                      borderRadius: 'var(--radius)'
-                    }}
-                    itemStyle={{ color: 'hsl(var(--foreground))' }}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="msgs" 
-                    stroke="hsl(var(--primary))" 
-                    strokeWidth={2}
-                    fillOpacity={1} 
-                    fill="url(#colorMsgs)" 
-                    isAnimationActive={true}
-                    animationDuration={500}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+          <CardContent className="pl-0">
+            <div className="h-[280px] w-full">
+              {chartData.length ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ left: 0, right: 16, top: 8 }}>
+                    <defs>
+                      <linearGradient id="dashMsgs" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+                        <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
+                    <XAxis dataKey="time" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} interval={3} />
+                    <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => compactNumber(v)} />
+                    <Tooltip
+                      cursor={{ stroke: "hsl(var(--border))" }}
+                      contentStyle={{ backgroundColor: "hsl(var(--popover))", borderColor: "hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
+                      formatter={(v: number) => [v.toLocaleString("en-US"), "Messages"]}
+                    />
+                    <Area type="monotone" dataKey="messages" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashMsgs)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                  {apiAvailable ? "No message counts from this manager yet." : "Connect to the device to see activity."}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Nodes Status List */}
-        <Card className="border-border/50 bg-card/50 backdrop-blur-sm">
+        <Card>
           <CardHeader>
-            <CardTitle>Node Health</CardTitle>
-            <CardDescription>
-              Real-time status of paired systems
-            </CardDescription>
+            <CardTitle>By signal</CardTitle>
+            <CardDescription>Messages per minute right now.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-6">
-              {fleetSystems.map(sys => (
-                <div key={sys.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={cn(
-                      "w-2 h-2 rounded-full",
-                      sys.status === "online" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-destructive"
-                    )} />
-                    <div>
-                      <div className="font-medium text-sm flex items-center gap-2">
-                        {sys.name}
-                        {sys.role === "primary" && <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">Core</span>}
-                      </div>
-                      <div className="text-xs text-muted-foreground font-mono">{sys.ip}</div>
-                    </div>
+          <CardContent className="space-y-4">
+            {types.length ? (
+              types.slice(0, 7).map(([type, n]) => (
+                <div key={type} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
+                    <span>{messageTypeLabel(type)}</span>
+                    <span className="font-mono tabular-nums text-muted-foreground">{perMinute(n)}</span>
                   </div>
-                  <div className="text-right">
-                    <div className="text-sm font-medium">{sys.status === "online" ? "OK" : "DOWN"}</div>
-                    <div className="text-xs text-muted-foreground">{sys.lastSeen}</div>
+                  <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(4, (n / topRate) * 100)}%` }} />
                   </div>
                 </div>
-              ))}
-              
-              <div className="pt-4 mt-4 border-t border-border">
-                <Button variant="outline" className="w-full text-xs" asChild>
-                  <Link href="/systems">Manage Fleet <ArrowUpRight className="ml-2 w-3 h-3" /></Link>
-                </Button>
-              </div>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing decoded in the last few minutes.</p>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>System</CardTitle>
+            <CardDescription>
+              <Link href="/monitor" className="hover:text-foreground">Open the monitor →</Link>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Meter label="CPU" value={cpu} icon={Cpu} />
+            <Meter label="Memory" value={mem} icon={MemoryStick} />
+            <Meter label="Disk" value={disk} icon={Boxes} />
+            <div className="flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <Thermometer className="w-3.5 h-3.5" /> Temperature
+              </span>
+              <span className="font-mono tabular-nums">{temp === null || temp === undefined ? "–" : `${Math.round(temp)} °C`}</span>
             </div>
           </CardContent>
         </Card>
-      </div>
-    </>
+
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex-row items-start justify-between">
+            <div className="space-y-1.5">
+              <CardTitle>Nodes</CardTitle>
+              <CardDescription>This device and the nodes paired with it.</CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/systems">
+                Fleet <ArrowUpRight className="ml-1 w-3.5 h-3.5" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {nodes.length ? (
+              <ul className="divide-y divide-border">
+                {nodes.map((n) => (
+                  <li key={n.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          n.online ? "bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.15)]" : "bg-muted-foreground/40",
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-sm font-medium truncate">
+                          {n.name}
+                          {n.primary && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">This device</Badge>}
+                        </div>
+                        <div className="font-mono text-xs text-muted-foreground">{n.ip}</div>
+                      </div>
+                    </div>
+                    <div className="text-right text-xs text-muted-foreground">
+                      <div className={cn("text-sm", n.online ? "text-foreground" : "text-muted-foreground")}>{n.online ? "Online" : "Offline"}</div>
+                      <div>{n.lastSeen}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Not connected.</p>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+    </div>
   );
 }

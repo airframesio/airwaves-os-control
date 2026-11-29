@@ -466,19 +466,19 @@ export default function AppMetrics({
               Message Activity
             </CardTitle>
             <CardDescription>
-              Decoder rate when the app reports message output.
+              Messages per minute, averaged over the last 5 minutes.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
               <div className="flex items-end gap-2">
                 <span className="text-3xl font-bold">
-                  {app.messageRate ?? 0}
+                  {app.messageRate === undefined ? "–" : app.messageRate}
                 </span>
-                <span className="pb-1 text-sm text-muted-foreground">/s</span>
+                <span className="pb-1 text-sm text-muted-foreground">per minute</span>
               </div>
               <Progress
-                value={Math.min(100, (app.messageRate ?? 0) / 5)}
+                value={Math.min(100, (app.messageRate ?? 0) / 10)}
                 className="mt-3 h-1.5"
               />
             </div>
