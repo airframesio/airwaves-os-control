@@ -381,11 +381,10 @@ export default function Feeds() {
       {/* Header Section with Stats */}
       <div className="flex flex-col md:flex-row gap-6 md:items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">Data Feeds <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
+          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">Feeds <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
           <p className="text-muted-foreground mt-1 max-w-2xl">
-            Manage connections to external data aggregators and streams. Connect
-            your local receivers to global networks like FlightRadar24 and
-            Airframes.io.
+            Send what your apps decode to the community networks you choose, to
+            your own servers, or to other apps on your network.
           </p>
         </div>
 
@@ -683,7 +682,7 @@ export default function Feeds() {
           <EmptyState
             icon={ArrowUpRight}
             title="No feeds configured"
-            description="Connect your receivers to aggregators like Airframes.io or FlightRadar24 by adding your first feed."
+            description="Add a feed to share decoded data with a network or a server of your choice."
             action={
               <Button className="gap-2 mt-1" onClick={() => setIsAddOpen(true)}>
                 <Plus className="w-4 h-4" /> Add Feed
