@@ -7,6 +7,7 @@ import {
   Rss,
   Send,
   Settings,
+  UserRound,
   Menu,
   X,
   Terminal,
@@ -138,7 +139,8 @@ export default function AppLayout({ children }: SidebarProps) {
       title: "Sharing",
       items: [
         { label: "Feeds", icon: Rss, href: "/feeds" },
-        { label: "Airframes", icon: Send, href: "/airframes" },
+        { label: "Feed Airframes", icon: Send, href: "/airframes" },
+        { label: "Airframes account", icon: UserRound, href: "/account" },
       ],
     },
     {
