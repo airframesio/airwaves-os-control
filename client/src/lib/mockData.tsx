@@ -487,10 +487,18 @@ export interface Message {
   frequency: string;
   mode: string;
   signalLevel: number;
+  /** The device that received it. */
   source: string;
   content: string;
+  /** The decoder's own record (see lib/messageFields.ts for the shapes read). */
+  metadata?: unknown;
 }
 
+const acars = (tail: string, flight: string, label: string, text: string, msgno: string) => ({
+  mode: "2", tail, flight, label, text, msgno, block_id: "4", ack: "!",
+});
+
+/** Demo mode only: a handful of plausible messages from each kind of app. */
 export const mockMessages: Message[] = [
   {
     id: "msg-1",
@@ -499,9 +507,10 @@ export const mockMessages: Message[] = [
     appName: "acarsdec",
     frequency: "131.550 MHz",
     mode: "ACARS",
-    signalLevel: -12,
-    source: "N12345",
-    content: "ACARS mode: 2 label: 5U block_id: 4 msg_no: M03A flight_id: UA1234 message_content: /POS 3742N12224W"
+    signalLevel: -12.4,
+    source: "This device",
+    content: "N 44.203,W 86.546,31965,6, 290",
+    metadata: acars("N8778Q", "WN0680", "16", "N 44.203,W 86.546,31965,6, 290", "M03A"),
   },
   {
     id: "msg-2",
@@ -510,31 +519,46 @@ export const mockMessages: Message[] = [
     appName: "readsb",
     frequency: "1090 MHz",
     mode: "ADSB",
-    signalLevel: -5,
-    source: "A839B1",
-    content: "DF: 17 CA: 5 TC: 11 (Airborne Position) Altitude: 32000 ft Lat: 37.65 Lon: -122.31"
+    signalLevel: -5.2,
+    source: "This device",
+    content: "DF17 airborne position, 32,000 ft",
+    metadata: {
+      signal: { snr_db: 24.1 },
+      decode: { crc_ok: true },
+      body: { type: "mode_s", df: 17, icao: "a839b1", callsign: "UAL1234", altitude_ft: 32000, lat: 37.65, lon: -122.31, speed_kt: 452, track_deg: 128 },
+    },
   },
   {
     id: "msg-3",
     timestamp: "2026-01-03 14:30:15",
-    appId: "acarshub",
-    appName: "acarshub",
-    frequency: "N/A",
-    mode: "VDL2",
-    signalLevel: -8,
-    source: "G-ABCD",
-    content: "AVLC: 1 dst: Ground src: G-ABCD type: Data content: REQUEST DEPARTURE CLEARANCE"
-  },
-  {
-    id: "msg-4",
-    timestamp: "2026-01-03 14:30:22",
     appId: "dumpvdl2",
     appName: "dumpvdl2",
     frequency: "136.975 MHz",
     mode: "VDL2",
-    signalLevel: -15,
-    source: "Ground Station",
-    content: "XID: Handoff Request"
+    signalLevel: -18.6,
+    source: "This device",
+    content: "(2N39018W 77284OFF11112418101313--------(Z",
+    metadata: {
+      vdl2: {
+        freq: 136975000, sig_level: -18.6, noise_level: -41.2,
+        avlc: {
+          src: { addr: "A4F2C1", type: "Aircraft" },
+          acars: { reg: ".N412UA", flight: "UA0412", label: "15", blk_id: "2", ack: "!", mode: "2", msg_num: "S12A", msg_text: "(2N39018W 77284OFF11112418101313--------(Z" },
+        },
+      },
+    },
+  },
+  {
+    id: "msg-4",
+    timestamp: "2026-01-03 14:30:22",
+    appId: "acarsdec",
+    appName: "acarsdec",
+    frequency: "131.725 MHz",
+    mode: "ACARS",
+    signalLevel: -15.1,
+    source: "This device",
+    content: "/B3 ATLIAD 14 R1C G1273",
+    metadata: acars("N376DA", "DL1462", "5Z", "/B3 ATLIAD 14 R1C G1273", "M41A"),
   },
   {
     id: "msg-5",
@@ -543,9 +567,10 @@ export const mockMessages: Message[] = [
     appName: "AIS-Catcher",
     frequency: "162.025 MHz",
     mode: "AIS",
-    signalLevel: -2,
-    source: "MMSI 123456789",
-    content: "Type: 1 (Position Report Class A) Status: Under way using engine Speed: 12.5 kn Course: 185"
+    signalLevel: -2.3,
+    source: "This device",
+    content: "Position report, under way using engine, 12.5 kn",
+    metadata: { class: "AIS", type: 1, mmsi: 366998410, shipname: "PACIFIC STAR", lat: 37.80, lon: -122.42, speed: 12.5, course: 185 },
   },
   {
     id: "msg-6",
@@ -554,19 +579,13 @@ export const mockMessages: Message[] = [
     appName: "readsb",
     frequency: "1090 MHz",
     mode: "ADSB",
-    signalLevel: -6,
-    source: "C0FFEE",
-    content: "DF: 17 CA: 5 TC: 4 (Identification) Callsign: ACA789"
+    signalLevel: -6.0,
+    source: "This device",
+    content: "DF17 identification, ACA789",
+    metadata: {
+      signal: { snr_db: 19.8 },
+      decode: { crc_ok: true },
+      body: { type: "mode_s", df: 17, icao: "c0ffee", callsign: "ACA789" },
+    },
   },
-  {
-    id: "msg-7",
-    timestamp: "2026-01-03 14:30:42",
-    appId: "acarsdec",
-    appName: "acarsdec",
-    frequency: "131.550 MHz",
-    mode: "ACARS",
-    signalLevel: -10,
-    source: "N67890",
-    content: "ACARS mode: E label: Q0 block_id: 8 msg_no: M12B flight_id: DL456 message_content: LINK TEST"
-  }
 ];
