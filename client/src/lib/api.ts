@@ -612,8 +612,64 @@ export type AirframesSigninStatus =
   | "expired"
   | "none";
 
+export interface DeviceEntitlements {
+  plan: string;
+  paid: boolean;
+  backups: {
+    enabled: boolean;
+    quotaBytes: number;
+    maxPerDevice: number;
+    retentionDays: number;
+    maxBackupBytes: number;
+    logDays: number;
+  };
+  remote: { enabled: boolean; fleet: boolean };
+  analytics: { historyDays: number };
+  alerts: { offline: boolean; all: boolean; webhooks: boolean };
+}
+
+export interface AirframesLinkedStation {
+  id: number;
+  uuid: string;
+  ident: string;
+  status: string | null;
+  lastReportAt: string | null;
+}
+
+export interface AirframesDeviceFeed {
+  app?: string;
+  target?: string;
+  ident?: string;
+  state?: string;
+}
+
+/** GET /airframes/device: the device's link to an Airframes account. */
+export interface AirframesDevice {
+  linked: boolean;
+  revoked?: boolean;
+  error?: string;
+  device_id?: string;
+  device?: {
+    id: string;
+    name: string;
+    state: string;
+    osVersion: string | null;
+    lastHeartbeatAt: string | null;
+    station: AirframesLinkedStation | null;
+    heartbeat: { feeds?: AirframesDeviceFeed[] } | null;
+  };
+  account?: { username: string | null };
+  entitlements?: DeviceEntitlements;
+  stations?: AirframesLinkedStation[];
+}
+
+/** Where plans are managed: Airframes billing (no purchases on the device). */
+export const AIRFRAMES_BILLING_URL = "https://app.airframes.io/user/settings/billing";
+
 export const airframesApi = {
   account: () => apiFetch<AirframesAccount>("/airframes/account"),
+  device: (refresh = false) =>
+    apiFetch<AirframesDevice>(`/airframes/device${refresh ? "?refresh=1" : ""}`),
   startSignin: () =>
     apiFetch<AirframesSigninStart>("/airframes/signin/start", {
       method: "POST",
