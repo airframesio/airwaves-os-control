@@ -100,7 +100,28 @@ export interface System {
   mode: "standalone" | "processing";
   forwardingTarget?: string;
   lastSeen: string;
+  health?: NodeHealth;
 }
+
+/** What Fleet shows about a device's health (from its system overview). */
+export interface NodeHealth {
+  model?: string;
+  os?: string;
+  version?: string;
+  uptimeSeconds?: number;
+  cpuPercent?: number;
+  memoryPercent?: number;
+  diskPercent?: number;
+  temperature?: number | null;
+  appsRunning?: number;
+  appsTotal?: number;
+  radios?: number;
+  messagesPerMinute?: number;
+  messageSeries?: number[];
+}
+
+const wave = (base: number, n = 12) =>
+  Array.from({ length: n }, (_, i) => Math.max(0, Math.round(base * (1 + 0.35 * Math.sin(i / 1.7) + 0.15 * Math.cos(i * 1.3)))));
 
 export const mockSystems: System[] = [
   {
@@ -111,7 +132,12 @@ export const mockSystems: System[] = [
     status: "online",
     role: "primary",
     mode: "standalone",
-    lastSeen: "Just now"
+    lastSeen: "Just now",
+    health: {
+      model: "Raspberry Pi 5 Model B", os: "Debian GNU/Linux 13 (trixie)", version: "1.0.45",
+      uptimeSeconds: 4 * 86400 + 12 * 3600, cpuPercent: 38, memoryPercent: 54, diskPercent: 28, temperature: 52,
+      appsRunning: 5, appsTotal: 6, radios: 3, messagesPerMinute: 84.2, messageSeries: wave(420),
+    },
   },
   {
     id: "sys-2",
@@ -121,8 +147,13 @@ export const mockSystems: System[] = [
     status: "online",
     role: "secondary",
     mode: "processing",
-    forwardingTarget: "192.168.1.100",
-    lastSeen: "2 mins ago"
+    forwardingTarget: "sys-1",
+    lastSeen: "2 mins ago",
+    health: {
+      model: "Raspberry Pi 4 Model B", os: "Debian GNU/Linux 13 (trixie)", version: "1.0.44",
+      uptimeSeconds: 19 * 86400, cpuPercent: 71, memoryPercent: 63, diskPercent: 41, temperature: 67,
+      appsRunning: 2, appsTotal: 2, radios: 2, messagesPerMinute: 31.5, messageSeries: wave(160),
+    },
   },
   {
     id: "sys-3",
@@ -132,7 +163,8 @@ export const mockSystems: System[] = [
     status: "offline",
     role: "secondary",
     mode: "standalone",
-    lastSeen: "2 days ago"
+    lastSeen: "2 days ago",
+    health: { model: "Orange Pi 5", version: "1.0.41", radios: 1 },
   }
 ];
 

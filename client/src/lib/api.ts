@@ -971,6 +971,12 @@ export interface FleetNode {
   mode: string;
   forwarding_target?: string;
   last_seen: string;
+  /** The node's /system/overview, when it answered. */
+  overview?: SystemOverview;
+  /** Decoded messages per minute over the last few minutes. */
+  messages_per_minute?: number;
+  /** Messages per 5 minutes over the last hour, oldest first. */
+  message_series?: number[];
 }
 
 export interface FleetStatus {
