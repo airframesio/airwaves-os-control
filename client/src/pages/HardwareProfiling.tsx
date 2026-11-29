@@ -134,7 +134,9 @@ export default function HardwareProfiling() {
   const onError = (title: string) => (err: unknown) =>
     toast({ title, description: err instanceof Error ? err.message : String(err), variant: "destructive" });
 
-  const setStatus = (s: ProfilingStatus) => {
+  const setStatus = async (s: ProfilingStatus) => {
+    // A status poll started before the change must not overwrite it.
+    await queryClient.cancelQueries({ queryKey: ["profiling"], exact: true });
     queryClient.setQueryData(["profiling"], s);
     queryClient.invalidateQueries({ queryKey: ["profiling", "preview"] });
   };
@@ -146,8 +148,8 @@ export default function HardwareProfiling() {
   });
   const sendNow = useMutation({
     mutationFn: profilingApi.sendNow,
-    onSuccess: ({ result, status }) => {
-      setStatus(status);
+    onSuccess: async ({ result, status }) => {
+      await setStatus(status);
       toast(
         result.ok
           ? { title: "Report sent", description: "Thanks for helping with hardware advice." }
@@ -158,8 +160,8 @@ export default function HardwareProfiling() {
   });
   const forget = useMutation({
     mutationFn: profilingApi.forget,
-    onSuccess: ({ deleted, status }) => {
-      setStatus(status);
+    onSuccess: async ({ deleted, status }) => {
+      await setStatus(status);
       toast({
         title: "Sent reports deleted",
         description: `${deleted} report${deleted === 1 ? "" : "s"} removed.${status.enabled ? " Profiling continues with a new profile ID." : ""}`,
@@ -240,9 +242,15 @@ export default function HardwareProfiling() {
             <div className="space-y-0.5">
               <Label htmlFor="profiling-switch" className="text-base">Share hardware profiles</Label>
               <p className="text-sm text-muted-foreground">
-                {enabled
-                  ? `Sending one summary ${profilingIntervalLabel(status!.interval_hours).toLowerCase()} to ${host}.`
-                  : "Nothing is collected or sent while this is off."}
+                {!status
+                  ? statusQuery.isError
+                    ? `Could not read the device's profiling setting: ${statusQuery.error instanceof Error ? statusQuery.error.message : "unknown error"}.`
+                    : apiAvailable
+                      ? "Reading the device's setting…"
+                      : "The setting shows here once the device is reachable."
+                  : enabled
+                    ? `Sending one summary ${profilingIntervalLabel(status.interval_hours).toLowerCase()} to ${host}${status.linked && status.attach_device ? ", attached to your linked device" : ""}.`
+                    : "Nothing is collected or sent while this is off."}
               </p>
             </div>
             <Switch

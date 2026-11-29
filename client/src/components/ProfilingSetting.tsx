@@ -21,7 +21,7 @@ export default function ProfilingSetting({ apiAvailable }: { apiAvailable: boole
           {!status
             ? "Optional anonymous load reports that help recommend hardware."
             : status.enabled
-              ? `On. Sends an anonymous summary ${profilingIntervalLabel(status.interval_hours).toLowerCase()}.`
+              ? `On. Sends ${status.linked && status.attach_device ? "a summary attached to your linked device" : "an anonymous summary"} ${profilingIntervalLabel(status.interval_hours).toLowerCase()}.`
               : "Off. Nothing is collected or sent."}
         </p>
       </div>

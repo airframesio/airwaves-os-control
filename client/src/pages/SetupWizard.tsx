@@ -35,6 +35,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   const apiAvailable = useApiStatus();
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Network state
   const [wifiNetworks, setWifiNetworks] = useState<WifiNetwork[]>([]);
@@ -143,6 +144,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
       return;
     }
     setLoading(true);
+    setProfileError(null);
     try {
       const config = await configApi.get();
       const updated: AirwavesConfig = {
@@ -163,15 +165,21 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
         },
       };
       await configApi.update(updated);
-      if (shareProfiles) {
-        await profilingApi.update({ enabled: true, interval_hours: profileInterval });
-      }
     } catch {
       // Best effort
-    } finally {
-      setLoading(false);
-      onComplete();
     }
+    if (shareProfiles) {
+      try {
+        await profilingApi.update({ enabled: true, interval_hours: profileInterval });
+      } catch (err) {
+        // Stay in setup so the choice is not silently lost.
+        setLoading(false);
+        setProfileError(err instanceof Error ? err.message : String(err));
+        return;
+      }
+    }
+    setLoading(false);
+    onComplete();
   };
 
   return (
@@ -477,6 +485,19 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     </span>
                   </div>
                 </div>
+                {profileError && (
+                  <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-2" data-testid="profiling-setup-error">
+                    <p>
+                      Hardware profiling could not be turned on: {profileError}. The rest of the setup is saved.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" onClick={finishSetup} disabled={loading}>Try again</Button>
+                      <Button size="sm" variant="ghost" onClick={() => onComplete()} disabled={loading}>
+                        Continue without profiling
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </>
           )}
@@ -487,7 +508,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           <Button
             variant="ghost"
             onClick={() => setStep(s => s - 1)}
-            disabled={step === 0}
+            disabled={step === 0 || loading}
           >
             <ChevronLeft className="w-4 h-4 mr-1" /> Back
           </Button>
