@@ -1,0 +1,277 @@
+// Map layers for the Map page: basemaps, overlays, the icons for data types
+// the shared aircraft and marine sets don't cover, and the geometry the
+// overlays need (range rings, the range outline, day and night).
+
+// ── Basemaps ─────────────────────────────────────────────────────────────────
+
+export type BasemapId = "auto" | "dark" | "light" | "streets" | "satellite" | "terrain";
+
+export interface Basemap {
+  id: Exclude<BasemapId, "auto">;
+  label: string;
+  url: string;
+  attribution: string;
+  subdomains?: string;
+  maxNativeZoom?: number;
+  /** Map background behind the tiles while they load. */
+  background: string;
+  /** True when the tiles are dark, so labels and rings use light colors. */
+  dark: boolean;
+}
+
+const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+export const BASEMAPS: Basemap[] = [
+  {
+    id: "dark",
+    label: "Dark",
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    background: "#0f172a",
+    dark: true,
+  },
+  {
+    id: "light",
+    label: "Light",
+    url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    background: "#f8fafc",
+    dark: false,
+  },
+  {
+    id: "streets",
+    label: "Streets",
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    background: "#f2efe9",
+    dark: false,
+  },
+  {
+    // EOX Sentinel-2 cloudless 2016 is CC BY 4.0; later years are
+    // non-commercial only, so stay on 2016.
+    id: "satellite",
+    label: "Satellite",
+    url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
+    attribution:
+      '<a href="https://s2maps.eu">Sentinel-2 cloudless 2016</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2016, CC BY 4.0)',
+    maxNativeZoom: 14,
+    background: "#0b1320",
+    dark: true,
+  },
+  {
+    id: "terrain",
+    label: "Terrain",
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    attribution: `${OSM}, SRTM | style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)`,
+    subdomains: "abc",
+    maxNativeZoom: 17,
+    background: "#dfe7d5",
+    dark: false,
+  },
+];
+
+export const SEAMARKS = {
+  url: "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",
+  attribution: 'Sea marks &copy; <a href="https://www.openseamap.org">OpenSeaMap</a> contributors',
+};
+
+export function basemapFor(id: BasemapId, darkTheme: boolean): Basemap {
+  const resolved = id === "auto" ? (darkTheme ? "dark" : "light") : id;
+  return BASEMAPS.find((b) => b.id === resolved) ?? BASEMAPS[0];
+}
+
+// ── What the map shows ───────────────────────────────────────────────────────
+
+/** A kind of thing on the map, with its own row in the layers panel. */
+export type DataLayer = "aircraft" | "vessels" | "aids" | "sondes" | "beacons" | "mesh" | "iridium" | "external";
+
+export type Overlay = "trails" | "labels" | "station" | "rings" | "outline" | "daynight" | "seamarks";
+
+export interface MapLayerSettings {
+  basemap: BasemapId;
+  data: Record<DataLayer, boolean>;
+  overlays: Record<Overlay, boolean>;
+}
+
+export const DEFAULT_LAYERS: MapLayerSettings = {
+  basemap: "auto",
+  data: { aircraft: true, vessels: true, aids: true, sondes: true, beacons: true, mesh: true, iridium: true, external: true },
+  overlays: { trails: false, labels: false, station: true, rings: true, outline: false, daynight: false, seamarks: false },
+};
+
+const LAYERS_KEY = "airwaves.map.layers";
+
+export function loadLayerSettings(): MapLayerSettings {
+  try {
+    const raw = localStorage.getItem(LAYERS_KEY);
+    if (!raw) return DEFAULT_LAYERS;
+    const saved = JSON.parse(raw) as Partial<MapLayerSettings>;
+    return {
+      basemap: BASEMAPS.some((b) => b.id === saved.basemap) || saved.basemap === "auto" ? saved.basemap! : "auto",
+      data: { ...DEFAULT_LAYERS.data, ...(saved.data ?? {}) },
+      overlays: { ...DEFAULT_LAYERS.overlays, ...(saved.overlays ?? {}) },
+    };
+  } catch {
+    return DEFAULT_LAYERS;
+  }
+}
+
+export function saveLayerSettings(settings: MapLayerSettings) {
+  try {
+    localStorage.setItem(LAYERS_KEY, JSON.stringify(settings));
+  } catch {
+    // Private windows and full storage: the choice lasts for this visit.
+  }
+}
+
+// ── Icons the shared sets don't have ─────────────────────────────────────────
+// Drawn on the same 32 x 32 grid and in the same style as the aircraft and
+// marine sets: a light halo, a filled shape with a darker outline.
+
+const halo = (d: string) =>
+  `<g fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" opacity="0.92"><path d="${d}" stroke-width="2.5"/></g>`;
+const body = (d: string, fill: string, stroke: string) =>
+  `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="1.1" stroke-linejoin="round"/>`;
+const svg = (inner: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg>`;
+
+// A mesh radio: a round node with two arcs either side.
+const MESH_NODE = "M16 11.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z";
+const MESH_ARCS =
+  "M9.3 9.6a9.2 9.2 0 0 0 0 12.8l1.6-1.5a7 7 0 0 1 0-9.8ZM22.7 9.6l-1.6 1.5a7 7 0 0 1 0 9.8l1.6 1.5a9.2 9.2 0 0 0 0-12.8ZM5.7 6.2a14 14 0 0 0 0 19.6l1.6-1.5a11.8 11.8 0 0 1 0-16.6ZM26.3 6.2l-1.6 1.5a11.8 11.8 0 0 1 0 16.6l1.6 1.5a14 14 0 0 0 0-19.6Z";
+
+// An Iridium terminal fix: a diamond with a short antenna.
+const IRIDIUM =
+  "M16 7.5L24.5 16L16 24.5L7.5 16Z M15 2.5h2v5.2h-2Z";
+
+// A receiving station: a mast with radio waves either side.
+const STATION_MAST = "M16 9.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-1.4 7h2.8l3.6 13h-2.9L16 23.6l-2.1 5.9H11Z";
+const STATION_WAVES =
+  "M9.6 6.6a8.6 8.6 0 0 0 0 12.2l1.5-1.4a6.6 6.6 0 0 1 0-9.4ZM22.4 6.6l-1.5 1.4a6.6 6.6 0 0 1 0 9.4l1.5 1.4a8.6 8.6 0 0 0 0-12.2Z";
+
+export const MESH_COLOR = "#12b886";
+export const IRIDIUM_COLOR = "#f59f00";
+export const STATION_COLOR = "#c95cf5";
+
+export const MESH_ICON_SVG = svg(
+  halo(MESH_NODE) + halo(MESH_ARCS) + body(MESH_ARCS, MESH_COLOR, "#087f5b") + body(MESH_NODE, MESH_COLOR, "#087f5b"),
+);
+export const IRIDIUM_ICON_SVG = svg(halo(IRIDIUM) + body(IRIDIUM, IRIDIUM_COLOR, "#a35f00"));
+export const STATION_ICON_SVG = svg(
+  halo(STATION_WAVES) + halo(STATION_MAST) + body(STATION_WAVES, STATION_COLOR, "#6b1f8a") + body(STATION_MAST, STATION_COLOR, "#6b1f8a"),
+);
+
+// ── Geometry ─────────────────────────────────────────────────────────────────
+
+const R_EARTH_M = 6371008.8;
+export const METERS_PER_NM = 1852;
+const rad = (d: number) => (d * Math.PI) / 180;
+const deg = (r: number) => (r * 180) / Math.PI;
+
+/** Great-circle distance in meters. */
+export function distanceMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R_EARTH_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Initial bearing from a to b, 0 to 360 degrees. */
+export function bearingDegrees(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+
+/** The point `meters` from `from` along `bearing`, as [lat, lng]. */
+export function destination(from: { lat: number; lng: number }, bearing: number, meters: number): [number, number] {
+  const d = meters / R_EARTH_M;
+  const b = rad(bearing);
+  const lat1 = rad(from.lat);
+  const lng1 = rad(from.lng);
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b));
+  const lng2 = lng1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+  return [deg(lat2), ((deg(lng2) + 540) % 360) - 180];
+}
+
+/** A circle of `meters` around `center`, as a closed [lat, lng] ring. */
+export function circle(center: { lat: number; lng: number }, meters: number, steps = 96): [number, number][] {
+  return Array.from({ length: steps + 1 }, (_, i) => destination(center, (i * 360) / steps, meters));
+}
+
+/** Range rings in nautical miles that suit the farthest thing heard. */
+export function ringRadiiNm(maxMeters: number): number[] {
+  const maxNm = maxMeters / METERS_PER_NM;
+  if (maxNm > 260) return [100, 200, 300];
+  if (maxNm > 130) return [50, 100, 150, 200];
+  if (maxNm > 40) return [25, 50, 75, 100];
+  return [10, 20, 30, 40];
+}
+
+/** Bearing sectors of the range outline. */
+export const OUTLINE_SECTORS = 36;
+
+/** Farthest distance heard (meters) in each 10-degree sector around the station. */
+export type RangeOutline = number[];
+
+export function emptyOutline(): RangeOutline {
+  return new Array(OUTLINE_SECTORS).fill(0);
+}
+
+/** Widens the outline with positions heard; returns the same array when nothing changed. */
+export function extendOutline(
+  outline: RangeOutline,
+  station: { lat: number; lng: number },
+  points: { lat: number; lng: number }[],
+): RangeOutline {
+  let next: RangeOutline | null = null;
+  for (const p of points) {
+    const d = distanceMeters(station, p);
+    // Further than this is a bad position, not reception.
+    if (!(d > 0 && d < 750_000)) continue;
+    const s = Math.floor(bearingDegrees(station, p) / (360 / OUTLINE_SECTORS)) % OUTLINE_SECTORS;
+    if (d > (next ?? outline)[s]) {
+      next ??= [...outline];
+      next[s] = d;
+    }
+  }
+  return next ?? outline;
+}
+
+/**
+ * The outline as a closed [lat, lng] ring through the sectors where
+ * something was heard (empty sectors are skipped, not drawn back to the
+ * station). Null until three sectors have something.
+ */
+export function outlinePolygon(outline: RangeOutline, station: { lat: number; lng: number }): [number, number][] | null {
+  const step = 360 / OUTLINE_SECTORS;
+  const ring = outline.flatMap((d, i) => (d > 0 ? [destination(station, i * step + step / 2, d)] : []));
+  return ring.length >= 3 ? [...ring, ring[0]] : null;
+}
+
+/**
+ * The night side of the earth at `date`, as a [lat, lng] polygon for a
+ * Leaflet map (longitudes from -180 to 180).
+ */
+export function nightPolygon(date = new Date()): [number, number][] {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const n = jd - 2451545.0;
+  const L = (280.46 + 0.9856474 * n) % 360;
+  const g = rad((357.528 + 0.9856003 * n) % 360);
+  const lambda = rad(L + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+  const epsilon = rad(23.439 - 0.0000004 * n);
+  const decl = Math.asin(Math.sin(epsilon) * Math.sin(lambda));
+  const ra = Math.atan2(Math.cos(epsilon) * Math.sin(lambda), Math.cos(lambda));
+  const gmst = (18.697374558 + 24.06570982441908 * n) % 24;
+  // Longitude where the sun is overhead.
+  const sunLng = deg(ra) - gmst * 15;
+  const points: [number, number][] = [];
+  for (let lng = -180; lng <= 180; lng += 2) {
+    const ha = rad(lng - sunLng);
+    const lat = deg(Math.atan(-Math.cos(ha) / Math.tan(decl)));
+    points.push([lat, lng]);
+  }
+  // Close over the pole that is in darkness.
+  const darkPole = decl > 0 ? -90 : 90;
+  return [[darkPole, -180], ...points, [darkPole, 180]];
+}
