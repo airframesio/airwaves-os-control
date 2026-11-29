@@ -20,6 +20,14 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // The MapLibre worker ships as .mjs; serve it as .js so every web
+        // server (the gateway's nginx included) gives it a JavaScript type.
+        assetFileNames: (info) =>
+          info.names?.some((n) => n.endsWith(".mjs")) ? "assets/[name]-[hash].js" : "assets/[name]-[hash][extname]",
+      },
+    },
   },
   server: {
     // Local only by default: through the proxy the dev server reaches the

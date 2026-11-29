@@ -61,6 +61,7 @@ import { useNodeStore } from "@/lib/nodeStore";
 import { useTracking } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
+import BasemapLayer from "@/components/BasemapLayer";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { demoExtraVehicles } from "@/lib/demoTracking";
 import { loadExternalFeeds, parseAircraftJson } from "@/lib/externalFeeds";
@@ -885,14 +886,7 @@ export default function Tracking() {
             tracking={tracking}
             onStopTracking={() => setTracking(false)}
           />
-          <TileLayer
-            key={basemap.id}
-            attribution={basemap.attribution}
-            url={basemap.url}
-            {...(basemap.subdomains ? { subdomains: basemap.subdomains } : {})}
-            maxNativeZoom={basemap.maxNativeZoom ?? 19}
-            maxZoom={20}
-          />
+          <BasemapLayer basemap={basemap} />
           {layers.overlays.seamarks && <TileLayer url={SEAMARKS.url} attribution={SEAMARKS.attribution} maxZoom={20} maxNativeZoom={18} />}
 
           {layers.overlays.daynight && (
