@@ -12,6 +12,7 @@ import NotFound from "./pages/not-found";
 import Dashboard from "./pages/Dashboard";
 import AppStore from "./pages/AppStore";
 import FeedAirframes from "./pages/FeedAirframes";
+import AirframesAccount from "@/pages/AirframesAccount";
 import AppDetails from "./pages/AppDetails";
 import MyApps from "./pages/MyApps";
 import Devices from "./pages/Devices";
@@ -47,6 +48,7 @@ function Router() {
         <Route path="/devices" component={Devices} />
         <Route path="/devices/:id/config" component={DeviceConfig} />
         <Route path="/airframes" component={FeedAirframes} />
+        <Route path="/account" component={AirframesAccount} />
         <Route path="/feeds" component={Feeds} />
         <Route path="/systems" component={Systems} />
         <Route path="/updates" component={SystemUpdate} />
