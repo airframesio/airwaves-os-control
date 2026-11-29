@@ -248,10 +248,10 @@ export default function AirframesAccount() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <ShieldCheck className="h-7 w-7 text-primary" /> Airframes account
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+          Airframes account
         </h1>
-        <p className="text-muted-foreground mt-1">
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Optional. Airwaves OS works fully without an account, and feeds to every aggregator stay exactly as you set them.
           Linking adds sync with your Airframes devices and stations.
         </p>
