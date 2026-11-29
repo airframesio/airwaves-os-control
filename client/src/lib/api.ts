@@ -1070,3 +1070,50 @@ export async function isApiAvailable(): Promise<boolean> {
 
   return false;
 }
+
+// ---------- Hardware profiling (opt-in) ----------
+
+export interface ProfilingResult {
+  at: string;
+  ok: boolean;
+  status?: number;
+  error?: string;
+}
+
+export interface ProfilingStatus {
+  enabled: boolean;
+  interval_hours: number;
+  attach_device: boolean;
+  profile_id: string | null;
+  enabled_at: string | null;
+  last_sent_at: string | null;
+  intervals: number[];
+  /** Where reports go. */
+  endpoint: string;
+  /** The device is linked to an account (a report can be attached to it). */
+  linked: boolean;
+  collecting_since: string | null;
+  samples: number;
+  sample_seconds: number;
+  next_report_at: string | null;
+  last_result: ProfilingResult | null;
+}
+
+export interface ProfilingSettingsUpdate {
+  enabled?: boolean;
+  interval_hours?: number;
+  attach_device?: boolean;
+}
+
+export const profilingApi = {
+  status: () => apiFetch<ProfilingStatus>("/profiling"),
+  update: (settings: ProfilingSettingsUpdate) =>
+    apiFetch<ProfilingStatus>("/profiling", { method: "PUT", body: JSON.stringify(settings) }),
+  /** The exact JSON the next report would send. */
+  preview: () => apiFetch<Record<string, unknown>>("/profiling/preview"),
+  sendNow: () =>
+    apiFetch<{ result: ProfilingResult; status: ProfilingStatus }>("/profiling/send", { method: "POST" }),
+  /** Delete the reports already sent and start over with a new profile id. */
+  forget: () =>
+    apiFetch<{ deleted: number; status: ProfilingStatus }>("/profiling/forget", { method: "POST" }),
+};

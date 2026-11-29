@@ -14,6 +14,7 @@ import AppStore from "./pages/AppStore";
 import FeedAirframes from "./pages/FeedAirframes";
 import AirframesAccount from "@/pages/AirframesAccount";
 import Backups from "@/pages/Backups";
+import HardwareProfiling from "@/pages/HardwareProfiling";
 import AppDetails from "./pages/AppDetails";
 import MyApps from "./pages/MyApps";
 import Devices from "./pages/Devices";
@@ -51,6 +52,7 @@ function Router() {
         <Route path="/airframes" component={FeedAirframes} />
         <Route path="/account" component={AirframesAccount} />
         <Route path="/backups" component={Backups} />
+        <Route path="/profiling" component={HardwareProfiling} />
         <Route path="/feeds" component={Feeds} />
         <Route path="/systems" component={Systems} />
         <Route path="/updates" component={SystemUpdate} />

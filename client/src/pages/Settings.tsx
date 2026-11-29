@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
   Monitor, Shield, Network, Loader2, Wifi, WifiOff, Signal,
-  Download, Upload, HardDrive, RotateCcw, CheckCircle2, Power, DownloadCloud
+  Download, Upload, HardDrive, RotateCcw, CheckCircle2, Power, DownloadCloud, EyeOff
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -20,6 +20,7 @@ import { demoModeEnabled } from "@/lib/demoMode";
 import InstallToDisk from "@/components/InstallToDisk";
 import SshSetting from "@/components/SshSetting";
 import AutoUpdateSetting from "@/components/AutoUpdateSetting";
+import ProfilingSetting from "@/components/ProfilingSetting";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
 import { useToast } from "@/hooks/use-toast";
@@ -354,6 +355,19 @@ export default function Settings() {
             </div>
             <Separator />
             <AutoUpdateSetting apiAvailable={apiAvailable} />
+          </CardContent>
+        </Card>
+
+        {/* Privacy */}
+        <Card className="bg-card/50 backdrop-blur-sm border-border/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <EyeOff className="w-5 h-5 text-primary" /> Privacy
+            </CardTitle>
+            <CardDescription>What this device shares beyond the feeds you set up.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ProfilingSetting apiAvailable={apiAvailable} />
           </CardContent>
         </Card>
 
