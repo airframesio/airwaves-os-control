@@ -19,10 +19,10 @@ import {
 import { cn } from "@/lib/utils";
 
 const COMPONENT_LABELS: Record<string, { label: string; icon: typeof Server }> = {
-  manager: { label: "System Manager", icon: Server },
-  gateway: { label: "Control Panel", icon: LayoutGrid },
-  compose: { label: "System Configuration", icon: FileCog },
-  catalog: { label: "App Catalog", icon: Boxes },
+  manager: { label: "System manager", icon: Server },
+  gateway: { label: "Control panel", icon: LayoutGrid },
+  compose: { label: "System configuration", icon: FileCog },
+  catalog: { label: "App catalog", icon: Boxes },
 };
 
 function severityBadge(sev: Severity) {
@@ -270,7 +270,11 @@ export default function SystemUpdate() {
       {status?.error && (
         <Card className="bg-amber-500/5 border-amber-500/30">
           <CardContent className="py-3 text-sm text-amber-600 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4" /> Couldn't reach the update server: {status.error}
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Couldn't reach the update server, so Airwaves OS updates weren't checked.{" "}
+              <span className="text-amber-600/70">{status.error}</span>
+            </span>
           </CardContent>
         </Card>
       )}
@@ -325,7 +329,7 @@ export default function SystemUpdate() {
                 <CheckCircle2 className="w-5 h-5 text-primary" /> Installed
               </CardTitle>
               <CardDescription>
-                {status?.last_checked ? `Last checked ${new Date(status.last_checked).toLocaleString()}` : "Not checked yet"}
+                {status?.last_checked ? `Last checked ${new Date(status.last_checked).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : "Not checked yet"}
                 {inst?.channel ? ` • ${inst.channel} channel` : ""}
               </CardDescription>
             </div>
@@ -340,8 +344,8 @@ export default function SystemUpdate() {
         </CardHeader>
         <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
           <Field label="Airwaves OS" value={inst ? `${inst.os_version}${inst.os_codename ? ` (${inst.os_codename})` : ""}` : "—"} />
-          <Field label="System Manager" value={inst?.manager ?? "—"} />
-          <Field label="Control Panel" value={inst?.control_app ?? "—"} />
+          <Field label="System manager" value={inst?.manager ?? "—"} />
+          <Field label="Control panel" value={inst?.control_app ?? "—"} />
           <Field label="Config rev" value={inst ? `#${inst.compose}` : "—"} />
           <Field label="Catalog rev" value={inst ? `#${inst.catalog}` : "—"} />
         </CardContent>
@@ -356,9 +360,11 @@ export default function SystemUpdate() {
                 <DownloadCloud className="w-5 h-5 text-primary" /> Available updates
               </CardTitle>
               <CardDescription>
-                {status?.update_available
-                  ? "Updates are available for your device."
-                  : "Your device is up to date."}
+                {status?.error && !status?.update_available
+                  ? "Couldn't check Airwaves OS updates. Operating system packages are checked on the device."
+                  : status?.update_available
+                    ? "Updates are available for Airwaves OS."
+                    : "Airwaves OS is up to date."}
               </CardDescription>
             </div>
             {pendingComponents.length > 0 && (
@@ -367,7 +373,7 @@ export default function SystemUpdate() {
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {!status?.update_available && (
+          {!status?.update_available && !status?.error && (status?.os_packages_upgradable ?? 0) === 0 && !status?.major_upgrade && (
             <div className="flex items-center gap-2 text-sm text-emerald-500">
               <CheckCircle2 className="w-4 h-4" /> Everything is current.
             </div>
@@ -386,7 +392,7 @@ export default function SystemUpdate() {
                   <Package className="w-5 h-5 text-muted-foreground" />
                   <div>
                     <div className="font-medium text-sm">Operating system packages</div>
-                    <div className="text-xs text-muted-foreground">{status?.os_packages_upgradable} package(s) can be upgraded</div>
+                    <div className="text-xs text-muted-foreground">{status?.os_packages_upgradable} {status?.os_packages_upgradable === 1 ? "package" : "packages"} can be upgraded</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -435,9 +441,9 @@ export default function SystemUpdate() {
             <DialogTitle>Last update log</DialogTitle>
             <DialogDescription>
               {lastLog?.finished_at
-                ? `Finished ${new Date(lastLog.finished_at).toLocaleString()} — ${lastLog.state}`
+                ? `Finished ${new Date(lastLog.finished_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} — ${lastLog.state}`
                 : lastLog?.started_at
-                  ? `Started ${new Date(lastLog.started_at).toLocaleString()} — ${lastLog.state}`
+                  ? `Started ${new Date(lastLog.started_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} — ${lastLog.state}`
                   : "Most recent update run"}
             </DialogDescription>
           </DialogHeader>
@@ -468,10 +474,10 @@ export default function SystemUpdate() {
 function Header() {
   return (
     <div>
-      <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-        <DownloadCloud className="w-8 h-8 text-primary" /> System Update
+      <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+        Updates
       </h1>
-      <p className="text-muted-foreground mt-1">Keep Airwaves OS, the control panel, and the base system current.</p>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Keep Airwaves OS, the control panel, and the base system current.</p>
     </div>
   );
 }
@@ -496,6 +502,8 @@ function lastLogSummary(p: UpdateProgress): string {
 }
 
 function Field({ label, value }: { label: string; value: string }) {
+  // Development builds and hosts without a release file report "unknown".
+  if (/^unknown\b/i.test(value)) value = "Not reported";
   return (
     <div>
       <div className="text-xs text-muted-foreground">{label}</div>

@@ -118,33 +118,49 @@ export default function AppLayout({ children }: SidebarProps) {
     setMounted(true);
   }, []);
 
-  const mainNavItems = [
-    { label: "Dashboard", icon: LayoutDashboard, href: "/" },
-    { label: "Map", icon: Map, href: "/map" },
-    { label: "Live Messages", icon: MessageSquareText, href: "/messages" },
-    ...providedPageItems,
-  ];
-
-  const appNavItems = [
-    { label: "Feed Airframes", icon: Send, href: "/airframes" },
-    { label: "My Apps", icon: AppWindow, href: "/apps" },
-    { label: "App Catalog", icon: Globe, href: "/store" },
-  ];
-
-  const systemNavItems = [
-    { label: "Monitor", icon: Monitor, href: "/monitor" },
-    { label: "Devices", icon: Radio, href: "/devices" },
-    { label: "Fleet", icon: Server, href: "/systems" },
-    { label: "Feeds", icon: Rss, href: "/feeds" },
-    { label: "Updates", icon: DownloadCloud, href: "/updates" },
-    { label: "Backups", icon: Archive, href: "/backups" },
-    { label: "Airframes Account", icon: UserRound, href: "/account" },
-    { label: "Settings", icon: Settings, href: "/settings" },
+  // Grouped by what people come to do: watch traffic, run apps, share data
+  // with the networks they choose, and look after the device.
+  const navGroups: { title?: string; items: { label: string; icon: any; href: string }[] }[] = [
+    {
+      items: [
+        { label: "Overview", icon: LayoutDashboard, href: "/" },
+        { label: "Map", icon: Map, href: "/map" },
+        { label: "Live messages", icon: MessageSquareText, href: "/messages" },
+        ...providedPageItems,
+      ],
+    },
+    {
+      title: "Apps",
+      items: [
+        { label: "My apps", icon: AppWindow, href: "/apps" },
+        { label: "App catalog", icon: Globe, href: "/store" },
+      ],
+    },
+    {
+      title: "Sharing",
+      items: [
+        { label: "Feeds", icon: Rss, href: "/feeds" },
+        { label: "Feed Airframes", icon: Send, href: "/airframes" },
+        { label: "Airframes account", icon: UserRound, href: "/account" },
+      ],
+    },
+    {
+      title: "Device",
+      items: [
+        { label: "Radios", icon: Radio, href: "/devices" },
+        { label: "Monitor", icon: Monitor, href: "/monitor" },
+        { label: "Fleet", icon: Server, href: "/systems" },
+        { label: "Updates", icon: DownloadCloud, href: "/updates" },
+        { label: "Backups", icon: Archive, href: "/backups" },
+        { label: "Settings", icon: Settings, href: "/settings" },
+      ],
+    },
   ];
 
   // Helper function to render nav link
   const NavLink = ({ item }: { item: any }) => {
-    const isActive = location === item.href;
+    const isActive =
+      item.href === "/" ? location === "/" : location === item.href || location.startsWith(`${item.href}/`);
 
     if (collapsed) {
       return (
@@ -153,10 +169,10 @@ export default function AppLayout({ children }: SidebarProps) {
             <Link
               href={item.href}
               className={cn(
-                "flex items-center justify-center w-10 h-10 mx-auto rounded-md transition-all duration-200",
+                "flex items-center justify-center w-10 h-10 mx-auto rounded-lg transition-colors duration-150",
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm ring-1 ring-sidebar-border"
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground ring-1 ring-sidebar-border"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
               )}
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -179,17 +195,20 @@ export default function AppLayout({ children }: SidebarProps) {
       <Link
         href={item.href}
         className={cn(
-          "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-200",
+          "relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors duration-150",
           isActive
-            ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm ring-1 ring-sidebar-border"
-            : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
+            ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium ring-1 ring-sidebar-border"
+            : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
         )}
         onClick={() => setMobileMenuOpen(false)}
       >
+        {isActive && (
+          <span className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-sunset" />
+        )}
         <item.icon
           className={cn(
-            "w-5 h-5",
-            isActive ? "text-sidebar-primary" : "text-sidebar-foreground/50",
+            "w-[18px] h-[18px]",
+            isActive ? "text-sidebar-primary" : "text-sidebar-foreground/45",
           )}
         />
         {item.label}
@@ -226,11 +245,11 @@ export default function AppLayout({ children }: SidebarProps) {
         >
           <div
             className={cn(
-              "flex items-center gap-2 font-bold text-xl tracking-tight text-sidebar-primary w-full",
+              "flex items-center gap-2.5 font-semibold text-[17px] tracking-tight text-sidebar-foreground w-full",
               collapsed && "justify-center",
             )}
           >
-            <div className="w-8 h-8 flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 flex items-center justify-center shrink-0">
               <img
                 src={logoIcon}
                 alt="Airwaves OS Logo"
@@ -239,7 +258,9 @@ export default function AppLayout({ children }: SidebarProps) {
             </div>
             {!collapsed && (
               <div className="flex-1 min-w-0 animate-in fade-in duration-300">
-                <span className="truncate block">Airwaves OS</span>
+                <span className="truncate block">
+                  Airwaves <span className="text-sidebar-foreground/50 font-normal">OS</span>
+                </span>
               </div>
             )}
           </div>
@@ -279,14 +300,14 @@ export default function AppLayout({ children }: SidebarProps) {
               >
                 {!collapsed ? (
                   <>
-                    <span className="flex items-center gap-2 truncate">
+                    <span className="flex items-center gap-2 min-w-0">
                       <div
                         className={cn(
                           "w-2 h-2 rounded-full animate-pulse",
                           statusOnline ? "bg-emerald-500" : "bg-red-500",
                         )}
                       ></div>
-                      {activeNode.name}
+                      <span className="truncate">{activeNode.name}</span>
                     </span>
                     <ChevronsUpDown className="w-4 h-4 opacity-50 group-hover:opacity-100" />
                   </>
@@ -306,7 +327,7 @@ export default function AppLayout({ children }: SidebarProps) {
               side={collapsed ? "right" : "bottom"}
             >
               <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">
-                Switch System
+                Switch system
               </div>
               {nodes.map((node) => (
                 <DropdownMenuItem
@@ -339,32 +360,20 @@ export default function AppLayout({ children }: SidebarProps) {
               collapsed ? "px-2 flex flex-col items-center" : "px-3",
             )}
           >
-            {mainNavItems.map((item) => (
-              <NavLink key={item.href} item={item} />
-            ))}
-
-            {!collapsed && (
-              <div className="px-3 py-2 text-xs font-semibold text-sidebar-foreground/40 uppercase tracking-wider mt-6 mb-2">
-                Apps
+            {navGroups.map((group, i) => (
+              <div key={group.title ?? i} className={cn("space-y-0.5 w-full", collapsed && "flex flex-col items-center")}>
+                {group.title &&
+                  (collapsed ? (
+                    <div className="h-px w-8 bg-sidebar-border my-3" />
+                  ) : (
+                    <div className="px-3 pt-6 pb-1.5 text-[11px] font-medium text-sidebar-foreground/40 uppercase tracking-[0.08em]">
+                      {group.title}
+                    </div>
+                  ))}
+                {group.items.map((item) => (
+                  <NavLink key={item.href} item={item} />
+                ))}
               </div>
-            )}
-            {collapsed && (
-              <div className="h-px w-8 bg-sidebar-border/50 my-3" />
-            )}
-            {appNavItems.map((item) => (
-              <NavLink key={item.href} item={item} />
-            ))}
-
-            {!collapsed && (
-              <div className="px-3 py-2 text-xs font-semibold text-sidebar-foreground/40 uppercase tracking-wider mt-6 mb-2">
-                System
-              </div>
-            )}
-            {collapsed && (
-              <div className="h-px w-8 bg-sidebar-border/50 my-3" />
-            )}
-            {systemNavItems.map((item) => (
-              <NavLink key={item.href} item={item} />
             ))}
           </nav>
         </div>
@@ -410,15 +419,15 @@ export default function AppLayout({ children }: SidebarProps) {
               </div>
               <div className="h-1 bg-sidebar-border rounded-full overflow-hidden w-6">
                 <div
-                  className="h-full bg-purple-500 transition-all duration-1000 ease-in-out"
+                  className="h-full bg-[hsl(var(--sunset-3))] transition-all duration-1000 ease-in-out"
                   style={{ width: `${systemStats.ram}%` }}
                 ></div>
               </div>
             </div>
           ) : (
-            <div className="bg-sidebar-accent/30 rounded-lg p-3 text-xs text-sidebar-foreground/60">
+            <div className="rounded-lg border border-sidebar-border bg-sidebar-accent/40 p-3 text-xs text-sidebar-foreground/60">
               <div className="flex justify-between items-center mb-2">
-                <span>System Status</span>
+                <span>Device</span>
                 <span
                   className={cn(
                     "font-medium flex items-center gap-1.5",
@@ -451,7 +460,7 @@ export default function AppLayout({ children }: SidebarProps) {
                 </div>
                 <div className="h-1 bg-sidebar-border rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-purple-500 transition-all duration-1000 ease-in-out"
+                    className="h-full bg-[hsl(var(--sunset-3))] transition-all duration-1000 ease-in-out"
                     style={{ width: `${systemStats.ram}%` }}
                   ></div>
                 </div>
@@ -465,7 +474,7 @@ export default function AppLayout({ children }: SidebarProps) {
       <main className="flex-1 flex flex-col h-screen overflow-hidden relative">
         {/* Mobile Header */}
         <header className="h-16 lg:hidden flex items-center justify-between px-4 border-b border-border bg-background/50 backdrop-blur-md sticky top-0 z-30">
-          <div className="flex items-center gap-2 font-bold text-lg">
+          <div className="flex items-center gap-2 font-semibold text-lg tracking-tight">
             <div className="w-8 h-8 flex items-center justify-center overflow-hidden">
               <img
                 src={logoIcon}
@@ -487,7 +496,7 @@ export default function AppLayout({ children }: SidebarProps) {
         {/* Scrollable Area */}
         <div
           className={cn(
-            "flex-1 overflow-y-auto overflow-x-hidden relative",
+            "flex-1 overflow-y-auto overflow-x-hidden relative app-backdrop",
             location === "/map"
               ? "p-0"
               : location === "/apps"
@@ -497,7 +506,7 @@ export default function AppLayout({ children }: SidebarProps) {
         >
           <div
             className={cn(
-              "space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500",
+              "space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300",
               location === "/map"
                 ? "h-full"
                 : location === "/apps" || location === "/updates"

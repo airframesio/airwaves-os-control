@@ -16,6 +16,7 @@ import { Link } from "wouter";
 import { useEffect, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfig, useSystemInfo } from "@/hooks/useAirwavesApi";
+import { demoModeEnabled } from "@/lib/demoMode";
 import InstallToDisk from "@/components/InstallToDisk";
 import SshSetting from "@/components/SshSetting";
 import AutoUpdateSetting from "@/components/AutoUpdateSetting";
@@ -35,7 +36,7 @@ export default function Settings() {
   const queryClient = useQueryClient();
   const hostnameRef = useRef<HTMLInputElement>(null);
 
-  const hostname = config?.device?.hostname ?? "airwaves-station-1";
+  const hostname = config?.device?.hostname || sysInfo?.hostname || (demoModeEnabled ? "airwaves-station-1" : "");
   const osVersion = sysInfo?.airwaves_version ?? "1.0.0";
   const osCodename = sysInfo?.airwaves_codename;
   const osBuildInfo = sysInfo
@@ -82,9 +83,9 @@ export default function Settings() {
       // Persistently change the system hostname on the host; the manager also
       // mirrors it into config.json and restarts avahi/mDNS.
       await systemApi.setHostname(newHostname);
-      toast({ title: "Hostname Updated", description: `System hostname set to ${newHostname}.` });
+      toast({ title: "Hostname updated", description: `System hostname set to ${newHostname}.` });
     } catch (err) {
-      toast({ title: "Save Failed", description: String(err), variant: "destructive" });
+      toast({ title: "Save failed", description: String(err), variant: "destructive" });
     } finally {
       setSavingHostname(false);
     }
@@ -97,7 +98,7 @@ export default function Settings() {
       await systemApi.reboot();
       toast({ title: "Rebooting", description: "The device is restarting. This page will reconnect shortly." });
     } catch (err) {
-      toast({ title: "Reboot Failed", description: String(err), variant: "destructive" });
+      toast({ title: "Reboot failed", description: String(err), variant: "destructive" });
       setPowerAction(null);
     }
   };
@@ -107,9 +108,9 @@ export default function Settings() {
     setPowerAction("shutdown");
     try {
       await systemApi.shutdown();
-      toast({ title: "Shutting Down", description: "The device is powering off." });
+      toast({ title: "Shutting down", description: "The device is powering off." });
     } catch (err) {
-      toast({ title: "Shutdown Failed", description: String(err), variant: "destructive" });
+      toast({ title: "Shutdown failed", description: String(err), variant: "destructive" });
       setPowerAction(null);
     }
   };
@@ -136,7 +137,7 @@ export default function Settings() {
       setWifiPassword("");
       setWifiNetworks([]);
     } catch {
-      toast({ title: "Connection Failed", variant: "destructive" });
+      toast({ title: "Connection failed", variant: "destructive" });
     } finally { setWifiConnecting(false); }
   };
 
@@ -155,9 +156,9 @@ export default function Settings() {
       // Revoking right after click() can cancel the download in some
       // browsers, so give it time to start.
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast({ title: "Backup Downloaded" });
+      toast({ title: "Backup downloaded" });
     } catch {
-      toast({ title: "Backup Failed", variant: "destructive" });
+      toast({ title: "Backup failed", variant: "destructive" });
     } finally { setBackingUp(false); }
   };
 
@@ -176,9 +177,9 @@ export default function Settings() {
         // The restore can change any setting, feed or app, so refetch
         // everything instead of showing pre-restore values until they go stale.
         await queryClient.invalidateQueries();
-        toast({ title: "Restore Complete", description: "Configuration restored. Reboot recommended." });
+        toast({ title: "Restore complete", description: "Configuration restored. Reboot recommended." });
       } catch {
-        toast({ title: "Restore Failed", description: "Invalid backup file.", variant: "destructive" });
+        toast({ title: "Restore failed", description: "Invalid backup file.", variant: "destructive" });
       } finally { setRestoring(false); }
     };
     input.click();
@@ -187,8 +188,8 @@ export default function Settings() {
   return (
     <div className="space-y-8 max-w-4xl">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">System Settings</h1>
-        <p className="text-muted-foreground mt-1">Configure global preferences and system parameters.</p>
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Appearance, network, access and updates for this device.</p>
       </div>
 
       <div className="grid gap-6">
@@ -203,7 +204,7 @@ export default function Settings() {
           <CardContent>
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Interface Theme</Label>
+                <Label className="text-base">Interface theme</Label>
                 <p className="text-sm text-muted-foreground">Select your preferred color scheme.</p>
               </div>
               <ThemeSwitcher />
@@ -211,7 +212,7 @@ export default function Settings() {
             <Separator className="my-4" />
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
-                <Label htmlFor="altitude-unit" className="text-base">Altitude Units</Label>
+                <Label htmlFor="altitude-unit" className="text-base">Altitude units</Label>
                 <p className="text-sm text-muted-foreground">How aircraft altitudes are shown on the tracking map. Automatic follows your browser's region.</p>
               </div>
               <Select value={altitudeUnit} onValueChange={(v) => setAltitudeUnit(v as AltitudeUnit)}>
@@ -232,13 +233,13 @@ export default function Settings() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Network className="w-5 h-5 text-primary" /> Network & Host
+              <Network className="w-5 h-5 text-primary" /> Network & host
             </CardTitle>
             <CardDescription>Hostname, WiFi, and connection status.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-2">
-              <Label htmlFor="hostname">Device Hostname</Label>
+              <Label htmlFor="hostname">Device hostname</Label>
               <div className="flex gap-2">
                 <Input id="hostname" ref={hostnameRef} defaultValue={hostname} key={hostname} />
                 <Button onClick={handleSaveHostname} disabled={savingHostname}>
@@ -313,7 +314,7 @@ export default function Settings() {
 
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Manager Connection</Label>
+                <Label className="text-base">Manager connection</Label>
                 <p className="text-sm text-muted-foreground">Real-time link to system manager.</p>
               </div>
               <div className="flex items-center gap-2 text-sm">
@@ -337,7 +338,7 @@ export default function Settings() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-medium">Airwaves OS Core</div>
+                <div className="font-medium">Airwaves OS core</div>
                 <div className="text-sm text-muted-foreground">
                   Current: v{osVersion}{osCodename ? ` “${osCodename}”` : ""}
                 </div>
@@ -384,7 +385,7 @@ export default function Settings() {
             <Separator />
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base text-red-500">Power Off</Label>
+                <Label className="text-base text-red-500">Power off</Label>
                 <p className="text-sm text-muted-foreground">Shut down the device. Requires physical access to restart.</p>
               </div>
               <Button
@@ -392,7 +393,7 @@ export default function Settings() {
                 onClick={handleShutdown}
                 disabled={!apiAvailable || powerAction !== null}
               >
-                {powerAction === "shutdown" ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Power className="w-4 h-4 mr-2" /> Power Off</>}
+                {powerAction === "shutdown" ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Power className="w-4 h-4 mr-2" /> Power off</>}
               </Button>
             </div>
           </CardContent>
@@ -402,7 +403,7 @@ export default function Settings() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <HardDrive className="w-5 h-5 text-primary" /> Backup & Restore
+              <HardDrive className="w-5 h-5 text-primary" /> Backup & restore
             </CardTitle>
             <CardDescription>
               Export or import the manager's configuration as JSON. For a full encrypted backup with Wi-Fi, SSH keys and logs, use{" "}
@@ -412,7 +413,7 @@ export default function Settings() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Export Backup</Label>
+                <Label className="text-base">Export backup</Label>
                 <p className="text-sm text-muted-foreground">Download system config and catalog as JSON.</p>
               </div>
               <Button variant="outline" onClick={handleBackup} disabled={backingUp || !apiAvailable}>
@@ -434,12 +435,12 @@ export default function Settings() {
             <Separator />
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Reset Setup Wizard</Label>
+                <Label className="text-base">Reset setup wizard</Label>
                 <p className="text-sm text-muted-foreground">Show the first-boot setup wizard again.</p>
               </div>
               <Button variant="outline" onClick={() => {
                 localStorage.removeItem('airwaves_setup_complete');
-                toast({ title: "Setup Reset", description: "Reload the page to see the setup wizard." });
+                toast({ title: "Setup reset", description: "Reload the page to see the setup wizard." });
               }}>
                 <RotateCcw className="w-4 h-4 mr-2" /> Reset
               </Button>

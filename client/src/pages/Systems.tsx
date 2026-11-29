@@ -82,11 +82,11 @@ export default function Systems() {
         onSuccess: (node) => {
           setIsPairing(false);
           setNewSystemIp("");
-          toast({ title: "System Paired", description: `Paired with ${node.hostname} at ${newSystemIp}` });
+          toast({ title: "System paired", description: `Paired with ${node.hostname} at ${newSystemIp}` });
         },
         onError: (err) => {
           setIsPairing(false);
-          toast({ title: "Pairing Failed", description: String(err), variant: "destructive" });
+          toast({ title: "Pairing failed", description: String(err), variant: "destructive" });
         },
       });
     } else if (demoModeEnabled) {
@@ -98,7 +98,7 @@ export default function Systems() {
         }]);
         setIsPairing(false);
         setNewSystemIp("");
-        toast({ title: "System Paired", description: `Paired with ${newSystemIp}` });
+        toast({ title: "System paired", description: `Paired with ${newSystemIp}` });
       }, 2000);
     } else {
       toast({ title: "Manager disconnected", description: "Reconnect to Airwaves OS before pairing systems.", variant: "destructive" });
@@ -108,12 +108,12 @@ export default function Systems() {
   const handleRemove = (id: string) => {
     if (apiAvailable) {
       unpairMutation.mutate(id, {
-        onSuccess: () => toast({ title: "System Removed", description: "Node removed from fleet." }),
-        onError: (err) => toast({ title: "Remove Failed", description: String(err), variant: "destructive" }),
+        onSuccess: () => toast({ title: "System removed", description: "Node removed from fleet." }),
+        onError: (err) => toast({ title: "Remove failed", description: String(err), variant: "destructive" }),
       });
     } else if (demoModeEnabled) {
       setSystems(systems.filter(s => s.id !== id));
-      toast({ title: "System Removed", description: "Node removed from fleet." });
+      toast({ title: "System removed", description: "Node removed from fleet." });
     } else {
       toast({ title: "Manager disconnected", description: "Reconnect to Airwaves OS before removing systems.", variant: "destructive" });
     }
@@ -142,7 +142,7 @@ export default function Systems() {
     setSystems(updatedSystems);
     setIsConfigDialogOpen(false);
     toast({
-      title: "Configuration Saved",
+      title: "Configuration saved",
       description: `Node ${selectedSystem.name} updated successfully.`,
     });
   };
@@ -153,21 +153,21 @@ export default function Systems() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">System Fleet <DemoBadge show={demoModeEnabled && !liveSystems} /></h1>
-          <p className="text-muted-foreground mt-1">Manage multiple Airwaves OS instances from a single interface.</p>
+          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Fleet <DemoBadge show={demoModeEnabled && !liveSystems} /></h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Pair other Airwaves OS devices to see and manage them from here.</p>
         </div>
         
         <Dialog>
           <DialogTrigger asChild>
-            <Button className="gap-2 shadow-lg shadow-primary/20">
-              <Plus className="w-4 h-4" /> Pair New Node
+            <Button className="gap-2">
+              <Plus className="w-4 h-4" /> Pair a device
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Pair New System</DialogTitle>
+              <DialogTitle>Pair new system</DialogTitle>
               <DialogDescription>
                 Enter the IP address or hostname of the Airwaves OS instance you want to pair.
               </DialogDescription>
@@ -223,7 +223,7 @@ export default function Systems() {
             </div>
             <DialogFooter>
               <Button onClick={handlePair} disabled={!newSystemIp || isPairing}>
-                {isPairing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Pairing...</> : "Pair Device"}
+                {isPairing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Pairing…</> : "Pair device"}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -246,27 +246,21 @@ export default function Systems() {
       ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {systems.map(system => (
-          <Card key={system.id} className={cn(
-            "relative overflow-hidden transition-all hover:border-primary/50",
-            system.role === "primary" ? "bg-primary/5 border-primary/20" : "bg-card/50"
-          )}>
-            <div className={cn(
-              "absolute top-0 left-0 w-1 h-full",
-              system.status === "online" ? "bg-emerald-500" : "bg-muted"
-            )} />
-            
-            <CardHeader className="pl-6 pb-2">
+          <Card key={system.id} className="relative overflow-hidden transition-colors hover:border-primary/40">
+            <CardHeader className="pb-2">
               <div className="flex items-start justify-between">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <CardTitle className="text-lg">{system.name}</CardTitle>
                     {system.role === "primary" && (
-                      <Badge variant="outline" className="text-[10px] h-5 border-primary/30 text-primary bg-primary/5">
-                        Primary
+                      <Badge variant="secondary" className="h-5 text-[10px] font-medium">
+                        This device
                       </Badge>
                     )}
                   </div>
-                  <CardDescription className="font-mono text-xs">{system.ip}</CardDescription>
+                  {system.ip && system.ip !== "unknown" && (
+                    <CardDescription className="font-mono text-xs">{system.ip}</CardDescription>
+                  )}
                 </div>
                 
                 <DropdownMenu>
@@ -291,21 +285,21 @@ export default function Systems() {
               </div>
             </CardHeader>
             
-            <CardContent className="pl-6 pt-4 space-y-4">
+            <CardContent className="pt-4 space-y-4">
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="text-muted-foreground">Status</div>
                 <div className={cn(
                   "font-medium text-right flex justify-end items-center gap-1.5",
                   system.status === "online" ? "text-emerald-500" : "text-muted-foreground"
                 )}>
-                  <span className={cn("w-1.5 h-1.5 rounded-full", system.status === "online" ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground")} />
+                  <span className={cn("w-1.5 h-1.5 rounded-full", system.status === "online" ? "bg-emerald-500" : "bg-muted-foreground")} />
                   {system.status === "online" ? "Online" : "Offline"}
                 </div>
                 
                 <div className="text-muted-foreground">Hostname</div>
                 <div className="font-mono text-right text-xs truncate">{system.hostname}</div>
                 
-                <div className="text-muted-foreground">Last Seen</div>
+                <div className="text-muted-foreground">Last seen</div>
                 <div className="text-right text-xs">{system.lastSeen}</div>
 
                 <div className="text-muted-foreground">Mode</div>
@@ -322,7 +316,7 @@ export default function Systems() {
               {system.mode === "processing" && system.forwardingTarget && (
                 <div className="bg-blue-500/10 border border-blue-500/20 rounded-md p-3 text-xs">
                   <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-medium mb-1">
-                    <ArrowRight className="w-3.5 h-3.5" /> Forwarding Data
+                    <ArrowRight className="w-3.5 h-3.5" /> Forwarding data
                   </div>
                   <div className="text-muted-foreground truncate" title={system.forwardingTarget}>
                     To: <span className="font-mono text-foreground">{getSystemName(system.forwardingTarget)}</span>
@@ -332,12 +326,12 @@ export default function Systems() {
 
               <div className="pt-2">
                 <Button 
-                  className="w-full border-primary/20 hover:bg-primary/5" 
+                  className="w-full" 
                   variant="outline" 
                   disabled={system.status === "offline"}
                   onClick={() => openConfigureDialog(system)}
                 >
-                   <Cog className="w-4 h-4 mr-2" /> Configure Node
+                   <Cog className="w-4 h-4 mr-2" /> Configure
                 </Button>
               </div>
             </CardContent>
@@ -349,7 +343,7 @@ export default function Systems() {
       <Dialog open={isConfigDialogOpen} onOpenChange={setIsConfigDialogOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Configure Node: {selectedSystem?.name}</DialogTitle>
+            <DialogTitle>Configure node: {selectedSystem?.name}</DialogTitle>
             <DialogDescription>
               Set the operational mode and data flow for this system node.
             </DialogDescription>
@@ -377,7 +371,7 @@ export default function Systems() {
                 <RadioGroupItem value="processing" id="processing" className="mt-1" />
                 <div className="grid gap-1.5">
                   <Label htmlFor="processing" className="font-medium cursor-pointer">
-                    Processing Node
+                    Processing node
                   </Label>
                   <p className="text-sm text-muted-foreground">
                     Node processes signals but forwards all decoded data to another node. No local storage.
@@ -388,7 +382,7 @@ export default function Systems() {
 
             {nodeMode === "processing" && (
               <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300 bg-muted/30 p-4 rounded-md border border-border/50">
-                <Label htmlFor="target">Forwarding Target Node</Label>
+                <Label htmlFor="target">Forwarding target node</Label>
                 <Select value={forwardingTarget} onValueChange={setForwardingTarget}>
                   <SelectTrigger id="target" className="w-full bg-background/50">
                     <SelectValue placeholder="Select a destination node" />
@@ -422,7 +416,7 @@ export default function Systems() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsConfigDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSaveConfiguration} disabled={nodeMode === "processing" && !forwardingTarget}>
-              <Check className="w-4 h-4 mr-2" /> Save Configuration
+              <Check className="w-4 h-4 mr-2" /> Save configuration
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -433,7 +427,7 @@ export default function Systems() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <ArrowRight className="w-5 h-5 text-primary" /> Data Forwarding
+              <ArrowRight className="w-5 h-5 text-primary" /> Data forwarding
             </CardTitle>
             <CardDescription>
               Configure how decoded messages are shared between fleet nodes.
@@ -442,11 +436,11 @@ export default function Systems() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Forwarding Mode</Label>
+                <Label className="text-base">Forwarding mode</Label>
                 <p className="text-sm text-muted-foreground">
                   {fwdConfig?.mode === 'all' ? 'Forwarding all decoded messages' :
                    fwdConfig?.mode === 'selective' ? 'Forwarding selected decoders' :
-                   'Standalone mode (not forwarding)'}
+                   'Standalone: not forwarding'}
                 </p>
               </div>
               <Select
@@ -462,7 +456,7 @@ export default function Systems() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="disabled">Standalone</SelectItem>
-                  <SelectItem value="all">Forward All</SelectItem>
+                  <SelectItem value="all">Forward all</SelectItem>
                   <SelectItem value="selective">Selective</SelectItem>
                 </SelectContent>
               </Select>
@@ -472,7 +466,7 @@ export default function Systems() {
               <>
                 <Separator />
                 <div className="grid gap-2">
-                  <Label>Target Node IP</Label>
+                  <Label>Target node IP</Label>
                   <div className="flex gap-2">
                     <Input
                       placeholder="192.168.1.x"
@@ -498,19 +492,19 @@ export default function Systems() {
             {fwdStats && (fwdStats.messages_forwarded > 0 || fwdStats.messages_received > 0) && (
               <>
                 <Separator />
-                <div className="grid grid-cols-3 gap-4 text-center">
-                  <div>
-                    <div className="text-2xl font-bold text-emerald-500">{fwdStats.messages_forwarded}</div>
-                    <div className="text-xs text-muted-foreground">Forwarded</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-bold text-primary">{fwdStats.messages_received}</div>
-                    <div className="text-xs text-muted-foreground">Received</div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-bold text-destructive">{fwdStats.messages_failed}</div>
-                    <div className="text-xs text-muted-foreground">Failed</div>
-                  </div>
+                <div className="grid grid-cols-3 gap-4">
+                  {[
+                    { label: "Forwarded", value: fwdStats.messages_forwarded, bad: false },
+                    { label: "Received", value: fwdStats.messages_received, bad: false },
+                    { label: "Failed", value: fwdStats.messages_failed, bad: fwdStats.messages_failed > 0 },
+                  ].map((c) => (
+                    <div key={c.label}>
+                      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{c.label}</div>
+                      <div className={cn("mt-1 text-2xl font-semibold tabular-nums", c.bad && "text-red-500")}>
+                        {c.value.toLocaleString("en-US")}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </>
             )}

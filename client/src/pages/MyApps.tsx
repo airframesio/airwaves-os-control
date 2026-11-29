@@ -43,6 +43,7 @@ import {
   Menu,
   Plus,
   Save,
+  Boxes,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -80,7 +81,9 @@ import {
 } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
-import { LiveDataErrorNotice } from "@/components/DataStates";
+import { LiveDataErrorNotice, EmptyState } from "@/components/DataStates";
+import { PageHeader } from "@/components/PageHeader";
+import { Link } from "wouter";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
 import type { ConfigField, ContainerStats, SdrDevice } from "@/lib/api";
@@ -201,7 +204,7 @@ function ExternalFeedConfig() {
     }
     saveExternalFeeds(feeds);
     toast({
-      title: "Configuration Saved",
+      title: "Configuration saved",
       description: "External feed settings have been updated.",
     });
   };
@@ -229,7 +232,7 @@ function ExternalFeedConfig() {
   return (
     <div className="bg-card border border-border/50 rounded-xl p-6 space-y-6">
       <div>
-        <h3 className="text-lg font-medium mb-1">External Data Sources</h3>
+        <h3 className="text-lg font-medium mb-1">External data sources</h3>
         <p className="text-sm text-muted-foreground mb-4">
           Configure external aircraft.json feeds to visualize on the map.
           <br />
@@ -319,7 +322,7 @@ function ExternalFeedConfig() {
             onClick={addFeed}
             className="w-full border-dashed border-border/60 hover:border-primary/50 hover:bg-primary/5"
           >
-            <Plus className="w-4 h-4 mr-2" /> Add New Source
+            <Plus className="w-4 h-4 mr-2" /> Add new source
           </Button>
         </div>
       </div>
@@ -328,7 +331,7 @@ function ExternalFeedConfig() {
 
       <div className="flex justify-end">
         <Button onClick={handleSave} className="gap-2">
-          <Save className="w-4 h-4" /> Save Configuration
+          <Save className="w-4 h-4" /> Save configuration
         </Button>
       </div>
     </div>
@@ -560,7 +563,7 @@ function InstalledAppConfiguration({
             ) : (
               <Save className="w-4 h-4" />
             )}
-            Save & Restart
+            Save & restart
           </Button>
         </div>
       </div>
@@ -625,7 +628,7 @@ function InstalledAppConfiguration({
           <Separator />
           <div>
             <div className="mb-4">
-              <h4 className="text-sm font-semibold">Key Settings</h4>
+              <h4 className="text-sm font-semibold">Key settings</h4>
               <p className="mt-1 text-xs text-muted-foreground">
                 These fields come from catalog metadata and are applied as
                 container environment values.
@@ -656,14 +659,14 @@ function InstalledAppConfiguration({
       <div>
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <h4 className="text-sm font-semibold">Environment Variables</h4>
+            <h4 className="text-sm font-semibold">Environment variables</h4>
             <p className="mt-1 text-xs text-muted-foreground">
               Advanced values passed directly to the app container.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={addEnvRow}>
             <Plus className="w-4 h-4 mr-2" />
-            Add Variable
+            Add variable
           </Button>
         </div>
 
@@ -850,7 +853,7 @@ function ConfigFieldControl({
       ) : field.kind === "select" ? (
         <Select value={value} onValueChange={onChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Select..." />
+            <SelectValue placeholder="Select…" />
           </SelectTrigger>
           <SelectContent>
             {field.options.map((option) => (
@@ -1197,14 +1200,14 @@ export default function MyApps() {
       onSuccess: () => {
         removeAppFromList(appId);
         toast({
-          title: "App Uninstalled",
+          title: "App uninstalled",
           description: "The application has been removed.",
         });
       },
       onError: (err) => {
         queryClient.invalidateQueries({ queryKey: ["containers"] });
         toast({
-          title: "Uninstall Failed",
+          title: "Uninstall failed",
           description: err instanceof Error ? err.message : String(err),
           variant: "destructive",
         });
@@ -1236,7 +1239,7 @@ export default function MyApps() {
             return n;
           });
           toast({
-            title: "Action Failed",
+            title: "Action failed",
             description: String(err),
             variant: "destructive",
           });
@@ -1284,18 +1287,26 @@ export default function MyApps() {
 
   if (apps.length === 0) {
     return (
-      <div className="h-[calc(100vh-140px)] flex flex-col items-center justify-center text-center p-8 border border-dashed rounded-3xl bg-card/50">
-        <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mb-4">
-          <Activity className="w-8 h-8 text-muted-foreground" />
-        </div>
-        <h2 className="text-xl font-bold mb-2">No Apps Installed</h2>
-        <p className="text-muted-foreground max-w-sm mb-6">
-          You haven't installed any apps yet. Visit the App Catalog to discover
-          and install radio software.
-        </p>
-        <Button onClick={() => (window.location.href = "/store")}>
-          Go to App Catalog
-        </Button>
+      <div className="space-y-6">
+        <PageHeader
+          title="My apps"
+          description="Decoders and tools installed on this device, with their radios, feeds and logs."
+          actions={
+            <Button asChild>
+              <Link href="/store">Browse the catalog</Link>
+            </Button>
+          }
+        />
+        <EmptyState
+          icon={Boxes}
+          title="No apps installed yet"
+          description="Install a decoder from the catalog to start receiving. xng covers ACARS, VDL2, HFDL, AIS and more in one app."
+          action={
+            <Button asChild className="mt-1">
+              <Link href="/store">Open the app catalog</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -1312,16 +1323,16 @@ export default function MyApps() {
         )}
       >
         <div className="flex items-center justify-between px-1">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-3">My Apps <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
+          <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-3">My apps <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
           <Badge variant="outline" className="ml-auto">
-            {apps.length} Installed
+            {apps.length} installed
           </Badge>
         </div>
 
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search installed apps..."
+            placeholder="Search installed apps…"
             className="pl-9 bg-card border-border/60"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -1485,7 +1496,7 @@ export default function MyApps() {
                         <Radio className="w-3.5 h-3.5" />
                         {selectedApp.assignedDevice
                           ? selectedApp.assignedDevice
-                          : "No Device"}
+                          : "No device"}
                       </div>
                       <div className="px-2.5 py-1 rounded-md bg-muted/50 border border-border/50">
                         v{selectedApp.version}
@@ -1590,7 +1601,7 @@ export default function MyApps() {
                     value="logs"
                     className="h-full rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none font-medium"
                   >
-                    Live Logs
+                    Live logs
                   </TabsTrigger>
                   <TabsTrigger
                     value="config"
@@ -1679,7 +1690,7 @@ export default function MyApps() {
                       <Card className="bg-card/50 border-border/50">
                         <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
                           <CardTitle className="text-sm font-medium text-muted-foreground">
-                            Published Ports
+                            Published ports
                           </CardTitle>
                           <HardDrive className="w-4 h-4 text-orange-500" />
                         </CardHeader>
@@ -1704,7 +1715,7 @@ export default function MyApps() {
 
                     {/* Device Info */}
                     <div className="space-y-4">
-                      <h3 className="text-lg font-medium">Assigned Radio</h3>
+                      <h3 className="text-lg font-medium">Assigned radio</h3>
                       <Card className="bg-muted/30 border-dashed border-border">
                         <CardContent className="flex items-center gap-4 p-4">
                           <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
@@ -1754,7 +1765,7 @@ export default function MyApps() {
                           ) : (
                             <div className="flex-1">
                               <h4 className="font-semibold text-muted-foreground">
-                                No Device Assigned
+                                No device assigned
                               </h4>
                               <p className="text-sm text-muted-foreground">
                                 Assign an SDR during install, or reinstall the
@@ -1772,7 +1783,7 @@ export default function MyApps() {
                     {/* Recent Logs Preview */}
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <h3 className="text-lg font-medium">Recent Activity</h3>
+                        <h3 className="text-lg font-medium">Recent activity</h3>
                         <Button
                           variant="link"
                           size="sm"

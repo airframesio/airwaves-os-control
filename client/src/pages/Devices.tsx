@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import {
   AlertCircle,
+  Link2,
   Grid2X2,
   List,
   Loader2,
@@ -10,6 +11,7 @@ import {
   Settings2,
   Usb,
 } from "lucide-react";
+import { StatTile } from "@/components/PageHeader";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -144,8 +146,8 @@ export default function Devices() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Radio Devices</h1>
-          <p className="text-muted-foreground mt-1">Manage connected SDR hardware, aliases, and assignments.</p>
+          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Radios</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">The SDRs plugged into this device, what you have named them, and which app uses each one.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-lg border bg-card p-1">
@@ -170,32 +172,21 @@ export default function Devices() {
           </div>
           <Button variant="outline" className="gap-2" onClick={() => refetchDevices()}>
             {devicesFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Scan Devices
+            Scan for radios
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Detected SDRs</div>
-            <div className="mt-1 text-2xl font-semibold">{devices.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Assigned</div>
-            <div className="mt-1 text-2xl font-semibold">{assignedCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Needs Attention</div>
-            <div className={cn("mt-1 text-2xl font-semibold", conflictCount ? "text-amber-600" : "")}>
-              {conflictCount}
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatTile label="Detected" icon={Radio} value={devices.length} hint={devices.length === 1 ? "SDR plugged in" : "SDRs plugged in"} />
+        <StatTile label="In use" icon={Link2} value={assignedCount} hint="Assigned to an app" />
+        <StatTile
+          label="Needs attention"
+          icon={AlertCircle}
+          value={conflictCount}
+          tone={conflictCount ? "warn" : "default"}
+          hint={conflictCount ? "Claimed by more than one app" : "No conflicts"}
+        />
       </div>
 
       {!apiAvailable && !demoModeEnabled && (
@@ -216,7 +207,7 @@ export default function Devices() {
         <Card>
           <CardContent className="flex min-h-[220px] items-center justify-center gap-3 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin" />
-            Scanning SDR hardware...
+            Scanning for radios…
           </CardContent>
         </Card>
       ) : devices.length === 0 ? (
@@ -263,7 +254,7 @@ export default function Devices() {
                     <span className="font-mono text-xs">{device.vendorProduct ?? "demo"}</span>
                   </div>
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">Assigned App</span>
+                    <span className="text-muted-foreground">Assigned app</span>
                     {device.assignedApp ? (
                       <Badge variant="outline" className="max-w-[180px] truncate bg-primary/5 text-primary">
                         {device.assignedApp}
@@ -297,7 +288,7 @@ export default function Devices() {
                 <TableHead>Type</TableHead>
                 <TableHead>Serial</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Assigned App</TableHead>
+                <TableHead>Assigned app</TableHead>
                 <TableHead className="w-[130px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>

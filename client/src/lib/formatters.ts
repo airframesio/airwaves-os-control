@@ -38,3 +38,8 @@ export function formatUptime(seconds: number): string {
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
 }
+
+/** A node's name for use inside a sentence: the local node is "this device". */
+export function nodeInSentence(name: string): string {
+  return name === "This device" ? "this device" : name;
+}

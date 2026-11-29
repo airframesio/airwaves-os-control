@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { nodeInSentence } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -61,15 +62,22 @@ const formatUptime = (seconds: number): string => {
 };
 
 const WebTerminal = ({ hostname, apiAvailable }: { hostname: string; apiAvailable: boolean }) => {
-  const [history, setHistory] = useState<string[]>([
-    `Connecting to ${hostname}...`,
-    apiAvailable
-      ? "Connected to Airwaves OS Manager."
+  const banner = (live: boolean) => [
+    live
+      ? `Connected to ${hostname} through the Airwaves OS manager.`
       : demoModeEnabled
-        ? "Manager offline - using demo terminal."
-        : "Manager offline - commands disabled.",
-    "Type 'help' for a list of commands."
-  ]);
+        ? "Manager offline. Using the demo terminal."
+        : "Manager offline. Commands are disabled until it is back.",
+    "Type 'help' for a list of commands.",
+  ];
+  const [history, setHistory] = useState<string[]>(() => banner(apiAvailable));
+  // The connection is often still being checked when the page mounts: show
+  // the right banner once it is known, unless something was already typed.
+  const typed = useRef(false);
+  useEffect(() => {
+    if (!typed.current) setHistory(banner(apiAvailable));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiAvailable, hostname]);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -94,6 +102,7 @@ const WebTerminal = ({ hostname, apiAvailable }: { hostname: string; apiAvailabl
     if (!input.trim() || running) return;
 
     const cmd = input.trim();
+    typed.current = true;
 
     if (cmd.toLowerCase() === "clear") {
       setHistory([]);
@@ -253,13 +262,12 @@ export default function SystemMonitor() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-10">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <Monitor className="w-8 h-8 text-primary" />
-          System Monitor
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+          Monitor
           <DemoBadge show={demoModeEnabled && !(apiAvailable && realStats)} />
         </h1>
-        <p className="text-muted-foreground mt-1">
-          Real-time performance metrics for <span className="font-medium text-foreground">{activeNode.name}</span> <span className="text-muted-foreground/50 mx-1">•</span> <span className="font-mono text-sm">{stats.hostname}</span>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+          Live performance of {nodeInSentence(activeNode.name)} <span className="text-muted-foreground/50 mx-1">•</span> <span className="font-mono text-sm">{stats.hostname}</span>
         </p>
       </div>
 
@@ -285,7 +293,7 @@ export default function SystemMonitor() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <Activity className="w-4 h-4" /> Memory Usage
+              <Activity className="w-4 h-4" /> Memory usage
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -330,7 +338,7 @@ export default function SystemMonitor() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-              <HardDrive className="w-4 h-4" /> Disk Usage
+              <HardDrive className="w-4 h-4" /> Disk usage
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -348,7 +356,7 @@ export default function SystemMonitor() {
         <Card className="bg-card/50 backdrop-blur-sm border-border/50 lg:col-span-1 h-fit">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Server className="w-5 h-5 text-primary" /> System Information
+              <Server className="w-5 h-5 text-primary" /> System information
             </CardTitle>
             <CardDescription>Hardware and OS details</CardDescription>
           </CardHeader>
@@ -406,7 +414,7 @@ export default function SystemMonitor() {
              <div className="flex items-center justify-between">
                <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-primary" /> Active Processes
+                    <Activity className="w-5 h-5 text-primary" /> Active processes
                   </CardTitle>
                   <CardDescription>Resource usage by running applications</CardDescription>
                </div>
@@ -467,8 +475,8 @@ export default function SystemMonitor() {
                           <Server className="w-4 h-4 text-foreground/70" />
                         </div>
                         <div>
-                          <div className="font-semibold">System Overhead</div>
-                          <div className="text-xs text-muted-foreground">Kernel & OS Services</div>
+                          <div className="font-semibold">System overhead</div>
+                          <div className="text-xs text-muted-foreground">Kernel & OS services</div>
                         </div>
                       </div>
                     </TableCell>

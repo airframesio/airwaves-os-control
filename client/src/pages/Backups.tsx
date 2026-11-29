@@ -624,10 +624,10 @@ export default function Backups() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-          <Archive className="h-7 w-7 text-primary" /> Backups
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+          Backups
         </h1>
-        <p className="text-muted-foreground mt-1">
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Everything needed to bring this device back after a failed SD card or onto new hardware: settings, apps, Wi-Fi,
           SSH keys and recent logs.
         </p>

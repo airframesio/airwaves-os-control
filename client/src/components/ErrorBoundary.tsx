@@ -53,7 +53,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               size="sm"
               onClick={() => this.setState({ hasError: false, error: null })}
             >
-              <RefreshCw className="w-4 h-4 mr-2" /> Try Again
+              <RefreshCw className="w-4 h-4 mr-2" /> Try again
             </Button>
           </CardContent>
         </Card>

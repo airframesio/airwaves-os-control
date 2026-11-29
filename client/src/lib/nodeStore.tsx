@@ -91,7 +91,7 @@ const initialNodes: Node[] = [
 
 const localNode: Node = {
   id: 'local',
-  name: 'Airwaves Core (This Device)',
+  name: 'This device',
   hostname: typeof window !== 'undefined' ? window.location.hostname : 'airwaves-core',
   ip: typeof window !== 'undefined' ? window.location.hostname : '',
   status: 'offline',

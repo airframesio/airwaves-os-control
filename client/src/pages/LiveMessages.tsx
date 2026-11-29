@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { messageTypeLabel, nodeInSentence } from "@/lib/formatters";
 import { useState, useEffect } from "react";
 import { mockMessages, Message } from "@/lib/mockData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -198,29 +200,28 @@ export default function LiveMessages() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
-            <Activity className="w-8 h-8 text-primary" />
-            Live Messages
+          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+            Live messages
             <DemoBadge show={demoModeEnabled && !apiAvailable} />
           </h1>
-          <p className="text-muted-foreground mt-1">
-            Real-time decoded data stream for <span className="font-medium text-foreground">{activeNode.name}</span>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Messages decoded by every app on {nodeInSentence(activeNode.name)}
           </p>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <Badge variant="outline" className="hidden md:flex h-10 px-4 gap-2 text-sm font-normal">
-             <Monitor className="w-4 h-4 text-muted-foreground" />
-             {activeNode.hostname}
-          </Badge>
+          <span className="hidden md:inline-flex items-center gap-2 px-2 text-sm text-muted-foreground">
+            <span className={cn("h-2 w-2 rounded-full", isPaused ? "bg-muted-foreground/50" : "bg-emerald-500")} />
+            {isPaused ? "Paused" : "Live"}
+          </span>
           <Button 
             variant={isPaused ? "default" : "outline"}
             onClick={() => setIsPaused(!isPaused)}
             className="w-full md:w-auto"
           >
             {isPaused ? <Play className="w-4 h-4 mr-2" /> : <Pause className="w-4 h-4 mr-2" />}
-            {isPaused ? "Resume Feed" : "Pause Feed"}
+            {isPaused ? "Resume" : "Pause"}
           </Button>
         </div>
       </div>
@@ -228,14 +229,14 @@ export default function LiveMessages() {
       <Card className="bg-card/50 backdrop-blur-sm border-border/50">
         <CardHeader className="pb-3">
           <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <Filter className="w-4 h-4 text-muted-foreground" /> Filters
+            <CardTitle className="text-sm font-medium text-muted-foreground tabular-nums">
+              {filteredMessages.length.toLocaleString("en-US")} {filteredMessages.length === 1 ? "message" : "messages"}
             </CardTitle>
             <div className="flex flex-wrap gap-2 w-full md:w-auto">
               <div className="relative flex-1 md:w-64">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search content, source, freq..."
+                  placeholder="Search content, source, freq…"
                   className="pl-9 bg-background/50"
                   value={searchQuery}
                   onChange={(e) => {
@@ -252,7 +253,7 @@ export default function LiveMessages() {
                   <SelectValue placeholder="Application" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Apps</SelectItem>
+                  <SelectItem value="all">All apps</SelectItem>
                   {apps.map(app => (
                     <SelectItem key={app} value={messages.find(m => m.appName === app)?.appId || app}>{app}</SelectItem>
                   ))}
@@ -266,7 +267,7 @@ export default function LiveMessages() {
                   <SelectValue placeholder="Mode" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Modes</SelectItem>
+                  <SelectItem value="all">All modes</SelectItem>
                   {modes.map(mode => (
                     <SelectItem key={mode} value={mode}>{mode}</SelectItem>
                   ))}
@@ -280,7 +281,7 @@ export default function LiveMessages() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-[150px]">
-                  <DropdownMenuLabel>Toggle Columns</DropdownMenuLabel>
+                  <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuCheckboxItem
                     checked={visibleColumns.timestamp}
@@ -340,7 +341,7 @@ export default function LiveMessages() {
                   {visibleColumns.frequency && <TableHead className="w-[120px]">Frequency</TableHead>}
                   {visibleColumns.signal && <TableHead className="w-[80px]">Signal</TableHead>}
                   {visibleColumns.source && <TableHead className="w-[150px]">Source</TableHead>}
-                  {visibleColumns.details && <TableHead>Message Details</TableHead>}
+                  {visibleColumns.details && <TableHead>Message details</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -364,7 +365,7 @@ export default function LiveMessages() {
                         </TableCell>
                       )}
                       {visibleColumns.mode && (
-                        <TableCell className="font-medium text-sm">{msg.mode}</TableCell>
+                        <TableCell className="font-medium text-sm">{messageTypeLabel(msg.mode)}</TableCell>
                       )}
                       {visibleColumns.frequency && (
                         <TableCell className="font-mono text-xs">{msg.frequency}</TableCell>
@@ -373,7 +374,7 @@ export default function LiveMessages() {
                         <TableCell>
                           <div className="flex items-center gap-1.5 text-xs font-mono">
                             <Signal className="w-3 h-3 text-muted-foreground" />
-                            {msg.signalLevel}
+                            {msg.signalLevel.toFixed(1)}
                           </div>
                         </TableCell>
                       )}
@@ -475,7 +476,7 @@ export default function LiveMessages() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <FileText className="w-5 h-5 text-primary" />
-              Message Details
+              Message details
             </DialogTitle>
             <DialogDescription>
               Detailed view of captured packet data
@@ -509,15 +510,15 @@ export default function LiveMessages() {
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">
-                    <Signal className="w-3.5 h-3.5" /> Signal Level
+                    <Signal className="w-3.5 h-3.5" /> Signal level
                   </div>
-                  <div className="font-mono text-sm">{selectedMessage.signalLevel} dBFS</div>
+                  <div className="font-mono text-sm">{selectedMessage.signalLevel.toFixed(1)} dBFS</div>
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5" /> Mode
                   </div>
-                  <div className="font-medium text-sm">{selectedMessage.mode}</div>
+                  <div className="font-medium text-sm">{messageTypeLabel(selectedMessage.mode)}</div>
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">
@@ -530,7 +531,7 @@ export default function LiveMessages() {
               <Separator />
 
               <div className="space-y-2">
-                <h4 className="text-sm font-medium text-muted-foreground">Decoded Content</h4>
+                <h4 className="text-sm font-medium text-muted-foreground">Decoded content</h4>
                 <div className="bg-muted/50 p-4 rounded-md border border-border/50 font-mono text-sm whitespace-pre-wrap break-all">
                   {selectedMessage.content}
                 </div>

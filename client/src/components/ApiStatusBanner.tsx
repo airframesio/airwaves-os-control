@@ -40,10 +40,10 @@ export default function ApiStatusBanner() {
 
   if (isUpdating()) {
     return (
-      <div className="bg-primary/10 border-b border-primary/30 text-primary text-sm px-4 py-2 flex items-center justify-center gap-2">
+      <div className="mb-6 rounded-lg border border-primary/30 bg-primary/10 text-primary text-sm px-4 py-2.5 flex items-center gap-2">
         <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
         <span>
-          <span className="font-medium">Updating Airwaves OS</span> — the device is briefly unavailable and will reconnect automatically.
+          <span className="font-medium">Updating Airwaves OS.</span> The device is briefly unavailable and reconnects by itself.
         </span>
       </div>
     );
@@ -51,20 +51,20 @@ export default function ApiStatusBanner() {
 
   if (demoModeEnabled) {
     return (
-      <div className="bg-amber-500/10 border-b border-amber-500/30 text-amber-600 text-sm px-4 py-2 flex items-center justify-center gap-2">
+      <div className="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-sm px-4 py-2.5 flex items-center gap-2">
         <FlaskConical className="w-4 h-4 shrink-0" />
         <span>
-          Showing <span className="font-medium">demo data</span> — not connected to an Airwaves OS device.
+          <span className="font-medium">Demo.</span> Everything here is sample data. On a real device, this page shows your own radios and apps.
         </span>
       </div>
     );
   }
 
   return (
-    <div className="bg-destructive/10 border-b border-destructive/30 text-destructive text-sm px-4 py-2 flex items-center justify-center gap-2">
+    <div className="mb-6 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-sm px-4 py-2.5 flex items-center gap-2">
       <WifiOff className="w-4 h-4 shrink-0" />
       <span>
-        <span className="font-medium">Manager disconnected</span> — keeping the latest real data and retrying.
+        <span className="font-medium">Can't reach the device.</span> Showing the last data received and retrying.
       </span>
     </div>
   );

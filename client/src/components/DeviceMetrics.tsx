@@ -52,7 +52,7 @@ export default function DeviceMetrics() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Signal Strength (dBFS)</CardTitle>
+            <CardTitle className="text-sm font-medium">Signal strength (dBFS)</CardTitle>
             <CardDescription>Signal level over the last hour</CardDescription>
           </CardHeader>
           <CardContent>
@@ -94,7 +94,7 @@ export default function DeviceMetrics() {
 
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Device Temperature (°C)</CardTitle>
+            <CardTitle className="text-sm font-medium">Device temperature (°C)</CardTitle>
             <CardDescription>Thermal performance monitoring</CardDescription>
           </CardHeader>
           <CardContent>
@@ -142,7 +142,7 @@ export default function DeviceMetrics() {
 
       <Card className="bg-card/50 backdrop-blur-sm border-border/50">
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Throughput Stability (MSPS)</CardTitle>
+          <CardTitle className="text-sm font-medium">Throughput stability (MSPS)</CardTitle>
           <CardDescription>Sample rate consistency check</CardDescription>
         </CardHeader>
         <CardContent>
