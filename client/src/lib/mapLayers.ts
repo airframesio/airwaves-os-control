@@ -9,7 +9,10 @@ export type BasemapId = "auto" | "dark" | "light" | "streets" | "satellite" | "t
 export interface Basemap {
   id: Exclude<BasemapId, "auto">;
   label: string;
-  url: string;
+  /** Raster tile URL template, for raster basemaps. */
+  url?: string;
+  /** MapLibre style URL, for vector basemaps (drawn by maplibre-gl). */
+  style?: string;
   attribution: string;
   subdomains?: string;
   maxNativeZoom?: number;
@@ -20,29 +23,33 @@ export interface Basemap {
 }
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const OPENFREEMAP = `<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from ${OSM}`;
 
 export const BASEMAPS: Basemap[] = [
+  // OpenFreeMap: free vector tiles from OpenStreetMap, no key and no
+  // usage limits, also used by the other Airframes maps. (CARTO's
+  // basemaps showed "API key required" tiles on devices.)
   {
     id: "dark",
     label: "Dark",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    style: "https://tiles.openfreemap.org/styles/dark",
+    attribution: OPENFREEMAP,
     background: "#0f172a",
     dark: true,
   },
   {
     id: "light",
     label: "Light",
-    url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    style: "https://tiles.openfreemap.org/styles/positron",
+    attribution: OPENFREEMAP,
     background: "#f8fafc",
     dark: false,
   },
   {
     id: "streets",
     label: "Streets",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    attribution: `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+    style: "https://tiles.openfreemap.org/styles/liberty",
+    attribution: OPENFREEMAP,
     background: "#f2efe9",
     dark: false,
   },
