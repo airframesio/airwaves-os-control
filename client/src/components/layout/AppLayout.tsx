@@ -296,14 +296,14 @@ export default function AppLayout({ children }: SidebarProps) {
               >
                 {!collapsed ? (
                   <>
-                    <span className="flex items-center gap-2 truncate">
+                    <span className="flex items-center gap-2 min-w-0">
                       <div
                         className={cn(
                           "w-2 h-2 rounded-full animate-pulse",
                           statusOnline ? "bg-emerald-500" : "bg-red-500",
                         )}
                       ></div>
-                      {activeNode.name}
+                      <span className="truncate">{activeNode.name}</span>
                     </span>
                     <ChevronsUpDown className="w-4 h-4 opacity-50 group-hover:opacity-100" />
                   </>
