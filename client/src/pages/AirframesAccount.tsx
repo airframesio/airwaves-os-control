@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
+import RemoteControlCard from "@/components/airframes/RemoteControlCard";
 import {
   AIRFRAMES_BILLING_URL,
   airframesApi,
@@ -77,7 +78,7 @@ const FEATURES: Feature[] = [
   {
     icon: MonitorSmartphone,
     title: "Remote control and updates",
-    soon: true,
+    href: "/account#remote",
     on: (e) => e.remote.enabled,
     detail: (e) =>
       `Open this device from airframes.io, Desktop or Mobile, update it and restart apps from anywhere${e.remote.fleet ? ", and manage several devices at once" : ""}. Turned on here on the device.`,
@@ -284,6 +285,9 @@ export default function AirframesAccount() {
       {data?.linked && (
         <>
           <LinkCard data={data} onRefresh={() => sync.mutate()} refreshing={sync.isPending} />
+          <div id="remote">
+            <RemoteControlCard entitlements={data.entitlements} />
+          </div>
           {data.entitlements && <PlanCard e={data.entitlements} />}
         </>
       )}

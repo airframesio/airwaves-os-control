@@ -50,6 +50,7 @@ import {
   useSystemStats,
 } from "@/hooks/useAirwavesApi";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
+import RemoteSessionBanner from "@/components/airframes/RemoteSessionBanner";
 import SidebarUpdateIndicator from "@/components/SidebarUpdateIndicator";
 
 interface SidebarProps {
@@ -492,6 +493,8 @@ export default function AppLayout({ children }: SidebarProps) {
             <Menu className="w-6 h-6" />
           </Button>
         </header>
+
+        <RemoteSessionBanner />
 
         {/* Scrollable Area */}
         <div
