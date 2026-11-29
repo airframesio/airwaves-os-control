@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertTriangle,
   Archive,
   CheckCircle2,
   Cloud,
@@ -41,6 +42,37 @@ import {
 } from "@/lib/api";
 
 const MIN_PASSPHRASE = 10;
+/** Storage use from which the page warns that old backups will make room. */
+const NEARLY_FULL = 0.9;
+
+function day(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { dateStyle: "long" });
+}
+
+/** The account holds more than its plan includes; nothing goes until removeAfter. */
+function GraceNotice({ grace, included }: { grace: NonNullable<CloudBackups["grace"]>; included: boolean }) {
+  return (
+    <div
+      className="flex gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+      role="status"
+      data-testid="backup-grace"
+    >
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+      <div className="space-y-1">
+        <p className="font-medium">
+          {included ? "Your backups are over your plan" : "Your plan no longer includes cloud backups"}
+        </p>
+        <p className="text-muted-foreground">
+          Everything stays restorable until {day(grace.removeAfter)}.{" "}
+          {included
+            ? "After that, the oldest backups are removed until they fit. The newest backup of each device is kept."
+            : "After that, these backups are removed."}{" "}
+          To keep them, change your plan or remove backups you don't need.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function size(n: number | null | undefined): string {
   if (!n) return "0 MB";
@@ -349,7 +381,11 @@ function CloudCard({
         </CardHeader>
         {!!cloud.backups.length && (
           <CardContent className="space-y-2">
-            <p className="text-sm text-muted-foreground">Backups from when your plan included them can still be restored.</p>
+            {cloud.grace ? (
+              <GraceNotice grace={cloud.grace} included={false} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Backups from when your plan included them can still be restored.</p>
+            )}
             {cloud.backups.map((b) => (
               <CloudRow
                 key={b.id}
@@ -367,7 +403,8 @@ function CloudCard({
 
   const l = cloud.limits;
   const job = state.job;
-  const usedPct = Math.min(100, (cloud.usage.bytes / Math.max(1, l.quotaBytes)) * 100);
+  const used = cloud.usage.bytes / Math.max(1, l.quotaBytes);
+  const usedPct = Math.min(100, used * 100);
   const encryption = state.settings.encryption;
 
   return (
@@ -380,7 +417,7 @@ function CloudCard({
           </CardTitle>
           <CardDescription>
             Settings, Wi-Fi, SSH keys and {l.logDays} days of logs, compressed and encrypted on this device before upload.
-            Kept {l.retentionDays} days, up to {l.maxPerDevice} per device.
+            Kept {l.retentionDays} days, up to {l.maxPerDevice} per device and {size(l.maxBackupBytes)} each.
           </CardDescription>
         </div>
         <Button size="sm" className="self-start" onClick={() => start.mutate()} disabled={job.running || start.isPending}>
@@ -389,6 +426,7 @@ function CloudCard({
         </Button>
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
+        {cloud.grace && <GraceNotice grace={cloud.grace} included />}
         {job.running && (
           <div className="space-y-1" data-testid="backup-job">
             <div className="flex items-center gap-2 text-muted-foreground">
@@ -407,8 +445,17 @@ function CloudCard({
               {size(cloud.usage.bytes)} of {size(l.quotaBytes)} · {cloud.usage.count} backups
             </span>
           </div>
-          <Progress value={usedPct} className="h-2" />
-          <p className="text-xs text-muted-foreground">When space runs out, the oldest backups are removed. The newest backup from before an update is always kept.</p>
+          <Progress
+            value={usedPct}
+            className="h-2"
+            indicatorClassName={used >= NEARLY_FULL ? "bg-amber-500" : undefined}
+            aria-label="Cloud backup storage used"
+          />
+          <p className={used >= NEARLY_FULL ? "text-xs text-amber-600 dark:text-amber-400" : "text-xs text-muted-foreground"}>
+            {used >= NEARLY_FULL ? "Nearly full. " : ""}
+            When space runs out, the oldest backups are removed. The newest backup of each device and the newest from before
+            an update are always kept.
+          </p>
         </div>
 
         <div className="space-y-2">
