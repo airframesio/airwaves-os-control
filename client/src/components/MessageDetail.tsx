@@ -211,7 +211,7 @@ export function MessageDetail({
                     ["Received", message.timestamp],
                     ["App", message.appName],
                     ["Frequency", message.frequency || undefined],
-                    ["Signal", Number.isFinite(message.signalLevel) && message.signalLevel !== 0 ? `${message.signalLevel.toFixed(1)} dB` : undefined],
+                    ["Signal", message.signalLevel !== undefined ? `${message.signalLevel.toFixed(1)} dB` : undefined],
                     ["SNR", f.snrDb !== undefined ? `${f.snrDb.toFixed(1)} dB` : undefined],
                     ["Noise", f.noiseDb !== undefined ? `${f.noiseDb.toFixed(1)} dB` : undefined],
                     ["Device", message.source],

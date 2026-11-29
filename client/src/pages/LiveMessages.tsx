@@ -100,7 +100,7 @@ const COLUMNS: Column[] = [
   },
   {
     key: "signal", label: "Signal", group: "Signal", defaultVisible: true, className: "w-[80px] font-mono text-xs",
-    cell: (m) => muted(m.signalLevel ? m.signalLevel.toFixed(1) : undefined),
+    cell: (m) => muted(m.signalLevel !== undefined ? m.signalLevel.toFixed(1) : undefined),
   },
   {
     key: "snr", label: "SNR", group: "Signal", defaultVisible: false, className: "w-[70px] font-mono text-xs",
@@ -176,7 +176,7 @@ export default function LiveMessages() {
         appName: dm.decoder,
         frequency: dm.frequency ?? "",
         mode: dm.message_type.toUpperCase(),
-        signalLevel: Math.round((dm.signal_level ?? 0) * 10) / 10,
+        signalLevel: dm.signal_level != null ? Math.round(dm.signal_level * 10) / 10 : undefined,
         source: dm.source_node,
         content: dm.raw,
         metadata: dm.metadata,
@@ -222,7 +222,7 @@ export default function LiveMessages() {
             ...sample,
             id: `msg-${Math.random().toString(36).slice(2, 11)}`,
             timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
-            signalLevel: Math.round((sample.signalLevel + jitter) * 10) / 10,
+            signalLevel: sample.signalLevel !== undefined ? Math.round((sample.signalLevel + jitter) * 10) / 10 : undefined,
           }),
           ...prev,
         ].slice(0, 200),
@@ -262,7 +262,7 @@ export default function LiveMessages() {
       if (f.addressKind === "MMSI" && f.address) vessels.add(f.address);
       else if (f.tail || f.address) aircraft.add((f.tail || f.address)!);
       if (f.acars) acars++;
-      if (m.signalLevel) {
+      if (m.signalLevel !== undefined) {
         signalSum += m.signalLevel;
         signalCount++;
       }

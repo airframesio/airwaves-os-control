@@ -518,7 +518,8 @@ export interface Message {
   appName: string;
   frequency: string;
   mode: string;
-  signalLevel: number;
+  /** dB; undefined when the decoder doesn't report it. */
+  signalLevel?: number;
   /** The device that received it. */
   source: string;
   content: string;

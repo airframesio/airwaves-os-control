@@ -250,24 +250,29 @@ export default function SystemUpdate() {
         demo={demo}
         actions={
           <>
-            <div className="flex items-center rounded-lg border border-border/60 bg-card/50 p-0.5" role="radiogroup" aria-label="Update channel">
+            <fieldset className="flex items-center rounded-lg border border-border/60 bg-card/50 p-0.5" disabled={busy}>
+              <legend className="sr-only">Update channel</legend>
               {UPDATE_CHANNELS.map((ch) => (
-                <button
+                <label
                   key={ch}
-                  role="radio"
-                  aria-checked={channel === ch}
-                  onClick={guard(() => handleSetChannel(ch))}
-                  disabled={busy}
+                  title={`Track the ${ch} channel`}
                   className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors disabled:opacity-50",
+                    "cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-default has-[:disabled]:opacity-50",
                     channel === ch ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                   )}
-                  title={`Track the ${ch} channel`}
                 >
+                  <input
+                    type="radio"
+                    name="update-channel"
+                    value={ch}
+                    checked={channel === ch}
+                    onChange={guard(() => handleSetChannel(ch))}
+                    className="sr-only"
+                  />
                   {ch}
-                </button>
+                </label>
               ))}
-            </div>
+            </fieldset>
             <Button variant="outline" onClick={guard(() => loadStatus(true))} disabled={busy}>
               {checking || switchingChannel ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
               Check now
@@ -283,6 +288,7 @@ export default function SystemUpdate() {
         progress={progress}
         progressLogRef={progressLogRef}
         progressLogText={progressLogText}
+        checking={checking}
         onUpdateAll={guard(applyAll)}
         onReboot={guard(reboot)}
       />
@@ -333,7 +339,12 @@ export default function SystemUpdate() {
                 action={<Button variant="outline" size="sm" onClick={guard(() => apply(["os_major"]))} disabled={applying}>Upgrade</Button>}
               />
             )}
-            {pendingCount === 0 && (
+            {pendingCount === 0 && !view && (
+              <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground">
+                {checking ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking for updates…</> : "Updates haven't been checked yet. Use Check now."}
+              </div>
+            )}
+            {pendingCount === 0 && view && (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10">
                   <CheckCircle2 className="h-6 w-6 text-emerald-500" />
@@ -535,6 +546,7 @@ function UpdateHero({
   progress,
   progressLogRef,
   progressLogText,
+  checking,
   onUpdateAll,
   onReboot,
 }: {
@@ -544,11 +556,12 @@ function UpdateHero({
   progress: UpdateProgress | null;
   progressLogRef: React.RefObject<HTMLDivElement | null>;
   progressLogText: string;
+  checking: boolean;
   onUpdateAll: () => void;
   onReboot: () => void;
 }) {
   const needsReboot = !!progress?.reboot_required && progress.state === "success";
-  const state: "applying" | "reboot" | "available" | "error" | "current" | "loading" = applying
+  const state: "applying" | "reboot" | "available" | "error" | "current" | "loading" | "unchecked" = applying
     ? "applying"
     : needsReboot
       ? "reboot"
@@ -558,7 +571,9 @@ function UpdateHero({
           ? "error"
           : status
             ? "current"
-            : "loading";
+            : checking
+              ? "loading"
+              : "unchecked";
   const inst = status?.installed;
   const version = inst?.os_version && !/^unknown/i.test(inst.os_version) ? inst.os_version : undefined;
   const checked = relativeTime(status?.last_checked);
@@ -575,9 +590,10 @@ function UpdateHero({
     error: { title: "Couldn't check for updates", body: "The update server didn't answer. Your device keeps working; try again in a while." },
     current: { title: "Airwaves OS is up to date", body: "You have the latest release for your channel." },
     loading: { title: "Checking for updates…", body: "Asking the update server what's new." },
+    unchecked: { title: "Not checked yet", body: "Use Check now to ask the update server what's new." },
   }[state];
 
-  const Icon = state === "applying" || state === "loading" ? Loader2 : state === "reboot" ? Power : state === "available" ? DownloadCloud : state === "error" ? AlertTriangle : CheckCircle2;
+  const Icon = state === "applying" || state === "loading" ? Loader2 : state === "reboot" ? Power : state === "available" ? DownloadCloud : state === "error" ? AlertTriangle : state === "unchecked" ? RefreshCw : CheckCircle2;
 
   return (
     <Card className="relative gap-0 overflow-hidden py-0">
@@ -601,7 +617,7 @@ function UpdateHero({
               state === "current" && "bg-emerald-500 text-white shadow-emerald-500/25",
               (state === "error" || state === "reboot") && "bg-amber-500 text-white shadow-amber-500/25",
               (state === "available" || state === "applying") && "bg-sunset text-white shadow-primary/25",
-              state === "loading" && "bg-muted text-muted-foreground",
+              (state === "loading" || state === "unchecked") && "bg-muted text-muted-foreground",
             )}
           >
             <Icon className={cn("h-8 w-8", (state === "applying" || state === "loading") && "animate-spin")} />
@@ -643,6 +659,12 @@ function UpdateHero({
               <pre className="min-w-full whitespace-pre font-mono leading-relaxed">{progressLogText}</pre>
             </div>
           )}
+        </div>
+      )}
+      {status?.error && state !== "error" && (
+        <div className="relative flex items-center gap-2 border-t border-border/60 px-6 py-3 text-xs text-amber-600 md:px-8">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          Airwaves OS updates couldn't be checked; the list may be incomplete. <span className="font-mono text-muted-foreground">{status.error}</span>
         </div>
       )}
       {state === "error" && status?.error && (

@@ -38,7 +38,7 @@ export default function Systems() {
 
   const healthOf = (n: FleetNode): NodeHealth | undefined => {
     const o = n.overview;
-    if (!o && n.messages_per_minute === undefined) return undefined;
+    if (!o && n.messages_per_minute === undefined && n.message_series === undefined) return undefined;
     return {
       model: o?.info.model || undefined,
       os: o?.info.os || undefined,
@@ -473,8 +473,11 @@ function lastSeenText(value: string): string {
 
 function FleetSummary({ systems }: { systems: System[] }) {
   const online = systems.filter((s) => s.status === "online");
-  const sum = (pick: (h: NodeHealth) => number | undefined) =>
-    online.reduce((acc, s) => acc + (s.health ? pick(s.health) ?? 0 : 0), 0);
+  // Undefined when no online device reports the value, so it shows as a dash.
+  const sum = (pick: (h: NodeHealth) => number | undefined) => {
+    const values = online.map((s) => (s.health ? pick(s.health) : undefined)).filter((v): v is number => v !== undefined);
+    return values.length ? values.reduce((a, b) => a + b, 0) : undefined;
+  };
   const reporting = online.some((s) => s.health?.messagesPerMinute !== undefined);
   const offline = systems.length - online.length;
   return (
@@ -488,13 +491,13 @@ function FleetSummary({ systems }: { systems: System[] }) {
       />
       <StatTile
         label="Messages"
-        value={reporting ? perMinute(sum((h) => h.messagesPerMinute)) : "–"}
+        value={reporting ? perMinute(sum((h) => h.messagesPerMinute) ?? 0) : "–"}
         unit={reporting ? "/ min" : undefined}
         icon={MessageSquare}
         hint="Across the fleet"
       />
-      <StatTile label="Radios" value={sum((h) => h.radios)} icon={Radio} hint="Connected to online devices" />
-      <StatTile label="Apps running" value={sum((h) => h.appsRunning)} icon={AppWindow} hint="Decoders and feeders" />
+      <StatTile label="Radios" value={sum((h) => h.radios) ?? "–"} icon={Radio} hint="Connected to online devices" />
+      <StatTile label="Apps running" value={sum((h) => h.appsRunning) ?? "–"} icon={AppWindow} hint="Decoders and feeders" />
     </div>
   );
 }
@@ -617,7 +620,9 @@ function DeviceCard({
                     </AreaChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex h-full items-end justify-end text-xs text-muted-foreground">No messages in the last hour</div>
+                  <div className="flex h-full items-end justify-end text-xs text-muted-foreground">
+                    {series.length > 1 ? "No messages in the last hour" : "No history reported yet"}
+                  </div>
                 )}
               </div>
             </div>

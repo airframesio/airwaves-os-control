@@ -9,7 +9,13 @@ type Decoder = { decode: (m: { label: string; sublabel?: string; text: string })
 // first use instead of riding in the main bundle.
 let decoderPromise: Promise<Decoder> | null = null;
 function loadDecoder(): Promise<Decoder> {
-  decoderPromise ??= import("@airframes/acars-decoder").then((mod) => new mod.MessageDecoder());
+  decoderPromise ??= import("@airframes/acars-decoder")
+    .then((mod) => new mod.MessageDecoder())
+    .catch((err) => {
+      // Let the next message try again (a dropped connection, say).
+      decoderPromise = null;
+      throw err;
+    });
   return decoderPromise;
 }
 
