@@ -683,6 +683,36 @@ export interface AirframesDevice {
 /** Where plans are managed: Airframes billing (no purchases on the device). */
 export const AIRFRAMES_BILLING_URL = "https://app.airframes.io/user/settings/billing";
 
+/** GET /remote: remote control from the owner's Airframes account. */
+export interface RemoteAction {
+  at: string;
+  method: string;
+  path: string;
+  status: number;
+  username: string | null;
+  client: string;
+}
+
+export interface RemoteStatus {
+  enabled: boolean;
+  linked: boolean;
+  connected: boolean;
+  connected_at: string | null;
+  /** Why the last connection attempt failed. */
+  error: "plan" | "unauthorized" | "unreachable" | null;
+  session: { active: boolean; last_at: string; username: string | null; client: string } | null;
+  recent: RemoteAction[];
+}
+
+export const remoteApi = {
+  get: () => apiFetch<RemoteStatus>("/remote"),
+  set: (enabled: boolean) =>
+    apiFetch<RemoteStatus>("/remote", {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
+    }),
+};
+
 export const airframesApi = {
   account: () => apiFetch<AirframesAccount>("/airframes/account"),
   device: (refresh = false) =>

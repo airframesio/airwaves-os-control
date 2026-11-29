@@ -17,6 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
+import RemoteControlCard from "@/components/airframes/RemoteControlCard";
 import {
   AIRFRAMES_BILLING_URL,
   airframesApi,
@@ -77,7 +78,7 @@ const FEATURES: Feature[] = [
   {
     icon: MonitorSmartphone,
     title: "Remote control and updates",
-    soon: true,
+    href: "#remote",
     on: (e) => e.remote.enabled,
     detail: (e) =>
       `Open this device from airframes.io, Desktop or Mobile, update it and restart apps from anywhere${e.remote.fleet ? ", and manage several devices at once" : ""}. Turned on here on the device.`,
@@ -216,11 +217,22 @@ function PlanCard({ e }: { e: DeviceEntitlements }) {
               </div>
               <p className="mt-1.5 text-sm text-muted-foreground">{on ? f.detail(e) : f.off}</p>
               {f.soon && <p className="mt-1 text-xs text-muted-foreground/80">Coming in a later Airwaves OS update.</p>}
-              {f.href && (
+              {f.href?.startsWith("#") ? (
+                <a
+                  href={f.href}
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    document.getElementById(f.href!.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="mt-1 inline-block text-xs text-primary hover:underline"
+                >
+                  Open {f.title.toLowerCase()}
+                </a>
+              ) : f.href ? (
                 <Link href={f.href} className="mt-1 inline-block text-xs text-primary hover:underline">
                   Open {f.title.toLowerCase()}
                 </Link>
-              )}
+              ) : null}
             </div>
           );
         })}
@@ -284,6 +296,9 @@ export default function AirframesAccount() {
       {data?.linked && (
         <>
           <LinkCard data={data} onRefresh={() => sync.mutate()} refreshing={sync.isPending} />
+          <div id="remote">
+            <RemoteControlCard entitlements={data.entitlements} />
+          </div>
           {data.entitlements && <PlanCard e={data.entitlements} />}
         </>
       )}
