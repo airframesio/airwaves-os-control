@@ -514,7 +514,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 {profileError && (
                   <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-2" data-testid="profiling-setup-error">
                     <p>
-                      The hardware profiling choice could not be saved: {profileError}. Nothing has been saved yet.
+                      The hardware profiling choice could not be confirmed on the device: {profileError}. It may or may not have been applied, so check it under Hardware profiling after setup. The rest of setup has not been saved yet.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" onClick={finishSetup} disabled={loading}>Try again</Button>
