@@ -628,7 +628,7 @@ export interface DeviceEntitlements {
     logDays: number;
   };
   remote: { enabled: boolean; fleet: boolean };
-  analytics: { historyDays: number };
+  analytics: { historyDays: number; export?: boolean };
   alerts: { offline: boolean; all: boolean; webhooks: boolean };
 }
 
@@ -669,6 +669,33 @@ export interface AirframesDevice {
 
 /** Where plans are managed: Airframes billing (no purchases on the device). */
 export const AIRFRAMES_BILLING_URL = "https://app.airframes.io/user/settings/billing";
+/** The device's analytics history on airframes.io. */
+export const airframesAnalyticsUrl = (deviceId: string) =>
+  `https://app.airframes.io/user/devices/${encodeURIComponent(deviceId)}/analytics`;
+
+// ---------- Device analytics (sent to Airframes on paid plans) ----------
+
+export interface DeviceAnalyticsStatus {
+  linked: boolean;
+  /** The plan keeps device analytics. */
+  available: boolean;
+  history_days: number;
+  /** The owner's switch; on by default. */
+  upload: boolean;
+  queued: number;
+  last_sent_at: string | null;
+  last_error: string | null;
+  sent: number;
+}
+
+export const deviceAnalyticsApi = {
+  status: () => apiFetch<DeviceAnalyticsStatus>("/analytics/status"),
+  setUpload: (upload: boolean) =>
+    apiFetch<DeviceAnalyticsStatus>("/analytics/settings", {
+      method: "PUT",
+      body: JSON.stringify({ upload }),
+    }),
+};
 
 export const airframesApi = {
   account: () => apiFetch<AirframesAccount>("/airframes/account"),
