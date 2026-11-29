@@ -7,7 +7,7 @@
 // says why and offers the search and the map instead.
 
 import { useEffect, useMemo, useState } from "react";
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
 import { divIcon, type LeafletMouseEvent } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useTheme } from "next-themes";
@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BASEMAPS, STATION_ICON_SVG } from "@/lib/mapLayers";
+import BasemapLayer from "@/components/BasemapLayer";
 
 export interface StationLocationPickerProps {
   latitude: string;
@@ -244,11 +245,7 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
             style={{ height: "100%", width: "100%", background: basemap.background, cursor: "crosshair" }}
           >
             <style>{`.airwaves-map-icon { background: transparent; border: none; }`}</style>
-            <TileLayer
-              key={basemap.id}
-              url={basemap.url}
-              attribution={basemap.attribution}
-            />
+            <BasemapLayer basemap={basemap} />
             <MapClick onPick={setPosition} />
             <FollowPosition position={position} zoom={11} />
             {position && (
