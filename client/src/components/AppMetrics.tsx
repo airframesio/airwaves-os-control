@@ -271,7 +271,7 @@ export default function AppMetrics({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h3 className="text-lg font-semibold">Runtime Metrics</h3>
+          <h3 className="text-lg font-semibold">Runtime metrics</h3>
           <p className="text-sm text-muted-foreground">
             Live container telemetry sampled from the Airwaves manager.
           </p>
@@ -318,7 +318,7 @@ export default function AppMetrics({
         <Card className="border-border/50 bg-card/50">
           <CardHeader>
             <CardTitle className="text-sm font-medium">
-              Resource History
+              Resource history
             </CardTitle>
             <CardDescription>
               CPU percentage and memory use from recent manager polls.
@@ -463,7 +463,7 @@ export default function AppMetrics({
         <Card className="border-border/50 bg-card/50">
           <CardHeader>
             <CardTitle className="text-sm font-medium">
-              Message Activity
+              Message activity
             </CardTitle>
             <CardDescription>
               Messages per minute, averaged over the last 5 minutes.
@@ -501,7 +501,7 @@ export default function AppMetrics({
         <Card className="border-border/50 bg-card/50">
           <CardHeader>
             <CardTitle className="text-sm font-medium">
-              Runtime Details
+              Runtime details
             </CardTitle>
             <CardDescription>
               Container state and resource metadata.
@@ -538,7 +538,7 @@ export default function AppMetrics({
 
         <Card className="border-border/50 bg-card/50">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Linked Feeds</CardTitle>
+            <CardTitle className="text-sm font-medium">Linked feeds</CardTitle>
             <CardDescription>
               Feed records attached to this application.
             </CardDescription>

@@ -152,7 +152,7 @@ export default function DeviceConfig() {
           <Usb className="h-6 w-6 text-muted-foreground" />
         </div>
         <div>
-          <h2 className="text-2xl font-bold">Device Not Found</h2>
+          <h2 className="text-2xl font-bold">Device not found</h2>
           <p className="mt-1 text-muted-foreground">
             {apiAvailable
               ? "The selected SDR is no longer connected."
@@ -240,11 +240,11 @@ export default function DeviceConfig() {
             disabled={!canSave || updateSdr.isPending}
           >
             <RefreshCw className="h-4 w-4" />
-            Reset Defaults
+            Reset defaults
           </Button>
           <Button className="gap-2" onClick={saveDevice} disabled={!canSave || updateSdr.isPending}>
             {updateSdr.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save Changes
+            Save changes
           </Button>
         </div>
       </div>
@@ -281,14 +281,14 @@ export default function DeviceConfig() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Settings2 className="h-5 w-5 text-primary" />
-                    Device Identity
+                    Device identity
                   </CardTitle>
                   <CardDescription>Names and serial labels shown throughout Airwaves OS.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <div className="grid gap-5 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="device-name">Display Name</Label>
+                      <Label htmlFor="device-name">Display name</Label>
                       <Input
                         id="device-name"
                         value={form.name}
@@ -297,7 +297,7 @@ export default function DeviceConfig() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="device-serial">Serial Label</Label>
+                      <Label htmlFor="device-serial">Serial label</Label>
                       <Input
                         id="device-serial"
                         value={form.serial}
@@ -309,7 +309,7 @@ export default function DeviceConfig() {
                   <Separator />
                   <div className="grid gap-4 text-sm md:grid-cols-2">
                     <div>
-                      <div className="text-muted-foreground">Physical Serial</div>
+                      <div className="text-muted-foreground">Physical serial</div>
                       <div className="mt-1 font-mono">{device.physicalSerial || "N/A"}</div>
                     </div>
                     <div>
@@ -326,7 +326,7 @@ export default function DeviceConfig() {
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Activity className="h-5 w-5 text-primary" />
-                    Current Assignment
+                    Current assignment
                   </CardTitle>
                   <CardDescription>App bindings using this SDR.</CardDescription>
                 </CardHeader>
@@ -388,7 +388,7 @@ export default function DeviceConfig() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Usb className="h-5 w-5 text-primary" />
-                Live Status
+                Live status
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -400,7 +400,7 @@ export default function DeviceConfig() {
               </div>
               <Separator className="bg-primary/10" />
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Assigned App</span>
+                <span className="text-muted-foreground">Assigned app</span>
                 <span className="font-medium">{device.assignedApp ?? "Unassigned"}</span>
               </div>
               <Separator className="bg-primary/10" />
@@ -415,7 +415,7 @@ export default function DeviceConfig() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm font-medium">Configuration Scope</CardTitle>
+              <CardTitle className="text-sm font-medium">Configuration scope</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-muted-foreground">
               <p>Saved labels identify the tuner in the UI while app SDR access continues to use the physical USB identity.</p>

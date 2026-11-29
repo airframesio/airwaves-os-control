@@ -1,4 +1,4 @@
-import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents, Polyline } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents, Polyline, ZoomControl } from "react-leaflet";
 import { divIcon } from "leaflet";
 import { MARINE_ICONS, marineIconKey, marineIconRotates, marineIconScale, type MarineIconKey } from "@/lib/marineIcons";
 import { AIRCRAFT_ICONS, aircraftIconKey, aircraftIconScale, aircraftIconSvg, type AircraftIconKey } from "@/lib/aircraftIcons";
@@ -480,9 +480,8 @@ export default function Tracking() {
         }
       `}</style>
       <div className="absolute top-4 left-4 z-10 bg-card/90 backdrop-blur border border-border/50 p-4 rounded-xl shadow-lg w-64">
-        <h1 className="text-xl font-bold mb-1 flex items-center gap-2">
-          <Navigation className="w-5 h-5 text-primary" />
-          Live Tracking
+        <h1 className="mb-1 flex items-center gap-2 text-lg font-semibold tracking-tight">
+          Map
           <DemoBadge show={demoModeEnabled && !isLive} />
         </h1>
         <p className="text-xs text-muted-foreground mb-3">
@@ -515,7 +514,7 @@ export default function Tracking() {
           
           <div className="flex items-center justify-between text-xs p-2">
             <span className="flex items-center gap-2 font-medium">
-              <Eye className="w-3 h-3" /> Show All Trails
+              <Eye className="w-3 h-3" /> Show all trails
             </span>
             <Switch 
               checked={showAllTrails}
@@ -531,6 +530,7 @@ export default function Tracking() {
           center={[activeNode.location.lat, activeNode.location.lng]} 
           zoom={10} 
           minZoom={3}
+          zoomControl={false}
           style={{ height: "100%", width: "100%", background: mapBackground }}
           key={currentTheme} // Force re-render on theme change
         >
@@ -635,6 +635,7 @@ export default function Tracking() {
               )}
             </Marker>
           )})}
+          <ZoomControl position="bottomleft" />
         </MapContainer>
       </div>
 
@@ -748,7 +749,7 @@ export default function Tracking() {
                     </div>
                     {selectedVehicle.rssi !== undefined && (
                       <div className="flex justify-between text-sm">
-                        <span className="text-muted-foreground">Signal Strength (RSSI)</span>
+                        <span className="text-muted-foreground">Signal strength (RSSI)</span>
                         <span className={cn(
                           "font-medium font-mono",
                           selectedVehicle.rssi > -10 ? "text-emerald-500" : 
@@ -759,7 +760,7 @@ export default function Tracking() {
                       </div>
                     )}
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Last Seen</span>
+                      <span className="text-muted-foreground">Last seen</span>
                       <span className="font-mono text-xs">Just now</span>
                     </div>
                   </div>
@@ -781,7 +782,7 @@ export default function Tracking() {
                     className="w-full gap-2 text-xs h-9"
                     onClick={() => setShowFlightPath(!showFlightPath)}
                   >
-                    <Activity className="w-3 h-3" /> {showFlightPath ? "Hide Flight Path" : "View Flight Path"}
+                    <Activity className="w-3 h-3" /> {showFlightPath ? "Hide flight path" : "View flight path"}
                   </Button>
                 </div>
               </div>

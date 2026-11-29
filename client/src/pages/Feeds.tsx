@@ -49,7 +49,6 @@ import {
 import { mockFeeds, mockApps } from "@/lib/mockData";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { cn } from "@/lib/utils";
-import { Separator } from "@/components/ui/separator";
 import {
   useAppCatalog,
   useContainers,
@@ -63,6 +62,7 @@ import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice, EmptyState } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { useToast } from "@/hooks/use-toast";
+import { StatTile } from "@/components/PageHeader";
 
 /** A TCP/UDP port: digits only, 1 to 65535. */
 function parsePort(value: string): number | null {
@@ -76,10 +76,10 @@ const getFeedTypeDetails = (type: string) => {
   switch (type) {
     case "dedicated_app":
       return {
-        label: "Dedicated App",
+        label: "Dedicated app",
         icon: Server,
         variant: "default" as const,
-        actionLabel: "Manage App",
+        actionLabel: "Manage app",
         bgClass: "bg-primary/5 border-primary/20",
       };
     case "integrated_option":
@@ -92,18 +92,18 @@ const getFeedTypeDetails = (type: string) => {
       };
     case "raw_stream":
       return {
-        label: "Raw Stream",
+        label: "Raw stream",
         icon: Network,
         variant: "outline" as const,
-        actionLabel: "Edit Connection",
+        actionLabel: "Edit connection",
         bgClass: "bg-muted/30 border-border/50",
       };
     case "audio_stream":
       return {
-        label: "Audio Stream",
+        label: "Audio stream",
         icon: Cast,
         variant: "secondary" as const,
-        actionLabel: "Manage Stream",
+        actionLabel: "Manage stream",
         bgClass: "bg-blue-500/5 border-blue-500/10",
       };
     default:
@@ -379,10 +379,10 @@ export default function Feeds() {
   return (
     <div className="space-y-6">
       {/* Header Section with Stats */}
-      <div className="flex flex-col md:flex-row gap-6 md:items-start justify-between">
+      <div className="flex flex-col md:flex-row gap-4 md:items-end justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">Feeds <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
-          <p className="text-muted-foreground mt-1 max-w-2xl">
+          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Feeds <DemoBadge show={demoModeEnabled && !apiAvailable} /></h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
             Send what your apps decode to the community networks you choose, to
             your own servers, or to other apps on your network.
           </p>
@@ -391,13 +391,13 @@ export default function Feeds() {
         <div className="flex gap-4">
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button size="lg" className="gap-2 shadow-md">
-                <Plus className="w-5 h-5" /> New Feed
+              <Button className="gap-2">
+                <Plus className="w-4 h-4" /> New feed
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl">
               <DialogHeader>
-                <DialogTitle>Add Data Feed</DialogTitle>
+                <DialogTitle>Add data feed</DialogTitle>
                 <DialogDescription>
                   Configure a new data stream from your receivers to an external
                   destination.
@@ -416,7 +416,7 @@ export default function Feeds() {
                       onValueChange={handleSourceChange}
                     >
                       <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select a running application..." />
+                        <SelectValue placeholder="Select a running application…" />
                       </SelectTrigger>
                       <SelectContent>
                         {sourceApps.map((app) => (
@@ -491,7 +491,7 @@ export default function Feeds() {
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label>Destination Host / IP</Label>
+                        <Label>Destination host / IP</Label>
                         <Input
                           value={host}
                           onChange={(e) => setHost(e.target.value)}
@@ -520,11 +520,11 @@ export default function Feeds() {
                   {/* Additional fields based on type */}
                   {activeAggregator?.id === "fr24" && (
                     <div className="space-y-2">
-                      <Label>Sharing Key</Label>
+                      <Label>Sharing key</Label>
                       <Input
                         value={sharingKey}
                         onChange={(e) => setSharingKey(e.target.value)}
-                        placeholder="Enter your FR24 sharing key..."
+                        placeholder="Enter your FR24 sharing key…"
                         autoComplete="off"
                       />
                       <p className="text-xs text-muted-foreground">
@@ -568,7 +568,7 @@ export default function Feeds() {
                       (!host.trim() || !port.trim() || portInvalid))
                   }
                 >
-                  {upsertFeed.isPending ? "Creating..." : "Create Feed"}
+                  {upsertFeed.isPending ? "Creating…" : "Create feed"}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -576,90 +576,33 @@ export default function Feeds() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-6 flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                Total Feeds
-              </p>
-              <p className="text-2xl font-bold">{totalFeeds}</p>
-            </div>
-            <div className="p-3 bg-primary/10 rounded-full text-primary">
-              <Network className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                {liveFeeds ? "Enabled" : "Active Connections"}
-              </p>
-              <p className="text-2xl font-bold">{activeFeeds}</p>
-            </div>
-            <div className="p-3 bg-green-500/10 rounded-full text-green-500">
-              <Zap className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                Total Rate
-              </p>
-              <p className="text-2xl font-bold font-mono">
-                {totalRate}{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  msg/min
-                </span>
-              </p>
-            </div>
-            <div className="p-3 bg-orange-500/10 rounded-full text-orange-500">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6 flex items-center justify-between">
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-muted-foreground">
-                {liveFeeds ? "Sending apps" : "Total Bandwidth"}
-              </p>
-              <p className="text-2xl font-bold font-mono">
-                {liveFeeds ? (
-                  new Set(feeds.filter((f) => f.status === "connected").map((f) => f.appId)).size
-                ) : (
-                  <>
-                    {totalBandwidth.toFixed(1)}{" "}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      kbps
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-            <div className="p-3 bg-blue-500/10 rounded-full text-blue-500">
-              <Activity className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile label="Feeds" icon={Network} value={totalFeeds} />
+        <StatTile label={liveFeeds ? "Enabled" : "Connected"} icon={Zap} value={activeFeeds} />
+        <StatTile label="Rate" icon={BarChart3} value={totalRate} unit="/ min" />
+        {liveFeeds ? (
+          <StatTile
+            label="Sending apps"
+            icon={Activity}
+            value={new Set(feeds.filter((f) => f.status === "connected").map((f) => f.appId)).size}
+          />
+        ) : (
+          <StatTile label="Bandwidth" icon={Activity} value={totalBandwidth.toFixed(1)} unit="kbps" />
+        )}
       </div>
 
-      <Separator />
 
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-lg font-semibold tracking-tight">
-            Active Configurations
+            Your feeds
           </h2>
           <Button
             variant="ghost"
             size="sm"
             className="gap-2 text-muted-foreground"
           >
-            <Settings className="w-4 h-4" /> Manage Defaults
+            <Settings className="w-4 h-4" /> Manage defaults
           </Button>
         </div>
 
@@ -685,7 +628,7 @@ export default function Feeds() {
             description="Add a feed to share decoded data with a network or a server of your choice."
             action={
               <Button className="gap-2 mt-1" onClick={() => setIsAddOpen(true)}>
-                <Plus className="w-4 h-4" /> Add Feed
+                <Plus className="w-4 h-4" /> Add feed
               </Button>
             }
           />
@@ -818,7 +761,7 @@ export default function Feeds() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    title="Remove Feed"
+                    title="Remove feed"
                     onClick={() => deleteFeedMutation.mutate(feed.id)}
                   >
                     <Trash2 className="w-4 h-4" />
@@ -837,7 +780,7 @@ export default function Feeds() {
             <Server className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-medium text-sm">Dedicated Apps</h4>
+            <h4 className="font-medium text-sm">Dedicated apps</h4>
             <p className="text-xs text-muted-foreground mt-1">
               Standalone feeding software managing its own connection (e.g.
               acarshub).
@@ -849,7 +792,7 @@ export default function Feeds() {
             <Radio className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-medium text-sm">Integrated Options</h4>
+            <h4 className="font-medium text-sm">Integrated options</h4>
             <p className="text-xs text-muted-foreground mt-1">
               Directly built-in feeding capabilities of decoders (e.g. readsb,
               dump1090).
@@ -861,7 +804,7 @@ export default function Feeds() {
             <Network className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-medium text-sm">Raw Streams</h4>
+            <h4 className="font-medium text-sm">Raw streams</h4>
             <p className="text-xs text-muted-foreground mt-1">
               Simple TCP/UDP raw data streams to a specific IP:Port destination.
             </p>
@@ -872,7 +815,7 @@ export default function Feeds() {
             <Cast className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-medium text-sm">Audio Streams</h4>
+            <h4 className="font-medium text-sm">Audio streams</h4>
             <p className="text-xs text-muted-foreground mt-1">
               Icecast mount points for live audio monitoring from radio
               receivers.

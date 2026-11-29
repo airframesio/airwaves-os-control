@@ -155,13 +155,12 @@ export default function RtlAirband() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
-            <RadioIcon className="h-8 w-8 text-primary" />
+          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
             Airband
           </h1>
-          <p className="mt-1 max-w-3xl text-muted-foreground">
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
             Bundled control page provided by rtl_airband. Monitor service
             status, stream endpoints, install-time settings, linked feeds, and
             live container logs.
@@ -183,7 +182,7 @@ export default function RtlAirband() {
           <a href={streamBaseUrl} target="_blank" rel="noreferrer">
             <Button variant="outline">
               <ExternalLink className="mr-2 h-4 w-4" />
-              Open Stream
+              Open stream
             </Button>
           </a>
         </div>
@@ -232,7 +231,7 @@ export default function RtlAirband() {
         <TabsContent value="streams" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Live Audio Streams</CardTitle>
+              <CardTitle>Live audio streams</CardTitle>
               <CardDescription>
                 Stream endpoints exposed by the rtl_airband container. Mount
                 names come from installed environment values when available.
@@ -290,7 +289,7 @@ export default function RtlAirband() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Linked Feed Records</CardTitle>
+              <CardTitle>Linked feed records</CardTitle>
               <CardDescription>
                 Feed records connected to rtl_airband. These are managed from
                 the install wizard or Feeds page.
@@ -356,7 +355,7 @@ export default function RtlAirband() {
               <Separator />
 
               <div>
-                <h3 className="font-semibold">Configured Frequencies</h3>
+                <h3 className="font-semibold">Configured frequencies</h3>
                 {configuredFrequencies.length ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {configuredFrequencies.map((frequency) => (
@@ -383,7 +382,7 @@ export default function RtlAirband() {
                 <>
                   <Separator />
                   <div>
-                    <h3 className="font-semibold">Catalog Install Fields</h3>
+                    <h3 className="font-semibold">Catalog install fields</h3>
                     <div className="mt-3 grid gap-2 text-sm">
                       {airbandCatalog.config_fields.map((field) => (
                         <ConfigRow

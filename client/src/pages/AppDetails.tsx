@@ -261,7 +261,7 @@ export default function AppDetails() {
                   ) : (
                     <>
                       <Download className="w-4 h-4 mr-2" />
-                      Install App
+                      Install app
                     </>
                   )}
                 </Button>
@@ -271,7 +271,7 @@ export default function AppDetails() {
                     <a href={webUrl} target="_blank" rel="noreferrer">
                       <Button>
                         <ExternalLink className="w-4 h-4 mr-2" />
-                        Open App
+                        Open app
                       </Button>
                     </a>
                   )}

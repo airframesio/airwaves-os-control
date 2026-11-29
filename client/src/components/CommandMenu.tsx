@@ -58,7 +58,7 @@ export function CommandMenu() {
   return (
     <>
       <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="Type a command or search..." />
+        <CommandInput placeholder="Type a command or search…" />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
           <CommandGroup heading="Navigation">
@@ -68,23 +68,23 @@ export function CommandMenu() {
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/map"))}>
               <Map className="mr-2 h-4 w-4" />
-              <span>Map & Tracking</span>
+              <span>Map & tracking</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/messages"))}>
               <MessageSquareText className="mr-2 h-4 w-4" />
-              <span>Live Messages</span>
+              <span>Live messages</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/apps"))}>
               <AppWindow className="mr-2 h-4 w-4" />
-              <span>My Apps</span>
+              <span>My apps</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/store"))}>
               <Globe className="mr-2 h-4 w-4" />
-              <span>App Catalog</span>
+              <span>App catalog</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/monitor"))}>
               <Monitor className="mr-2 h-4 w-4" />
-              <span>System Monitor</span>
+              <span>System monitor</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/devices"))}>
               <Radio className="mr-2 h-4 w-4" />
@@ -100,10 +100,10 @@ export function CommandMenu() {
             </CommandItem>
           </CommandGroup>
           <CommandSeparator />
-          <CommandGroup heading="Quick Actions">
+          <CommandGroup heading="Quick actions">
             <CommandItem onSelect={() => runCommand(() => setLocation("/store"))}>
               <Search className="mr-2 h-4 w-4" />
-              <span>Search Catalog...</span>
+              <span>Search catalog…</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/settings"))}>
               <Settings className="mr-2 h-4 w-4" />
@@ -115,7 +115,7 @@ export function CommandMenu() {
           <CommandGroup heading="System">
              <CommandItem onSelect={() => runCommand(() => setLocation("/settings"))}>
               <Terminal className="mr-2 h-4 w-4" />
-              <span>View System Logs</span>
+              <span>View system logs</span>
             </CommandItem>
           </CommandGroup>
         </CommandList>

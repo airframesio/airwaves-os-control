@@ -622,7 +622,7 @@ function FieldEditor({
       ) : field.kind === "select" ? (
         <Select value={value} onValueChange={onChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Select..." />
+            <SelectValue placeholder="Select…" />
           </SelectTrigger>
           <SelectContent>
             {field.options.map((o: string) => (

@@ -21,38 +21,9 @@ import {
 import { useApiStatus } from "@/hooks/useApiStatus";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
 import DemoBadge from "@/components/DemoBadge";
+import { PageHeader, StatTile } from "@/components/PageHeader";
 
 type NodeRow = { id: string; name: string; ip: string; online: boolean; primary: boolean; lastSeen: string };
-
-function StatTile({
-  label,
-  value,
-  unit,
-  hint,
-  icon: Icon,
-}: {
-  label: string;
-  value: React.ReactNode;
-  unit?: string;
-  hint?: React.ReactNode;
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  return (
-    <Card className="gap-0 py-0">
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-xs font-medium uppercase tracking-wider">{label}</span>
-          <Icon className="w-4 h-4" />
-        </div>
-        <div className="mt-3 flex items-baseline gap-1.5">
-          <span className="text-3xl font-semibold tabular-nums tracking-tight">{value}</span>
-          {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
-        </div>
-        {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
-      </CardContent>
-    </Card>
-  );
-}
 
 function Meter({ label, value, icon: Icon }: { label: string; value: number | null; icon: React.ComponentType<{ className?: string }> }) {
   return (
@@ -136,32 +107,30 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground">Overview</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight flex items-center gap-3">
-            {info?.hostname ?? (demo ? "airwaves-core" : "Airwaves OS")}
-            <DemoBadge show={demo} />
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {info
-              ? subtitle
-              : demo
-                ? "Airwaves OS on Raspberry Pi 5, up 4d 12h"
-                : apiAvailable
-                  ? "Connected"
-                  : "Waiting for the Airwaves OS manager on this device."}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/messages">Live messages</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/store">Add an app</Link>
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        eyebrow="Overview"
+        title={info?.hostname ?? (demo ? "airwaves-core" : "Airwaves OS")}
+        badge={<DemoBadge show={demo} />}
+        description={
+          info
+            ? subtitle
+            : demo
+              ? "Airwaves OS on Raspberry Pi 5, up 4d 12h"
+              : apiAvailable
+                ? "Connected"
+                : "Waiting for the Airwaves OS manager on this device."
+        }
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/messages">Live messages</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/store">Add an app</Link>
+            </Button>
+          </>
+        }
+      />
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTile

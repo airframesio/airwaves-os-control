@@ -325,7 +325,7 @@ export default function AppLayout({ children }: SidebarProps) {
               side={collapsed ? "right" : "bottom"}
             >
               <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">
-                Switch System
+                Switch system
               </div>
               {nodes.map((node) => (
                 <DropdownMenuItem

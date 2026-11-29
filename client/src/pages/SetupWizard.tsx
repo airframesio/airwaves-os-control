@@ -214,7 +214,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           {step === 1 && (
             <>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Wifi className="w-5 h-5 text-primary" /> Network Setup</CardTitle>
+                <CardTitle className="flex items-center gap-2"><Wifi className="w-5 h-5 text-primary" /> Network setup</CardTitle>
                 <CardDescription>Connect to your local network. Skip if already connected via Ethernet.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -281,7 +281,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           {step === 2 && (
             <>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><Usb className="w-5 h-5 text-primary" /> Hardware Detection</CardTitle>
+                <CardTitle className="flex items-center gap-2"><Usb className="w-5 h-5 text-primary" /> Hardware detection</CardTitle>
                 <CardDescription>Detecting connected SDR devices.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -317,12 +317,12 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           {step === 3 && (
             <>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5 text-primary" /> Station Identity</CardTitle>
+                <CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5 text-primary" /> Station identity</CardTitle>
                 <CardDescription>Your location helps aggregators map received signals.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-1">
-                  <Label>Station Name</Label>
+                  <Label>Station name</Label>
                   <Input
                     placeholder="My Radio Station"
                     value={stationName}
@@ -350,7 +350,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 </div>
 
                 <Button variant="outline" className="w-full" onClick={useGeolocation}>
-                  <MapPin className="w-4 h-4 mr-2" /> Use Browser Location
+                  <MapPin className="w-4 h-4 mr-2" /> Use browser location
                 </Button>
 
                 <div className="space-y-1">

@@ -237,10 +237,10 @@ export default function FeedAirframes() {
   return (
     <div className="space-y-6 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-          <Send className="h-6 w-6 text-primary" /> Feed Airframes
+        <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+          Feed Airframes
         </h1>
-        <p className="text-muted-foreground mt-1">
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           xng decodes every radio below in one app and sends the results to Airframes under your station ID.
           {installed ? <Badge variant="secondary" className="ml-2">xng installed</Badge> : null}
         </p>
