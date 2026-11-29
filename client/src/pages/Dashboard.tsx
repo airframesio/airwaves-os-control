@@ -96,9 +96,9 @@ export default function Dashboard() {
 
   const nodes: NodeRow[] = fleet
     ? [fleet.local_node, ...fleet.peers].map((n) => ({
-        id: n.id,
-        name: n.name,
-        ip: n.ip,
+        id: n.id || n.hostname,
+        name: n.name || n.hostname || "This device",
+        ip: n.ip && n.ip !== "unknown" ? n.ip : n.hostname,
         online: n.status === "online",
         primary: n.role === "primary",
         lastSeen: n.last_seen,
@@ -109,10 +109,24 @@ export default function Dashboard() {
         ? [{ id: "local", name: info?.hostname ?? window.location.hostname, ip: window.location.hostname, online: true, primary: true, lastSeen: "Now" }]
         : [];
 
+  // Hours before the manager started counting have no data, not zero.
+  const countingFrom = messageStats ? Date.parse(messageStats.since) : 0;
+  const bucketMs = (messageStats?.bucket_minutes ?? 60) * 60_000;
   const chartData = (messageStats?.series ?? []).map((p) => ({
     time: new Date(p.t).toLocaleTimeString("en-US", { hour: "numeric" }),
-    messages: p.total,
+    messages: Date.parse(p.t) + bucketMs <= countingFrom ? null : p.total,
   }));
+  const known = (v?: string | null) => (v && !/^unknown$/i.test(v.trim()) ? v.trim() : "");
+  const subtitle = info
+    ? [
+        `Airwaves OS${known(info.airwaves_version) ? ` ${known(info.airwaves_version)}` : ""}`,
+        known(info.model) || known(info.airwaves_board) ? `on ${known(info.model) || known(info.airwaves_board)}` : "",
+        `up ${formatUptime(info.uptime)}`,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .replace(" up", ", up")
+    : "";
   const rate = messageStats?.per_minute.total ?? null;
   const types = Object.entries(messageStats?.per_minute.by_type ?? {})
     .filter(([, n]) => n > 0)
@@ -131,7 +145,7 @@ export default function Dashboard() {
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {info
-              ? `Airwaves OS ${info.airwaves_version} on ${info.model || info.airwaves_board}, up ${formatUptime(info.uptime)}`
+              ? subtitle
               : demo
                 ? "Airwaves OS on Raspberry Pi 5, up 4d 12h"
                 : apiAvailable
@@ -192,7 +206,7 @@ export default function Dashboard() {
                       contentStyle={{ backgroundColor: "hsl(var(--popover))", borderColor: "hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
                       formatter={(v: number) => [v.toLocaleString("en-US"), "Messages"]}
                     />
-                    <Area type="monotone" dataKey="messages" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashMsgs)" />
+                    <Area type="monotone" connectNulls={false} dataKey="messages" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#dashMsgs)" />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
