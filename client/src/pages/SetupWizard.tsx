@@ -7,13 +7,18 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   Wifi, WifiOff, Radio, MapPin, Globe, Check, ChevronRight, ChevronLeft,
-  Loader2, Signal, Usb, CheckCircle2, XCircle, ArrowRight
+  Loader2, Signal, Usb, CheckCircle2, XCircle, ArrowRight, Gauge
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import ProfilingExplainer, {
+  DEFAULT_PROFILING_INTERVAL, PROFILING_INTERVALS, profilingIntervalLabel,
+} from "@/components/ProfilingExplainer";
 import { cn } from "@/lib/utils";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import {
-  systemApi, wifiApi, hardwareApi, configApi,
+  systemApi, wifiApi, hardwareApi, configApi, profilingApi,
   type WifiNetwork, type SdrDevice, type AirwavesConfig
 } from "@/lib/api";
 
@@ -22,6 +27,7 @@ const STEPS = [
   { id: "network", title: "Network", icon: Wifi },
   { id: "hardware", title: "Hardware", icon: Usb },
   { id: "station", title: "Station", icon: MapPin },
+  { id: "profiling", title: "Hardware profiling", icon: Gauge },
   { id: "complete", title: "Complete", icon: Check },
 ];
 
@@ -46,6 +52,10 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [operator, setOperator] = useState("");
+
+  // Hardware profiling: off unless the person turns it on here.
+  const [shareProfiles, setShareProfiles] = useState(false);
+  const [profileInterval, setProfileInterval] = useState(DEFAULT_PROFILING_INTERVAL);
 
   const progress = ((step + 1) / STEPS.length) * 100;
 
@@ -153,6 +163,9 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
         },
       };
       await configApi.update(updated);
+      if (shareProfiles) {
+        await profilingApi.update({ enabled: true, interval_hours: profileInterval });
+      }
     } catch {
       // Best effort
     } finally {
@@ -385,6 +398,50 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
 
           {step === 4 && (
             <>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Gauge className="w-5 h-5 text-primary" /> Help recommend hardware</CardTitle>
+                <CardDescription>
+                  Optional. Share anonymous load reports so the community can learn which boards handle which radios and decoders. No account needed.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <ProfilingExplainer compact />
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-border/50 p-3">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="wizard-profiling">Share hardware profiles</Label>
+                    <p className="text-xs text-muted-foreground">Off unless you turn it on. Stop at any time.</p>
+                  </div>
+                  <Switch
+                    id="wizard-profiling"
+                    data-testid="wizard-profiling"
+                    checked={shareProfiles}
+                    onCheckedChange={setShareProfiles}
+                  />
+                </div>
+                {shareProfiles && (
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor="wizard-profiling-interval">How often to report</Label>
+                    <Select value={String(profileInterval)} onValueChange={(v) => setProfileInterval(Number(v))}>
+                      <SelectTrigger id="wizard-profiling-interval" className="w-44">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PROFILING_INTERVALS.map((i) => (
+                          <SelectItem key={i.hours} value={String(i.hours)}>{i.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  See the full list and an example report, or change your mind later, under Settings, Privacy.
+                </p>
+              </CardContent>
+            </>
+          )}
+
+          {step === 5 && (
+            <>
               <CardHeader className="text-center pb-2">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-4">
                   <CheckCircle2 className="w-8 h-8 text-emerald-500" />
@@ -412,6 +469,12 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                   <div className="flex justify-between p-2 bg-muted/50 rounded">
                     <span className="text-muted-foreground">SDR Devices</span>
                     <span className="font-medium">{sdrDevices.length} detected</span>
+                  </div>
+                  <div className="flex justify-between p-2 bg-muted/50 rounded">
+                    <span className="text-muted-foreground">Hardware profiling</span>
+                    <span className="font-medium">
+                      {shareProfiles ? `On, ${profilingIntervalLabel(profileInterval).toLowerCase()}` : "Off"}
+                    </span>
                   </div>
                 </div>
               </CardContent>
