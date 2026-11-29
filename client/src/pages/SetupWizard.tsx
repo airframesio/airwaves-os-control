@@ -190,6 +190,17 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
 
   const finishWithoutProfiling = async () => {
     setLoading(true);
+    // The enable call may have reached the device even though its answer
+    // was lost, so make sure profiling is off before finishing.
+    try {
+      await profilingApi.update({ enabled: false });
+    } catch (err) {
+      setLoading(false);
+      setProfileError(
+        `Could not confirm profiling is off: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
     setShareProfiles(false);
     await saveSetup();
     setLoading(false);
