@@ -46,6 +46,7 @@ export default function SystemUpdate() {
   const { toast } = useToast();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [applying, setApplying] = useState(false);
   const [switchingChannel, setSwitchingChannel] = useState(false);
@@ -89,7 +90,9 @@ export default function SystemUpdate() {
     try {
       const s = force ? await updateApi.check() : await updateApi.getStatus();
       setStatus(s);
+      setCheckFailed(false);
     } catch (err) {
+      setCheckFailed(true);
       toast({ title: "Check failed", description: String(err), variant: "destructive" });
     } finally {
       setChecking(false);
@@ -240,6 +243,8 @@ export default function SystemUpdate() {
   const inst = view?.installed;
   const pending = demo ? (view?.components ?? []).filter((c) => c.update_available) : pendingComponents;
   const osPackages = view?.os_packages_upgradable ?? 0;
+  // Only claim "up to date" from a status that the latest check confirmed.
+  const unconfirmed = !demo && (checking || checkFailed);
   const pendingCount = pending.length + (osPackages > 0 ? 1 : 0) + (view?.major_upgrade ? 1 : 0);
   const channel = inst?.channel ?? "stable";
   const busy = checking || applying || switchingChannel;
@@ -288,7 +293,8 @@ export default function SystemUpdate() {
         progress={progress}
         progressLogRef={progressLogRef}
         progressLogText={progressLogText}
-        checking={checking}
+        checking={!demo && checking}
+        checkFailed={!demo && checkFailed}
         onUpdateAll={guard(applyAll)}
         onReboot={guard(reboot)}
       />
@@ -301,7 +307,13 @@ export default function SystemUpdate() {
               <p className="text-sm text-muted-foreground">
                 {pendingCount > 0
                   ? `${pendingCount} ${pendingCount === 1 ? "update" : "updates"} ready to install`
-                  : view?.error
+                  : checking
+                    ? "Checking for updates…"
+                  : checkFailed
+                    ? "The last check failed. Try Check now again."
+                  : !view
+                    ? "Updates haven't been checked yet."
+                  : view.error
                     ? "Airwaves OS updates couldn't be checked."
                     : "Nothing to install right now."}
               </p>
@@ -339,12 +351,16 @@ export default function SystemUpdate() {
                 action={<Button variant="outline" size="sm" onClick={guard(() => apply(["os_major"]))} disabled={applying}>Upgrade</Button>}
               />
             )}
-            {pendingCount === 0 && !view && (
+            {pendingCount === 0 && (!view || unconfirmed) && (
               <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground">
-                {checking ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking for updates…</> : "Updates haven't been checked yet. Use Check now."}
+                {checking
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking for updates…</>
+                  : checkFailed
+                    ? "Couldn't check for updates. Use Check now to try again."
+                    : "Updates haven't been checked yet. Use Check now."}
               </div>
             )}
-            {pendingCount === 0 && view && (
+            {pendingCount === 0 && view && !unconfirmed && (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10">
                   <CheckCircle2 className="h-6 w-6 text-emerald-500" />
@@ -547,6 +563,7 @@ function UpdateHero({
   progressLogRef,
   progressLogText,
   checking,
+  checkFailed,
   onUpdateAll,
   onReboot,
 }: {
@@ -557,6 +574,7 @@ function UpdateHero({
   progressLogRef: React.RefObject<HTMLDivElement | null>;
   progressLogText: string;
   checking: boolean;
+  checkFailed: boolean;
   onUpdateAll: () => void;
   onReboot: () => void;
 }) {
@@ -567,12 +585,12 @@ function UpdateHero({
       ? "reboot"
       : pendingCount > 0
         ? "available"
-        : status?.error
-          ? "error"
-          : status
-            ? "current"
-            : checking
-              ? "loading"
+        : checking
+          ? "loading"
+          : status?.error || checkFailed
+            ? "error"
+            : status
+              ? "current"
               : "unchecked";
   const inst = status?.installed;
   const version = inst?.os_version && !/^unknown/i.test(inst.os_version) ? inst.os_version : undefined;
