@@ -404,7 +404,10 @@ export default function Settings() {
             <CardTitle className="flex items-center gap-2">
               <HardDrive className="w-5 h-5 text-primary" /> Backup & Restore
             </CardTitle>
-            <CardDescription>Export or import your full system configuration.</CardDescription>
+            <CardDescription>
+              Export or import the manager's configuration as JSON. For a full encrypted backup with Wi-Fi, SSH keys and logs, use{" "}
+              <Link href="/backups" className="text-primary hover:underline">Backups</Link>.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">

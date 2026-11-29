@@ -731,6 +731,128 @@ export interface AtcFrequency {
   distanceNm?: number;
 }
 
+// ---------- Backups ----------
+
+export type BackupEncryption = "account" | "passphrase";
+
+export interface BackupManifest {
+  format?: number;
+  created_at?: string;
+  kind?: string;
+  hostname?: string;
+  os_version?: string;
+  agent_version?: string;
+  board?: string;
+  apps?: string[];
+  log_days?: number;
+  files?: number;
+  uncompressed_bytes?: number;
+}
+
+export interface CloudBackup {
+  id: string;
+  deviceId: string;
+  deviceName: string | null;
+  thisDevice: boolean;
+  sizeBytes: number;
+  sha256: string;
+  /** manual | scheduled | pre_update */
+  kind: string;
+  encryption: BackupEncryption;
+  manifest: BackupManifest;
+  createdAt: string;
+}
+
+export interface CloudBackups {
+  available: boolean;
+  configured: boolean;
+  limits: DeviceEntitlements["backups"];
+  usage: { bytes: number; count: number };
+  backups: CloudBackup[];
+  error?: string;
+}
+
+export interface BackupJob {
+  running: boolean;
+  kind: string;
+  stage: string;
+  started_at: string | null;
+  finished_at: string | null;
+  ok: boolean | null;
+  message: string | null;
+  size_bytes: number | null;
+}
+
+export interface StagedRestore {
+  token: string;
+  manifest: BackupManifest;
+  config_files: number;
+  host_files: string[];
+  log_files: number;
+  apps: string[];
+}
+
+export interface BackupsState {
+  linked: boolean;
+  settings: { encryption: BackupEncryption; schedule: boolean };
+  passphrase_set: boolean;
+  job: BackupJob;
+  cloud: CloudBackups | { error: string } | null;
+  staged: StagedRestore | null;
+}
+
+export interface RestoreResult {
+  restored: boolean;
+  config_files: number;
+  host_files: number;
+  apps: string[];
+  errors: string[];
+}
+
+export const backupsApi = {
+  get: () => apiFetch<BackupsState>("/backups"),
+  setSettings: (s: { encryption?: BackupEncryption; passphrase?: string; schedule?: boolean }) =>
+    apiFetch<{ settings: BackupsState["settings"] }>("/backups/settings", {
+      method: "PUT",
+      body: JSON.stringify(s),
+    }),
+  startCloud: () => apiFetch<{ status: string }>("/backups/cloud", { method: "POST" }),
+  deleteCloud: (id: string) =>
+    apiFetch<{ deleted: boolean }>(`/backups/cloud/${id}`, { method: "DELETE" }),
+  /** Builds a passphrase-encrypted file and returns it with its file name. */
+  downloadLocal: async (passphrase: string, logDays = 7) => {
+    const response = await fetch(`${API_BASE}/backups/local`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ passphrase, log_days: logDays }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: response.statusText }));
+      throw new Error(error.error || `API error: ${response.status}`);
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "airwaves-backup.awb";
+    return { blob: await response.blob(), name };
+  },
+  restoreLocal: (file: File, passphrase: string) =>
+    apiFetch<StagedRestore>("/backups/restore/local", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-Backup-Passphrase": passphrase },
+      body: file,
+    }),
+  restoreCloud: (id: string, passphrase?: string) =>
+    apiFetch<StagedRestore>(`/backups/restore/cloud/${id}`, {
+      method: "POST",
+      body: JSON.stringify(passphrase ? { passphrase } : {}),
+    }),
+  applyRestore: (token: string) =>
+    apiFetch<RestoreResult>("/backups/restore/apply", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
+  discardRestore: () => apiFetch<{ discarded: boolean }>("/backups/restore", { method: "DELETE" }),
+};
+
 // ---------- Tracking ----------
 
 export interface Vehicle {

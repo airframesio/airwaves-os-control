@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,13 +60,15 @@ interface Feature {
   off: string;
   /** Not on devices yet: shown, but marked as coming. */
   soon?: boolean;
+  /** Where the feature lives on the device, once it does. */
+  href?: string;
 }
 
 const FEATURES: Feature[] = [
   {
     icon: Archive,
     title: "Cloud backups",
-    soon: true,
+    href: "/backups",
     on: (e) => e.backups.enabled,
     detail: (e) =>
       `${bytes(e.backups.quotaBytes)} for your account, ${e.backups.maxPerDevice} backups per device, kept ${days(e.backups.retentionDays)}, with ${days(e.backups.logDays)} of logs. Encrypted and compressed on the device.`,
@@ -213,6 +216,11 @@ function PlanCard({ e }: { e: DeviceEntitlements }) {
               </div>
               <p className="mt-1.5 text-sm text-muted-foreground">{on ? f.detail(e) : f.off}</p>
               {f.soon && <p className="mt-1 text-xs text-muted-foreground/80">Coming in a later Airwaves OS update.</p>}
+              {f.href && (
+                <Link href={f.href} className="mt-1 inline-block text-xs text-primary hover:underline">
+                  Open {f.title.toLowerCase()}
+                </Link>
+              )}
             </div>
           );
         })}
