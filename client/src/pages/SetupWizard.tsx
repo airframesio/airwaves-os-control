@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,11 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ProfilingExplainer, {
   DEFAULT_PROFILING_INTERVAL, PROFILING_INTERVALS, profilingIntervalLabel,
 } from "@/components/ProfilingExplainer";
+import StationLocationPicker from "@/components/StationLocationPicker";
 import { cn } from "@/lib/utils";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import {
-  systemApi, wifiApi, hardwareApi, configApi, profilingApi,
+  systemApi, wifiApi, hardwareApi, configApi, profilingApi, isNotFound,
   type WifiNetwork, type SdrDevice, type AirwavesConfig
 } from "@/lib/api";
 
@@ -57,8 +58,31 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   // Hardware profiling: off unless the person turns it on here.
   const [shareProfiles, setShareProfiles] = useState(false);
   const [profileInterval, setProfileInterval] = useState(DEFAULT_PROFILING_INTERVAL);
+  // A manager older than the control app has no profiling routes: the step
+  // is left out and setup saves without it.
+  const [profilingSupported, setProfilingSupported] = useState(true);
 
-  const progress = ((step + 1) / STEPS.length) * 100;
+  useEffect(() => {
+    if (!apiAvailable) return;
+    let cancelled = false;
+    profilingApi.status().catch((err) => {
+      if (!cancelled && isNotFound(err)) setProfilingSupported(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiAvailable]);
+
+  const steps = profilingSupported ? STEPS : STEPS.filter((s) => s.id !== "profiling");
+  const stepIndex = Math.min(step, steps.length - 1);
+  const stepId = steps[stepIndex].id;
+  const progress = ((stepIndex + 1) / steps.length) * 100;
+
+  const profilingMissing = () => {
+    setProfilingSupported(false);
+    setShareProfiles(false);
+    setStep(STEPS.length - 2); // "complete", once the profiling step is left out
+  };
 
   const scanWifi = async () => {
     setScanning(true);
@@ -126,18 +150,6 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     }
   };
 
-  const useGeolocation = () => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-      },
-      () => {
-        // Permission denied or unavailable
-      }
-    );
-  };
-
   /** Save the setup answers and mark setup as done. */
   const saveSetup = async () => {
     try {
@@ -175,15 +187,22 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     // Save the profiling choice first, on or off: if that fails, setup is
     // not marked done, so a reload brings the wizard back. Sending "off" too
     // confirms it on the device, in case an earlier enable got through.
-    try {
-      await profilingApi.update(
-        shareProfiles ? { enabled: true, interval_hours: profileInterval } : { enabled: false },
-      );
-    } catch (err) {
-      setLoading(false);
-      setProfileError(err instanceof Error ? err.message : String(err));
-      return;
+    if (profilingSupported) {
+      try {
+        await profilingApi.update(
+          shareProfiles ? { enabled: true, interval_hours: profileInterval } : { enabled: false },
+        );
+      } catch (err) {
+        if (!isNotFound(err)) {
+          setLoading(false);
+          setProfileError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+        // This device's manager has no profiling yet: nothing to save.
+        profilingMissing();
+      }
     }
+    setProfileError(null);
     await saveSetup();
     setLoading(false);
     onComplete();
@@ -196,6 +215,14 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     try {
       await profilingApi.update({ enabled: false });
     } catch (err) {
+      if (isNotFound(err)) {
+        profilingMissing();
+        setProfileError(null);
+        await saveSetup();
+        setLoading(false);
+        onComplete();
+        return;
+      }
       setLoading(false);
       setProfileError(
         `Could not confirm profiling is off: ${err instanceof Error ? err.message : String(err)}`,
@@ -214,19 +241,19 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
         {/* Progress */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Step {step + 1} of {STEPS.length}</span>
-            <span className="text-muted-foreground">{STEPS[step].title}</span>
+            <span className="text-muted-foreground">Step {stepIndex + 1} of {steps.length}</span>
+            <span className="text-muted-foreground">{steps[stepIndex].title}</span>
           </div>
           <Progress value={progress} className="h-1.5" />
           <div className="flex justify-between">
-            {STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <div key={s.id} className={cn(
                 "w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all",
-                i < step ? "bg-primary text-primary-foreground" :
-                i === step ? "bg-primary/20 text-primary border-2 border-primary" :
+                i < stepIndex ? "bg-primary text-primary-foreground" :
+                i === stepIndex ? "bg-primary/20 text-primary border-2 border-primary" :
                 "bg-muted text-muted-foreground"
               )}>
-                {i < step ? <Check className="w-4 h-4" /> : <s.icon className="w-4 h-4" />}
+                {i < stepIndex ? <Check className="w-4 h-4" /> : <s.icon className="w-4 h-4" />}
               </div>
             ))}
           </div>
@@ -234,7 +261,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
 
         {/* Step Content */}
         <Card className="border-border/50 bg-card/80 backdrop-blur">
-          {step === 0 && (
+          {stepId === "welcome" && (
             <>
               <CardHeader className="text-center pb-2">
                 <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
@@ -276,7 +303,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
             </>
           )}
 
-          {step === 1 && (
+          {stepId === "network" && (
             <>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Wifi className="w-5 h-5 text-primary" /> Network setup</CardTitle>
@@ -343,7 +370,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
             </>
           )}
 
-          {step === 2 && (
+          {stepId === "hardware" && (
             <>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Usb className="w-5 h-5 text-primary" /> Hardware detection</CardTitle>
@@ -379,7 +406,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
             </>
           )}
 
-          {step === 3 && (
+          {stepId === "station" && (
             <>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5 text-primary" /> Station identity</CardTitle>
@@ -400,6 +427,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     <Label>Latitude</Label>
                     <Input
                       placeholder="37.7749"
+                      inputMode="decimal"
                       value={latitude}
                       onChange={e => setLatitude(e.target.value)}
                     />
@@ -408,15 +436,18 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     <Label>Longitude</Label>
                     <Input
                       placeholder="-122.4194"
+                      inputMode="decimal"
                       value={longitude}
                       onChange={e => setLongitude(e.target.value)}
                     />
                   </div>
                 </div>
 
-                <Button variant="outline" className="w-full" onClick={useGeolocation}>
-                  <MapPin className="w-4 h-4 mr-2" /> Use browser location
-                </Button>
+                <StationLocationPicker
+                  latitude={latitude}
+                  longitude={longitude}
+                  onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }}
+                />
 
                 <div className="space-y-1">
                   <Label>Operator / Callsign <span className="text-muted-foreground">(optional)</span></Label>
@@ -430,7 +461,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
             </>
           )}
 
-          {step === 4 && (
+          {stepId === "profiling" && (
             <>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Gauge className="w-5 h-5 text-primary" /> Help recommend hardware</CardTitle>
@@ -474,7 +505,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
             </>
           )}
 
-          {step === 5 && (
+          {stepId === "complete" && (
             <>
               <CardHeader className="text-center pb-2">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 flex items-center justify-center mx-auto mb-4">
@@ -504,12 +535,14 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     <span className="text-muted-foreground">SDR Devices</span>
                     <span className="font-medium">{sdrDevices.length} detected</span>
                   </div>
-                  <div className="flex justify-between p-2 bg-muted/50 rounded">
-                    <span className="text-muted-foreground">Hardware profiling</span>
-                    <span className="font-medium">
-                      {shareProfiles ? `On, ${profilingIntervalLabel(profileInterval).toLowerCase()}` : "Off"}
-                    </span>
-                  </div>
+                  {profilingSupported && (
+                    <div className="flex justify-between p-2 bg-muted/50 rounded">
+                      <span className="text-muted-foreground">Hardware profiling</span>
+                      <span className="font-medium">
+                        {shareProfiles ? `On, ${profilingIntervalLabel(profileInterval).toLowerCase()}` : "Off"}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 {profileError && (
                   <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-2" data-testid="profiling-setup-error">
@@ -533,19 +566,19 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
         <div className="flex justify-between">
           <Button
             variant="ghost"
-            onClick={() => setStep(s => s - 1)}
-            disabled={step === 0 || loading}
+            onClick={() => setStep(stepIndex - 1)}
+            disabled={stepIndex === 0 || loading}
           >
             <ChevronLeft className="w-4 h-4 mr-1" /> Back
           </Button>
 
-          {step < STEPS.length - 1 ? (
+          {stepIndex < steps.length - 1 ? (
             <Button onClick={() => {
-              setStep(s => s + 1);
+              setStep(stepIndex + 1);
               // Trigger auto-detection on hardware step
-              if (step + 1 === 2) detectHardware();
+              if (steps[stepIndex + 1].id === "hardware") detectHardware();
             }}>
-              {step === 0 ? "Get Started" : "Next"} <ChevronRight className="w-4 h-4 ml-1" />
+              {stepIndex === 0 ? "Get Started" : "Next"} <ChevronRight className="w-4 h-4 ml-1" />
             </Button>
           ) : (
             <Button onClick={finishSetup} disabled={loading}>

@@ -13,6 +13,19 @@ const API_HEALTH_MISSES_BEFORE_OFFLINE = 3;
 let lastApiOkAt = 0;
 let consecutiveApiMisses = 0;
 
+/** An error answer from the manager, with its HTTP status. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** True when the manager answered 404: the route is not in its version. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   // The public demo has no device behind it; fail fast without a request.
   if (demoOnly) throw new Error("Not available in the demo");
@@ -27,7 +40,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     const error = await response
       .json()
       .catch(() => ({ error: response.statusText }));
-    throw new Error(error.error || `API error: ${response.status}`);
+    throw new ApiError(error.error || `API error: ${response.status}`, response.status);
   }
 
   return response.json();
@@ -694,6 +707,36 @@ export const deviceAnalyticsApi = {
     apiFetch<DeviceAnalyticsStatus>("/analytics/settings", {
       method: "PUT",
       body: JSON.stringify({ upload }),
+    }),
+};
+
+/** GET /remote: remote control from the owner's Airframes account. */
+export interface RemoteAction {
+  at: string;
+  method: string;
+  path: string;
+  status: number;
+  username: string | null;
+  client: string;
+}
+
+export interface RemoteStatus {
+  enabled: boolean;
+  linked: boolean;
+  connected: boolean;
+  connected_at: string | null;
+  /** Why the last connection attempt failed. */
+  error: "plan" | "unauthorized" | "unreachable" | null;
+  session: { active: boolean; last_at: string; username: string | null; client: string } | null;
+  recent: RemoteAction[];
+}
+
+export const remoteApi = {
+  get: () => apiFetch<RemoteStatus>("/remote"),
+  set: (enabled: boolean) =>
+    apiFetch<RemoteStatus>("/remote", {
+      method: "PUT",
+      body: JSON.stringify({ enabled }),
     }),
 };
 
