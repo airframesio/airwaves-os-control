@@ -207,6 +207,24 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                       ? "Running in demo mode"
                       : "System manager disconnected"}
                 </div>
+                {apiAvailable && (
+                  <p className="text-sm text-muted-foreground">
+                    Replacing another Airwaves OS device?{" "}
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      data-testid="wizard-restore"
+                      onClick={() => {
+                        // The backup brings its own settings; Settings can show
+                        // the wizard again if the restore is not finished.
+                        onComplete();
+                        window.location.assign("/backups");
+                      }}
+                    >
+                      Restore a backup instead
+                    </button>
+                  </p>
+                )}
               </CardContent>
             </>
           )}
