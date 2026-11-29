@@ -323,6 +323,39 @@ export interface SdrDevice {
   configured_serial?: string | null;
 }
 
+/** Who uses a radio, as the xng setup sees it (manager xng_radios.rs). */
+export interface XngRadioUsage {
+  state: "free" | "xng" | "reclaimable" | "in_use" | "conflict" | "ambiguous" | "unsupported";
+  app_id?: string;
+  app_name?: string;
+  /** For reclaimable radios. */
+  reason?: "stopped" | "missing" | "idle";
+}
+
+/** GET /apps/xng/radios: one radio and what xng can do with it. */
+export interface XngRadio {
+  id: string;
+  name: string;
+  device_type: string;
+  vendor_id: number;
+  product_id: number;
+  serial: string | null;
+  /** The key xng settings use (serial, else the id). */
+  key: string;
+  usb?: string;
+  /** Modes this radio can tune. */
+  modes: string[];
+  suggested_mode?: string;
+  current?: { mode: string; gain?: number; channels: string[] };
+  usage: XngRadioUsage;
+}
+
+export interface XngRadiosResponse {
+  radios: XngRadio[];
+  installed: boolean;
+  counting_minutes: number;
+}
+
 export const hardwareApi = {
   listDevices: () => apiFetch<UsbDevice[]>("/hardware/devices"),
   listSdr: () => apiFetch<SdrDevice[]>("/hardware/sdr"),
@@ -578,26 +611,36 @@ export const appsApi = {
   runAutoUpdate: () =>
     apiFetch<AutoUpdateStatus>("/apps/auto-update/run", { method: "POST" }),
   /** Install an app, optionally with env overrides and a pinned image tag. */
-  install: (appId: string, env?: Record<string, string>, imageTag?: string) =>
+  install: (
+    appId: string,
+    env?: Record<string, string>,
+    imageTag?: string,
+    reclaim?: string[],
+  ) =>
     apiFetch<ContainerInfo>("/apps/install", {
       method: "POST",
       body: JSON.stringify({
         app_id: appId,
         ...(env && Object.keys(env).length ? { env } : {}),
         ...(imageTag && imageTag.trim() ? { image_tag: imageTag.trim() } : {}),
+        ...(reclaim && reclaim.length ? { reclaim } : {}),
       }),
     }),
+  /** Radios for the xng setup: modes, suggestions and who uses each. */
+  xngRadios: () => apiFetch<XngRadiosResponse>("/apps/xng/radios"),
   /** Update an installed app's config and recreate its container. */
   updateConfig: (
     appId: string,
     env?: Record<string, string>,
     imageTag?: string,
+    reclaim?: string[],
   ) =>
     apiFetch<ContainerInfo>(`/apps/${encodeURIComponent(appId)}/config`, {
       method: "PUT",
       body: JSON.stringify({
         ...(env && Object.keys(env).length ? { env } : {}),
         ...(imageTag && imageTag.trim() ? { image_tag: imageTag.trim() } : {}),
+        ...(reclaim && reclaim.length ? { reclaim } : {}),
       }),
     }),
   uninstall: (appId: string) =>

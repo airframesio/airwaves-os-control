@@ -31,6 +31,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { useSdrDevices } from "@/hooks/useAirwavesApi";
+import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import type { CatalogApp, ConfigField, FeedConfig, SdrDevice } from "@/lib/api";
 
 const SDR_ID_ENV_PREFIX = "AIRWAVES_SDR_ID__";
@@ -76,13 +77,7 @@ const usbPathLabel = (deviceId: string) => {
  * catalog metadata: apps that need an SDR get an SDR step, apps that output
  * messages/audio/tracking can offer an optional feed setup step.
  */
-export default function AppInstallWizard({
-  app,
-  open,
-  onOpenChange,
-  installing,
-  onConfirm,
-}: {
+interface WizardProps {
   app: CatalogApp | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -91,8 +86,34 @@ export default function AppInstallWizard({
     env: Record<string, string>,
     imageTag: string,
     feed?: FeedConfig,
+    /** Radios to take from apps that aren't using them (xng only). */
+    reclaim?: string[],
   ) => void;
-}) {
+}
+
+export default function AppInstallWizard(props: WizardProps) {
+  // xng gets its own guided flow (radios, station, ATC audio).
+  if (props.app?.id === "xng") {
+    return (
+      <XngInstallWizard
+        app={props.app}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        installing={props.installing}
+        onConfirm={(env, imageTag, reclaim) => props.onConfirm(env, imageTag, undefined, reclaim)}
+      />
+    );
+  }
+  return <GenericInstallWizard {...props} />;
+}
+
+function GenericInstallWizard({
+  app,
+  open,
+  onOpenChange,
+  installing,
+  onConfirm,
+}: WizardProps) {
   const fields: ConfigField[] = app?.config_fields ?? [];
   const sdrFields = fields.filter((f) => f.kind === "sdr");
   const configFields = fields.filter((f) => f.kind !== "sdr");

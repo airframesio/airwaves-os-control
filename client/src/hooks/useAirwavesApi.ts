@@ -37,6 +37,7 @@ import {
   type MessageStats,
   type SshStatus,
   type AutoUpdateStatus,
+  type XngRadiosResponse,
 } from "@/lib/api";
 import { useManagerSocketState } from "./useManagerEvents";
 
@@ -139,6 +140,17 @@ export function useSdrDevices() {
   return useQuery<SdrDevice[]>({
     queryKey: ["hardware", "sdr"],
     queryFn: hardwareApi.listSdr,
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+/** Radios for the xng setup: modes, suggestions and who uses each. */
+export function useXngRadios(enabled = true) {
+  return useQuery<XngRadiosResponse>({
+    queryKey: ["xng", "radios"],
+    queryFn: appsApi.xngRadios,
+    enabled,
     refetchInterval: 10_000,
     retry: 1,
   });
@@ -261,15 +273,19 @@ export function useInstallApp() {
       appId,
       env,
       imageTag,
+      reclaim,
     }: {
       appId: string;
       env?: Record<string, string>;
       imageTag?: string;
-    }) => appsApi.install(appId, env, imageTag),
+      reclaim?: string[];
+    }) => appsApi.install(appId, env, imageTag, reclaim),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["containers"] });
       queryClient.invalidateQueries({ queryKey: ["apps", "catalog"] });
       queryClient.invalidateQueries({ queryKey: ["config"] });
+      queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
+      queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
     },
   });
 }
@@ -281,15 +297,19 @@ export function useUpdateAppConfig() {
       appId,
       env,
       imageTag,
+      reclaim,
     }: {
       appId: string;
       env?: Record<string, string>;
       imageTag?: string;
-    }) => appsApi.updateConfig(appId, env, imageTag),
+      reclaim?: string[];
+    }) => appsApi.updateConfig(appId, env, imageTag, reclaim),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["containers"] });
       queryClient.invalidateQueries({ queryKey: ["apps", "catalog"] });
       queryClient.invalidateQueries({ queryKey: ["config"] });
+      queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
+      queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
     },
   });
 }

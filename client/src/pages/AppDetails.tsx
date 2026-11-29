@@ -156,9 +156,10 @@ export default function AppDetails() {
     env: Record<string, string>,
     imageTag: string,
     feed?: FeedConfig,
+    reclaim?: string[],
   ) => {
     installMutation.mutate(
-      { appId: app.id, env, imageTag },
+      { appId: app.id, env, imageTag, reclaim },
       {
         onSuccess: () => {
           if (feed) {

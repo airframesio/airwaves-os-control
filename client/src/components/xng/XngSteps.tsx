@@ -1,0 +1,385 @@
+import { useState } from "react";
+import type React from "react";
+import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import AirbandChannels from "@/components/feed/AirbandChannels";
+import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
+import { AlertTriangle, CheckCircle2, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
+import { cn } from "@/lib/utils";
+import RadioCard from "./RadioCard";
+import type { XngSetup } from "./useXngSetup";
+import { SDR_TYPE_LABELS, isUsable, modeInfo } from "./xngModel";
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <div>
+        <h3 className="text-base font-semibold">{title}</h3>
+        {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ToggleRow({
+  id,
+  title,
+  description,
+  checked,
+  onChange,
+  icon: Icon,
+}: {
+  id: string;
+  title: string;
+  description: React.ReactNode;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  icon: React.ComponentType<{ className?: string }>;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-6 rounded-xl border border-border/70 bg-card p-5">
+      <div className="flex items-start gap-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <Icon className="h-5 w-5" />
+        </div>
+        <div>
+          <Label htmlFor={id} className="text-sm font-semibold">
+            {title}
+          </Label>
+          <div className="mt-1 max-w-xl text-sm text-muted-foreground">{description}</div>
+        </div>
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-1" />
+    </div>
+  );
+}
+
+/** Step 1: every radio, who has it, and what xng should do with it. */
+export function RadiosStep({ setup }: { setup: XngSetup }) {
+  const { radios } = setup;
+  // One radio's settings open at a time; the first selected one to start.
+  const [open, setOpen] = useState<string | null | undefined>(undefined);
+  const expandedId = open === undefined ? setup.active[0]?.id ?? null : open;
+  const ready = radios.filter(isUsable);
+  const others = radios.filter((r) => !isUsable(r));
+  const reclaimable = radios.filter((r) => r.usage.state === "reclaimable").length;
+  const card = (r: (typeof radios)[number]) =>
+    setup.plans[r.id] && (
+      <RadioCard
+        key={r.id}
+        radio={r}
+        plan={setup.plans[r.id]}
+        onChange={(patch) => setup.setPlan(r.id, patch)}
+        reclaimed={!!setup.reclaimed[r.id]}
+        onReclaim={(take) => setup.setReclaim(r.id, take)}
+        expanded={expandedId === r.id}
+        onExpand={(v) => setOpen(v ? r.id : null)}
+      />
+    );
+
+  return (
+    <Section
+      title="Choose your radios"
+      description={
+        <>
+          xng runs one decoder per radio, all in one app. Each radio gets a suggested mode that suits its hardware;
+          change it to whatever your antenna is best at.
+          {reclaimable > 0 &&
+            ` ${reclaimable === 1 ? "One radio belongs" : `${reclaimable} radios belong`} to an app that isn't using it; xng can take it over.`}
+        </>
+      }
+    >
+      {setup.radiosQuery.isLoading && !setup.demo ? (
+        <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          Looking for radios…
+        </div>
+      ) : radios.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-10 text-center">
+          <RadioIcon className="mx-auto h-8 w-8 text-muted-foreground/60" />
+          <p className="mt-3 font-medium">No radios found</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Plug in an SDR and it shows up here within a few seconds.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {ready.map(card)}
+          {setup.absent.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-dashed border-border/70 p-4">
+              <p className="text-sm text-muted-foreground">
+                Saved for radios that aren't plugged in. They pick these settings up again when they're back.
+              </p>
+              {setup.absent.map((a) => (
+                <div key={a.key} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-mono">
+                    {a.key} · {a.mode}
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setup.forget(a.key)}>
+                    Forget
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          {others.length > 0 && (
+            <div className="space-y-4 pt-2">
+              <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                In use elsewhere
+              </div>
+              {others.map(card)}
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** Step 2: station ID, sharing and the optional account. */
+export function StationStep({ setup }: { setup: XngSetup }) {
+  const shared = setup.active
+    .map((r) => modeInfo(setup.plans[r.id]?.mode))
+    .filter((m) => m && m.destination === "airframes")
+    .map((m) => m!.short);
+  const localOnly = setup.active
+    .map((r) => modeInfo(setup.plans[r.id]?.mode))
+    .filter((m) => m && m.destination === "local")
+    .map((m) => m!.short);
+
+  return (
+    <div className="space-y-8">
+      <Section
+        title="Name your station"
+        description="Your station ID tells your feed apart from everyone else's. xng adds the mode to it, so XX-KSEA is sent as XX-KSEA-ACARS, XX-KSEA-VDL2 and so on."
+      >
+        <div className="max-w-md space-y-2">
+          <Label htmlFor="xng-station-id">Station ID</Label>
+          <Input
+            id="xng-station-id"
+            value={setup.stationId}
+            onChange={(e) => setup.setStationId(e.target.value)}
+            placeholder="XX-KSEA"
+            className="h-11 font-mono text-base"
+            autoComplete="off"
+          />
+          <p className={cn("text-xs", setup.stationProblem && setup.stationId ? "text-destructive" : "text-muted-foreground")}>
+            {setup.stationProblem && setup.stationId
+              ? setup.stationProblem
+              : "Your initials and the nearest airport work well. Letters, digits, - and _."}
+          </p>
+        </div>
+        {setup.stationSuggestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground">From your account:</span>
+            {setup.stationSuggestions.slice(0, 6).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setup.setStationId(s)}
+                className={cn(
+                  "rounded-full border px-3 py-1 font-mono text-sm transition-colors",
+                  setup.stationId === s
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border/70 text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Sharing">
+        <ToggleRow
+          id="xng-feed"
+          icon={Send}
+          title="Share decoded messages with Airframes"
+          checked={setup.feed}
+          onChange={setup.setFeed}
+          description={
+            <>
+              {shared.length > 0
+                ? `${shared.join(", ")} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
+                : "None of the modes you picked are shared with Airframes."}
+              {localOnly.length > 0 && ` ${localOnly.join(", ")} stays on this device.`} Turn this off to decode for
+              yourself only; you can add other networks under Feeds at any time.
+            </>
+          }
+        />
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="flex items-start gap-3 rounded-xl border border-border/70 p-4">
+            <MapPin className={cn("mt-0.5 h-4 w-4 shrink-0", setup.location ? "text-emerald-500" : "text-amber-500")} />
+            <div className="text-sm">
+              <div className="font-medium">{setup.location ? "Location set" : "No location yet"}</div>
+              <p className="mt-0.5 text-muted-foreground">
+                {setup.location ? (
+                  `${setup.location.lat.toFixed(3)}, ${setup.location.lon.toFixed(3)}. Positions and nearby ATC channels use it.`
+                ) : (
+                  <>
+                    Set it in <Link href="/settings" className="text-primary hover:underline">Settings</Link> for
+                    ADS-B positions and nearby ATC channels.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3 rounded-xl border border-border/70 p-4">
+            <UserRound className={cn("mt-0.5 h-4 w-4 shrink-0", setup.signedIn ? "text-emerald-500" : "text-muted-foreground")} />
+            <div className="text-sm">
+              <div className="font-medium">
+                {setup.signedIn ? `Signed in${setup.accountName ? ` as ${setup.accountName}` : ""}` : "Not signed in"}
+              </div>
+              <p className="mt-0.5 text-muted-foreground">
+                {setup.signedIn
+                  ? "Your station is linked to your account."
+                  : "Optional. Message sharing only needs the station ID."}
+              </p>
+            </div>
+          </div>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+/** Step 3 (when a radio is on airband): ATC channels and streaming. */
+export function AtcStep({ setup }: { setup: XngSetup }) {
+  return (
+    <div className="space-y-8">
+      <Section
+        title="Pick ATC channels"
+        description="Choose the tower, approach and other channels near you. One radio hears channels within 2 MHz of each other."
+      >
+        <AirbandChannels value={setup.channels} onChange={setup.setChannels} location={setup.location} />
+      </Section>
+      <Section title="Listening and streaming">
+        <div className="max-w-md space-y-2">
+          <Label htmlFor="xng-atc-name">Station name shown to listeners</Label>
+          <Input
+            id="xng-atc-name"
+            value={setup.atcName}
+            onChange={(e) => setup.setAtcName(e.target.value)}
+            placeholder={setup.deviceName || "My station"}
+            className="h-11"
+          />
+        </div>
+        <ToggleRow
+          id="xng-atc-feed"
+          icon={Headphones}
+          title="Stream to atc.airframes.io"
+          checked={setup.atcFeed}
+          onChange={setup.setAtcFeed}
+          description={
+            setup.signedIn
+              ? "Listeners hear these channels live under your station name."
+              : "Streaming starts once this device is signed in to Airframes. You can sign in below or later."
+          }
+        />
+        {setup.atcFeed && !setup.signedIn && !setup.demo && <AirframesAccountCard />}
+        <ToggleRow
+          id="xng-transcribe"
+          icon={RadioIcon}
+          title="Transcribe on this device"
+          checked={setup.transcribe}
+          onChange={setup.setTranscribe}
+          description="Text for each transmission from an ATC-tuned speech model. A 137 MB download on first use; 64-bit devices only."
+        />
+      </Section>
+    </div>
+  );
+}
+
+/** Last step: everything at a glance. */
+export function ReviewStep({ setup }: { setup: XngSetup }) {
+  const taken = setup.active.filter((r) => r.usage.state === "reclaimable");
+  return (
+    <div className="space-y-8">
+      <Section title="Ready to install" description="Check the plan. You can change any of it later on the Feed Airframes page.">
+        <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+          {setup.active.map((r) => {
+            const p = setup.plans[r.id];
+            const m = modeInfo(p.mode);
+            return (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <div className="min-w-0">
+                  <div className="font-medium">{r.name}</div>
+                  <div className="text-sm text-muted-foreground">
+                    {SDR_TYPE_LABELS[r.device_type] ?? r.device_type}
+                    {r.serial ? ` · ${r.serial}` : ""}
+                  </div>
+                </div>
+                <div className="text-right text-sm">
+                  <div className="font-medium">{m?.label ?? p.mode}</div>
+                  <div className="text-muted-foreground">
+                    {p.mode === "airband"
+                      ? `${setup.channels.length} ATC channel${setup.channels.length === 1 ? "" : "s"}`
+                      : m?.wideband
+                        ? m.band
+                        : p.channels.length
+                          ? `${p.channels.length} channel${p.channels.length === 1 ? "" : "s"}`
+                          : "Automatic channels"}
+                    {" · "}
+                    {p.gain == null ? "automatic gain" : `${p.gain.toFixed(1)} dB`}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <dl className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-border/70 p-4">
+            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Station</dt>
+            <dd className="mt-1 font-mono text-base">{setup.env.XNG_STATION_ID || "Not set"}</dd>
+          </div>
+          <div className="rounded-xl border border-border/70 p-4">
+            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sharing</dt>
+            <dd className="mt-1 text-base">{setup.feed ? "Airframes" : "This device only"}</dd>
+          </div>
+          <div className="rounded-xl border border-border/70 p-4">
+            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">ATC audio</dt>
+            <dd className="mt-1 text-base">
+              {!setup.airband ? "Off" : setup.atcFeed ? (setup.signedIn ? "Streaming" : "After sign-in") : "Local only"}
+            </dd>
+          </div>
+        </dl>
+        {taken.length > 0 && (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <div>
+              {taken.map((r) => (
+                <p key={r.id}>
+                  <span className="font-medium">{r.usage.app_name || r.usage.app_id}</span> gives {r.name}
+                  {r.serial ? ` (${r.serial})` : ""} to xng
+                  {r.usage.reason === "idle" ? " and is stopped." : "."}
+                </p>
+              ))}
+              <p className="mt-1 text-muted-foreground">
+                {taken.length === 1
+                  ? "It stays installed; choose a new radio in its settings to run it again."
+                  : "They stay installed; choose a new radio in their settings to run them again."}
+              </p>
+            </div>
+          </div>
+        )}
+        {!setup.location && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4" /> Tip: set your location in Settings for positions on the map.
+          </p>
+        )}
+      </Section>
+    </div>
+  );
+}

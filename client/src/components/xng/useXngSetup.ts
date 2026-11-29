@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useConfig, useXngRadios } from "@/hooks/useAirwavesApi";
+import { airframesApi, type XngRadio } from "@/lib/api";
+import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
+import { DEMO_XNG_RADIOS } from "@/lib/demoXng";
+import { parseChannels, serializeChannels, type AirbandChannel } from "@/components/feed/AirbandChannels";
+import {
+  STATION_ID_RE,
+  baseStationIds,
+  buildRadioEnv,
+  channelProblem,
+  initialPlan,
+  isTrue,
+  isUsable,
+  recordedXngEnv,
+  type RadioPlan,
+} from "./xngModel";
+
+/**
+ * All of the xng setup's state: radios and what each should do, the station,
+ * sharing and ATC audio. Starts from xng's saved settings when it is
+ * installed, otherwise from suggestions (the linked station's ident, a mode
+ * per free radio).
+ */
+export function useXngSetup(enabled = true) {
+  const radiosQuery = useXngRadios(enabled && !demoOnly);
+  const { data: config, isError: configFailed } = useConfig();
+  const account = useQuery({
+    queryKey: ["airframes", "account"],
+    queryFn: airframesApi.account,
+    staleTime: 30_000,
+    retry: 1,
+    enabled: enabled && !demoOnly,
+  });
+  const device = useQuery({
+    queryKey: ["airframes", "device"],
+    queryFn: () => airframesApi.device(),
+    staleTime: 60_000,
+    retry: 1,
+    enabled: enabled && !demoOnly && !!account.data?.signed_in,
+  });
+
+  // Sample radios only in demo builds, and only when no manager answers.
+  const demo = demoOnly || (demoModeEnabled && radiosQuery.isError);
+  const response = demo ? DEMO_XNG_RADIOS : radiosQuery.data;
+  const radios: XngRadio[] = useMemo(() => response?.radios ?? [], [response]);
+  const recorded = useMemo(() => recordedXngEnv(config?.apps), [config?.apps]);
+  const installed = !!response?.installed || Object.keys(recorded).length > 0;
+
+  const [plans, setPlans] = useState<Record<string, RadioPlan>>({});
+  const [reclaimed, setReclaimed] = useState<Record<string, boolean>>({});
+  const [stationId, setStationId] = useState("");
+  const [feed, setFeed] = useState(true);
+  const [channels, setChannels] = useState<AirbandChannel[]>([]);
+  const [atcFeed, setAtcFeed] = useState(true);
+  const [atcName, setAtcName] = useState("");
+  const [transcribe, setTranscribe] = useState(false);
+  const [forgotten, setForgotten] = useState<string[]>([]);
+  const settingsLoaded = useRef(false);
+  const stationTouched = useRef(false);
+
+  // Saved settings, once.
+  useEffect(() => {
+    if (settingsLoaded.current || (!config && !demo)) return;
+    settingsLoaded.current = true;
+    if (recorded.XNG_STATION_ID) {
+      setStationId(recorded.XNG_STATION_ID);
+      stationTouched.current = true;
+    }
+    setFeed(isTrue(recorded.XNG_FEED_AIRFRAMES, true));
+    setChannels(parseChannels(recorded.XNG_AIRBAND_CHANNELS ?? ""));
+    setAtcFeed(isTrue(recorded.XNG_ATC_FEED, true));
+    setAtcName(recorded.XNG_ATC_STATION_NAME ?? "");
+    setTranscribe(isTrue(recorded.XNG_TRANSCRIBE, false));
+  }, [config, recorded, demo]);
+
+  // A plan for each radio as it shows up; choices already made stay.
+  useEffect(() => {
+    setPlans((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const r of radios) {
+        if (!next[r.id]) {
+          next[r.id] = initialPlan(r);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [radios]);
+
+  // Station IDs the account already has, base idents first.
+  const stationSuggestions = useMemo(() => {
+    const own = device.data?.device?.station?.ident;
+    const all = baseStationIds([own, ...(device.data?.stations ?? []).map((s) => s.ident)]);
+    const ownBase = baseStationIds([own])[0];
+    return ownBase ? [ownBase, ...all.filter((s) => s !== ownBase)] : all;
+  }, [device.data]);
+
+  // Prefill from the linked station when nothing was saved or typed.
+  useEffect(() => {
+    if (!stationTouched.current && !stationId && stationSuggestions[0]) setStationId(stationSuggestions[0]);
+  }, [stationSuggestions, stationId]);
+
+  const updateStationId = (v: string) => {
+    stationTouched.current = true;
+    setStationId(v.toUpperCase().replace(/[^A-Z0-9_-]/g, ""));
+  };
+
+  const setPlan = (id: string, patch: Partial<RadioPlan>) =>
+    setPlans((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  const setReclaim = (id: string, take: boolean) => {
+    setReclaimed((prev) => ({ ...prev, [id]: take }));
+    if (!take) setPlan(id, { use: false });
+  };
+
+  // Radios that actually run under xng with these choices.
+  const active = radios.filter((r) => {
+    const p = plans[r.id];
+    if (!p?.use || r.modes.length === 0 || !isUsable(r)) return false;
+    return r.usage.state !== "reclaimable" || reclaimed[r.id];
+  });
+  const reclaim = active.filter((r) => r.usage.state === "reclaimable").map((r) => r.id);
+  const airbandRadios = active.filter((r) => plans[r.id]?.mode === "airband");
+  const location = useMemo(() => {
+    const st = config?.station;
+    return st && (st.latitude !== 0 || st.longitude !== 0) ? { lat: st.latitude, lon: st.longitude } : null;
+  }, [config?.station]);
+
+  const env = useMemo(() => {
+    const radioEnv = buildRadioEnv(
+      radios.map((r) =>
+        // A reclaimable radio the user didn't take stays out of the settings.
+        r.usage.state === "reclaimable" && !reclaimed[r.id] ? { ...r, modes: [] } : r,
+      ),
+      plans,
+      { modes: recorded.XNG_MODES, channels: recorded.XNG_CHANNELS },
+      forgotten,
+    );
+    return {
+      XNG_STATION_ID: stationId.trim().toUpperCase(),
+      XNG_FEED_AIRFRAMES: String(feed),
+      ...radioEnv,
+      XNG_AIRBAND_CHANNELS: serializeChannels(channels),
+      XNG_ATC_FEED: String(atcFeed),
+      XNG_ATC_STATION_NAME: atcName.trim(),
+      XNG_TRANSCRIBE: String(transcribe),
+    };
+  }, [radios, plans, reclaimed, recorded, forgotten, stationId, feed, channels, atcFeed, atcName, transcribe]);
+
+  // Saved modes of radios that aren't plugged in; kept unless forgotten.
+  const absent = useMemo(() => {
+    const present = new Set(radios.map((r) => r.key).concat(radios.map((r) => r.id)));
+    return (recorded.XNG_MODES ?? "")
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((item) => {
+        const [key, value = ""] = item.split("=");
+        return { key: key.trim(), mode: value.trim() };
+      })
+      .filter((a) => a.key && !present.has(a.key) && !forgotten.includes(a.key));
+  }, [recorded.XNG_MODES, radios, forgotten]);
+  const forget = (key: string) => setForgotten((prev) => [...prev, key]);
+
+  const radiosProblem = (() => {
+    if (!demo && radiosQuery.isLoading) return "Looking for radios…";
+    if (!demo && radiosQuery.isError) return "Couldn't list the radios. Check that the device is reachable.";
+    if (active.length === 0)
+      return radios.length === 0 ? "Plug in a radio to get started." : "Choose at least one radio for xng.";
+    if (airbandRadios.length > 1) return "Only one radio can listen to airband for now.";
+    for (const r of active) {
+      const p = plans[r.id];
+      if (p.preset === "custom") {
+        const why = channelProblem(p.mode, p.channels);
+        if (why) return `${r.name}: ${why}`;
+      }
+    }
+    return null;
+  })();
+  const stationProblem = !STATION_ID_RE.test(env.XNG_STATION_ID)
+    ? "Enter a station ID: letters, digits, - and _."
+    : null;
+  const atcProblem = airbandRadios.length === 1 && channels.length === 0 ? "Pick the airband channels to listen to." : null;
+
+  return {
+    demo,
+    radios,
+    radiosQuery,
+    installed,
+    absent,
+    forget,
+    configFailed,
+    plans,
+    setPlan,
+    reclaimed,
+    setReclaim,
+    active,
+    reclaim,
+    airband: airbandRadios.length > 0,
+    stationId,
+    setStationId: updateStationId,
+    stationSuggestions,
+    feed,
+    setFeed,
+    channels,
+    setChannels,
+    atcFeed,
+    setAtcFeed,
+    atcName,
+    setAtcName,
+    transcribe,
+    setTranscribe,
+    signedIn: !!account.data?.signed_in,
+    accountName: account.data?.username ?? null,
+    deviceName: config?.device.name ?? "",
+    location,
+    env,
+    radiosProblem,
+    stationProblem,
+    atcProblem,
+  };
+}
+
+export type XngSetup = ReturnType<typeof useXngSetup>;
