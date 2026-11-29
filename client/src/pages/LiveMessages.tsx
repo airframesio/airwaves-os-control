@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { messageTypeLabel, nodeInSentence } from "@/lib/formatters";
 import { useState, useEffect } from "react";
 import { mockMessages, Message } from "@/lib/mockData";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -206,7 +207,7 @@ export default function LiveMessages() {
             <DemoBadge show={demoModeEnabled && !apiAvailable} />
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Messages decoded by every app on <span className="font-medium text-foreground">{activeNode.name}</span>
+            Messages decoded by every app on {nodeInSentence(activeNode.name)}
           </p>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
@@ -228,8 +229,8 @@ export default function LiveMessages() {
       <Card className="bg-card/50 backdrop-blur-sm border-border/50">
         <CardHeader className="pb-3">
           <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <Filter className="w-4 h-4 text-muted-foreground" /> Filters
+            <CardTitle className="text-sm font-medium text-muted-foreground tabular-nums">
+              {filteredMessages.length.toLocaleString("en-US")} {filteredMessages.length === 1 ? "message" : "messages"}
             </CardTitle>
             <div className="flex flex-wrap gap-2 w-full md:w-auto">
               <div className="relative flex-1 md:w-64">
@@ -364,7 +365,7 @@ export default function LiveMessages() {
                         </TableCell>
                       )}
                       {visibleColumns.mode && (
-                        <TableCell className="font-medium text-sm">{msg.mode}</TableCell>
+                        <TableCell className="font-medium text-sm">{messageTypeLabel(msg.mode)}</TableCell>
                       )}
                       {visibleColumns.frequency && (
                         <TableCell className="font-mono text-xs">{msg.frequency}</TableCell>
@@ -373,7 +374,7 @@ export default function LiveMessages() {
                         <TableCell>
                           <div className="flex items-center gap-1.5 text-xs font-mono">
                             <Signal className="w-3 h-3 text-muted-foreground" />
-                            {msg.signalLevel}
+                            {msg.signalLevel.toFixed(1)}
                           </div>
                         </TableCell>
                       )}
@@ -511,13 +512,13 @@ export default function LiveMessages() {
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">
                     <Signal className="w-3.5 h-3.5" /> Signal level
                   </div>
-                  <div className="font-mono text-sm">{selectedMessage.signalLevel} dBFS</div>
+                  <div className="font-mono text-sm">{selectedMessage.signalLevel.toFixed(1)} dBFS</div>
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5" /> Mode
                   </div>
-                  <div className="font-medium text-sm">{selectedMessage.mode}</div>
+                  <div className="font-medium text-sm">{messageTypeLabel(selectedMessage.mode)}</div>
                 </div>
                 <div className="space-y-1">
                   <div className="text-sm text-muted-foreground flex items-center gap-1.5">

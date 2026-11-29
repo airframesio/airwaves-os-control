@@ -436,11 +436,11 @@ export default function Systems() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label className="text-base">Forwarding Mode</Label>
+                <Label className="text-base">Forwarding mode</Label>
                 <p className="text-sm text-muted-foreground">
                   {fwdConfig?.mode === 'all' ? 'Forwarding all decoded messages' :
                    fwdConfig?.mode === 'selective' ? 'Forwarding selected decoders' :
-                   'Standalone mode (not forwarding)'}
+                   'Standalone: not forwarding'}
                 </p>
               </div>
               <Select

@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { nodeInSentence } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -192,7 +193,7 @@ export default function AppStore() {
       <PageHeader
         title="App catalog"
         badge={<DemoBadge show={demoModeEnabled && !catalogApps} />}
-        description={<>Decoders, feeders, maps and signal tools you can install on {activeNode.name}.</>}
+        description={<>Decoders, feeders, maps and signal tools you can install on {nodeInSentence(activeNode.name)}.</>}
         actions={
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <span><span className="font-semibold text-foreground tabular-nums">{apps.length}</span> apps</span>

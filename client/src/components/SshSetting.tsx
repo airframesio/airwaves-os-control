@@ -57,7 +57,7 @@ export default function SshSetting({ apiAvailable }: { apiAvailable: boolean }) 
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="space-y-0.5">
-        <Label className="text-base" htmlFor="ssh-switch">SSH Access</Label>
+        <Label className="text-base" htmlFor="ssh-switch">SSH access</Label>
         <p className="text-sm text-muted-foreground">{detail}</p>
       </div>
       <Switch

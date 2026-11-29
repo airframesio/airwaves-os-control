@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { nodeInSentence } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -266,7 +267,7 @@ export default function SystemMonitor() {
           <DemoBadge show={demoModeEnabled && !(apiAvailable && realStats)} />
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Live performance of <span className="font-medium text-foreground">{activeNode.name}</span> <span className="text-muted-foreground/50 mx-1">•</span> <span className="font-mono text-sm">{stats.hostname}</span>
+          Live performance of {nodeInSentence(activeNode.name)} <span className="text-muted-foreground/50 mx-1">•</span> <span className="font-mono text-sm">{stats.hostname}</span>
         </p>
       </div>
 

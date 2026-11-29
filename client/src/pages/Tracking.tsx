@@ -1,4 +1,5 @@
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMapEvents, Polyline, ZoomControl } from "react-leaflet";
+import { nodeInSentence } from "@/lib/formatters";
 import { divIcon } from "leaflet";
 import { MARINE_ICONS, marineIconKey, marineIconRotates, marineIconScale, type MarineIconKey } from "@/lib/marineIcons";
 import { AIRCRAFT_ICONS, aircraftIconKey, aircraftIconScale, aircraftIconSvg, type AircraftIconKey } from "@/lib/aircraftIcons";
@@ -485,7 +486,7 @@ export default function Tracking() {
           <DemoBadge show={demoModeEnabled && !isLive} />
         </h1>
         <p className="text-xs text-muted-foreground mb-3">
-          Connected to {activeNode.name}
+          Connected to {nodeInSentence(activeNode.name)}
         </p>
         
         <div className="space-y-2">
