@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ProfilingExplainer, {
   DEFAULT_PROFILING_INTERVAL, PROFILING_INTERVALS, profilingIntervalLabel,
 } from "@/components/ProfilingExplainer";
+import StationLocationPicker from "@/components/StationLocationPicker";
 import { cn } from "@/lib/utils";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { useApiStatus } from "@/hooks/useApiStatus";
@@ -124,18 +125,6 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     } finally {
       setDetectingHardware(false);
     }
-  };
-
-  const useGeolocation = () => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-      },
-      () => {
-        // Permission denied or unavailable
-      }
-    );
   };
 
   /** Save the setup answers and mark setup as done. */
@@ -400,6 +389,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     <Label>Latitude</Label>
                     <Input
                       placeholder="37.7749"
+                      inputMode="decimal"
                       value={latitude}
                       onChange={e => setLatitude(e.target.value)}
                     />
@@ -408,15 +398,18 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                     <Label>Longitude</Label>
                     <Input
                       placeholder="-122.4194"
+                      inputMode="decimal"
                       value={longitude}
                       onChange={e => setLongitude(e.target.value)}
                     />
                   </div>
                 </div>
 
-                <Button variant="outline" className="w-full" onClick={useGeolocation}>
-                  <MapPin className="w-4 h-4 mr-2" /> Use browser location
-                </Button>
+                <StationLocationPicker
+                  latitude={latitude}
+                  longitude={longitude}
+                  onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }}
+                />
 
                 <div className="space-y-1">
                   <Label>Operator / Callsign <span className="text-muted-foreground">(optional)</span></Label>
