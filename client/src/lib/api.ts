@@ -5,6 +5,8 @@
  * Surfaces manager errors to callers. Demo fixtures are opt-in elsewhere.
  */
 
+import { demoOnly } from "./demoMode";
+
 const API_BASE = "/api/v1";
 const API_HEALTH_GRACE_MS = 90_000;
 const API_HEALTH_MISSES_BEFORE_OFFLINE = 3;
@@ -12,6 +14,8 @@ let lastApiOkAt = 0;
 let consecutiveApiMisses = 0;
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  // The public demo has no device behind it; fail fast without a request.
+  if (demoOnly) throw new Error("Not available in the demo");
   const headers = new Headers(options?.headers);
   if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_BASE}${path}`, {
@@ -1016,6 +1020,7 @@ export type WsEvent =
 // ---------- Health check ----------
 
 export async function isApiAvailable(): Promise<boolean> {
+  if (demoOnly) return false;
   try {
     // Probe a real manager route behind the gateway's /api/ proxy. (The
     // manager's own /health is gateway-local; via the proxy it would map to

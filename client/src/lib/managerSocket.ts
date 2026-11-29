@@ -1,3 +1,4 @@
+import { demoOnly } from "./demoMode";
 /**
  * One shared WebSocket to the manager's /ws/events stream.
  *
@@ -75,7 +76,7 @@ function scheduleReconnect() {
 }
 
 function open() {
-  if (refCount === 0 || ws) return;
+  if (refCount === 0 || ws || demoOnly) return;
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   let socket: WebSocket;
