@@ -256,11 +256,13 @@ export default function AppStore() {
               onClick={() => setLocation(`/store/${app.id}`)}
             >
               <div className="flex h-full flex-col p-5">
-                <div className="mb-5 flex items-start justify-between gap-3">
+                <div className="mb-5 flex justify-center pt-2">
                   <AppCatalogIcon
                     appId={app.id}
-                    className="h-16 w-16 transition-transform duration-300 group-hover:scale-105"
+                    className="h-24 w-24 rounded-[1.5rem] transition-transform duration-300 group-hover:scale-105"
                   />
+                </div>
+                <div className="absolute right-3 top-3">
                   {app.installed ? (
                     <Badge
                       variant="secondary"
@@ -296,8 +298,8 @@ export default function AppStore() {
                   )}
                 </div>
 
-                <div className="mb-2">
-                  <h3 className="text-lg font-bold leading-tight transition-colors group-hover:text-primary">
+                <div className="mb-2 text-center">
+                  <h3 className="text-lg font-semibold leading-tight transition-colors group-hover:text-primary">
                     {app.name}
                   </h3>
                   <p className="text-xs font-semibold text-primary/80 capitalize mt-1">
@@ -306,7 +308,7 @@ export default function AppStore() {
                 </div>
 
                 {appFeatureBadges(app).length > 0 && (
-                  <div className="mb-3 flex flex-wrap gap-2">
+                  <div className="mb-3 flex flex-wrap justify-center gap-2">
                     {appFeatureBadges(app).map((feature) => (
                       <Badge
                         key={feature.key}
@@ -320,11 +322,11 @@ export default function AppStore() {
                   </div>
                 )}
 
-                <p className="text-sm text-foreground/65 line-clamp-3 mb-4 flex-1">
+                <p className="text-sm text-foreground/65 line-clamp-3 mb-4 flex-1 text-center">
                   {app.description}
                 </p>
 
-                <div className="mt-auto flex items-center text-xs font-semibold text-primary opacity-0 transition-all duration-300 translate-y-2 group-hover:translate-y-0 group-hover:opacity-100">
+                <div className="mt-auto flex items-center justify-center text-xs font-semibold text-primary opacity-0 transition-all duration-300 translate-y-2 group-hover:translate-y-0 group-hover:opacity-100">
                   {app.installed ? "Manage app" : "View and install"}{" "}
                   <ArrowRight className="w-3 h-3 ml-1" />
                 </div>
