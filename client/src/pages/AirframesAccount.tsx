@@ -16,11 +16,14 @@ import {
   Rss,
   ShieldCheck,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
 import RemoteControlCard from "@/components/airframes/RemoteControlCard";
 import {
   AIRFRAMES_BILLING_URL,
+  airframesAnalyticsUrl,
   airframesApi,
+  deviceAnalyticsApi,
   type AirframesDevice,
   type DeviceEntitlements,
 } from "@/lib/api";
@@ -87,7 +90,6 @@ const FEATURES: Feature[] = [
   {
     icon: BarChart3,
     title: "Analytics history",
-    soon: true,
     on: (e) => e.analytics.historyDays > 0,
     detail: (e) => `Reception, coverage, signal and device health for ${days(e.analytics.historyDays)}, everywhere you use Airframes.`,
     off: "Reception, coverage and signal history beyond the last 24 hours kept on the device.",
@@ -241,6 +243,67 @@ function PlanCard({ e }: { e: DeviceEntitlements }) {
   );
 }
 
+/**
+ * Device analytics: what this device sends to Airframes on plans that keep
+ * history, with the owner's switch.
+ */
+function AnalyticsCard({ deviceId }: { deviceId?: string }) {
+  const qc = useQueryClient();
+  const status = useQuery({
+    queryKey: ["analytics", "status"],
+    queryFn: () => deviceAnalyticsApi.status(),
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+  const toggle = useMutation({
+    mutationFn: (upload: boolean) => deviceAnalyticsApi.setUpload(upload),
+    onSuccess: (s) => qc.setQueryData(["analytics", "status"], s),
+  });
+  const s = status.data;
+  if (!s || !s.available) return null;
+  const line = !s.upload
+    ? "Off. Nothing is sampled or sent."
+    : s.last_error
+      ? s.last_error
+      : s.last_sent_at
+        ? `Sending every 5 minutes. Last sent ${ago(s.last_sent_at)}.`
+        : "On. The first stats go out within 5 minutes.";
+  return (
+    <Card className="bg-card/50 backdrop-blur-sm border-border/50" data-testid="analytics-card">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0 gap-4">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <BarChart3 className="h-4 w-4" /> Analytics history
+          </CardTitle>
+          <CardDescription>
+            Messages by decoder, signal level, CPU, memory, temperature, SDRs and apps, every 5 minutes, kept for{" "}
+            {days(s.history_days)} in your Airframes account. No aircraft, positions or message text.
+          </CardDescription>
+        </div>
+        <Switch
+          checked={s.upload}
+          disabled={toggle.isPending}
+          onCheckedChange={(v) => toggle.mutate(v)}
+          aria-label="Send device analytics to Airframes"
+        />
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <span className={s.last_error && s.upload ? "text-amber-500" : "text-muted-foreground"}>
+          {line}
+          {s.upload && s.queued > 1 && ` ${s.queued} reports waiting to be sent.`}
+        </span>
+        {deviceId && (
+          <Button variant="outline" size="sm" asChild>
+            <a href={airframesAnalyticsUrl(deviceId)} target="_blank" rel="noreferrer">
+              View history <ExternalLink className="ml-2 h-3.5 w-3.5" />
+            </a>
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function AirframesAccount() {
   const qc = useQueryClient();
   const device = useQuery({
@@ -300,6 +363,7 @@ export default function AirframesAccount() {
             <RemoteControlCard entitlements={data.entitlements} />
           </div>
           {data.entitlements && <PlanCard e={data.entitlements} />}
+          {(data.entitlements?.analytics.historyDays ?? 0) > 0 && <AnalyticsCard deviceId={data.device_id ?? data.device?.id} />}
         </>
       )}
 
