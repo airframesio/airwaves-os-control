@@ -34,6 +34,7 @@ import {
   type DecodedMessage,
   type ForwardingConfig,
   type ForwardingStats,
+  type MessageStats,
   type SshStatus,
   type AutoUpdateStatus,
 } from "@/lib/api";
@@ -414,5 +415,18 @@ export function useForwardingStats() {
     queryFn: forwardingApi.getStats,
     refetchInterval: 10_000,
     retry: 1,
+  });
+}
+
+/**
+ * Message counts and rates (24 h, hourly buckets by default). Undefined on
+ * managers older than 1.0.45, which don't count messages.
+ */
+export function useMessageStats(minutes = 1440, bucket = 60) {
+  return useQuery<MessageStats>({
+    queryKey: ["messages", "stats", minutes, bucket],
+    queryFn: () => forwardingApi.getMessageStats(minutes, bucket),
+    refetchInterval: 15_000,
+    retry: false,
   });
 }

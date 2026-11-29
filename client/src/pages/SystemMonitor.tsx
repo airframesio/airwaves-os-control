@@ -497,13 +497,13 @@ export default function SystemMonitor() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="flex items-center gap-2">
-                <Terminal className="w-5 h-5 text-primary" /> Remote Access
+                <Terminal className="w-5 h-5 text-primary" /> Command console
               </CardTitle>
-              <CardDescription>Direct web-based SSH terminal session</CardDescription>
+              <CardDescription>Runs allowed commands on the device through the manager. Use SSH (Settings) for a full shell.</CardDescription>
             </div>
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Connected via SSH (Port 22)
+              <div className={`w-2 h-2 rounded-full ${apiAvailable ? "bg-emerald-500" : demoModeEnabled ? "bg-amber-500" : "bg-muted-foreground/40"}`} />
+              {apiAvailable ? "Connected" : demoModeEnabled ? "Demo" : "Disconnected"}
             </div>
           </div>
         </CardHeader>

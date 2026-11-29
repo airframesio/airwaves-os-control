@@ -923,8 +923,29 @@ export interface ForwardingStats {
   connected_peers: number;
 }
 
+/** Message counts from GET /messages/stats (manager 1.0.45+). */
+export interface MessageCounts {
+  total: number;
+  by_decoder: Record<string, number>;
+  by_type: Record<string, number>;
+}
+
+export interface MessageStats {
+  /** When the manager started counting (RFC 3339). */
+  since: string;
+  bucket_minutes: number;
+  /** Oldest first, zero-filled. */
+  series: { t: string; total: number; by_decoder: Record<string, number> }[];
+  /** Messages per minute over the last few complete minutes. */
+  per_minute: MessageCounts;
+  this_minute: MessageCounts;
+  window: MessageCounts;
+}
+
 export const forwardingApi = {
   getMessages: () => apiFetch<DecodedMessage[]>("/messages"),
+  getMessageStats: (minutes = 1440, bucket = 60) =>
+    apiFetch<MessageStats>(`/messages/stats?minutes=${minutes}&bucket=${bucket}`),
   getConfig: () => apiFetch<ForwardingConfig>("/forwarding/config"),
   setConfig: (config: ForwardingConfig) =>
     apiFetch<{ status: string }>("/forwarding/config", {

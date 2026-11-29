@@ -76,6 +76,7 @@ import {
   useContainerLogs,
   useFeeds,
   useSdrDevices,
+  useMessageStats,
 } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
@@ -172,14 +173,19 @@ const assignedDeviceFromEnv = (
 
 function ExternalFeedConfig() {
   const [feeds, setFeeds] = useState<ExternalFeed[]>(() => {
-    return loadSavedFeeds() ?? [
-          {
-            id: "1",
-            url: "http://adsbexchange.local/tar1090/data/aircraft.json",
-            interval: 5,
-            enabled: true,
-          },
-        ];
+    return (
+      loadSavedFeeds() ??
+      (demoModeEnabled
+        ? [
+            {
+              id: "1",
+              url: "http://adsbexchange.local/tar1090/data/aircraft.json",
+              interval: 5,
+              enabled: true,
+            },
+          ]
+        : [])
+    );
   });
   const { toast } = useToast();
 
@@ -979,6 +985,9 @@ export default function MyApps() {
   const apiAvailable = useApiStatus();
   const { data: liveContainers, isError: containersError, refetch: refetchContainers } = useContainers();
   const { data: liveStats } = useContainerStats();
+  const { data: messageStats } = useMessageStats(60, 60);
+  const messageRates = messageStats?.per_minute.by_decoder;
+  const { data: attachedSdrs } = useSdrDevices();
   const { data: catalogApps } = useAppCatalog();
   const { data: config } = useConfig();
   const { data: liveFeeds } = useFeeds();
@@ -1020,7 +1029,6 @@ export default function MyApps() {
                 ? Math.round(st.memory_limit / (1024 * 1024))
                 : 512;
             return {
-              ...mockApp,
               id: catalogId,
               containerAppId: appId,
               name: catalogApp?.name ?? mockApp?.name ?? appId,
@@ -1036,6 +1044,11 @@ export default function MyApps() {
               cpuUsage: st ? Math.round(st.cpu_percent) : 0,
               memoryUsage: st ? Math.round(st.memory_used / (1024 * 1024)) : 0,
               memoryLimit: memLimitMb,
+              // Messages per minute, from the manager's counts (1.0.45+).
+              messageRate: messageRates
+                ? (messageRates[appId] ?? messageRates[catalogId] ?? 0)
+                : undefined,
+              hasOutput: (catalogApp?.outputs ?? []).length > 0,
               stats: st,
               icon: mockApp?.icon ?? Radio,
               category: catalogApp?.category ?? mockApp?.category ?? "system",
@@ -1365,7 +1378,7 @@ export default function MyApps() {
                           {app.messageRate !== undefined && (
                             <div className="flex items-center gap-1.5 text-[10px] text-emerald-600/80 font-medium">
                               <Activity className="w-3 h-3" /> {app.messageRate}
-                              /s
+                              /min
                             </div>
                           )}
                         </>
@@ -1698,22 +1711,46 @@ export default function MyApps() {
                             <Radio className="w-6 h-6 text-emerald-500" />
                           </div>
                           {selectedApp.assignedDevice ? (
-                            <div className="flex-1">
-                              <div className="flex items-center justify-between">
-                                <h4 className="font-semibold">
-                                  {selectedApp.assignedDevice}
-                                </h4>
-                                <Badge
-                                  variant="outline"
-                                  className="text-emerald-500 border-emerald-500/20 bg-emerald-500/5"
-                                >
-                                  Active
-                                </Badge>
-                              </div>
-                              <p className="text-sm text-muted-foreground">
-                                Connected via USB • Sample Rate: 2.4 MSPS
-                              </p>
-                            </div>
+                            (() => {
+                              const wanted = selectedApp.assignedDevice;
+                              const wantedSerial = (serialFromSdrValue(wanted) || wanted).toLowerCase();
+                              const sdr = (attachedSdrs ?? []).find(
+                                (d) =>
+                                  d.id === wanted ||
+                                  d.serial?.toLowerCase() === wantedSerial ||
+                                  d.name === wanted ||
+                                  assignedAppsFor(d).includes((selectedApp as any).containerAppId ?? selectedApp.id),
+                              );
+                              const connected = !!sdr || (demoModeEnabled && !apiAvailable);
+                              return (
+                                <div className="flex-1">
+                                  <div className="flex items-center justify-between">
+                                    <h4 className="font-semibold">
+                                      {sdr?.configured_name || sdr?.name || wanted}
+                                    </h4>
+                                    <Badge
+                                      variant="outline"
+                                      className={
+                                        connected
+                                          ? "text-emerald-500 border-emerald-500/20 bg-emerald-500/5"
+                                          : "text-amber-500 border-amber-500/20 bg-amber-500/5"
+                                      }
+                                    >
+                                      {connected ? "Connected" : "Not found"}
+                                    </Badge>
+                                  </div>
+                                  <p className="text-sm text-muted-foreground">
+                                    {sdr
+                                      ? [sdr.device_type, sdr.serial ? `serial ${sdr.serial}` : "", usbPathLabel(sdr.id)]
+                                          .filter(Boolean)
+                                          .join(" · ")
+                                      : connected
+                                        ? "RTL-SDR · serial 00000001"
+                                        : "This radio isn't plugged in right now. Check the USB connection on the Devices page."}
+                                  </p>
+                                </div>
+                              );
+                            })()
                           ) : (
                             <div className="flex-1">
                               <h4 className="font-semibold text-muted-foreground">

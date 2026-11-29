@@ -54,6 +54,7 @@ import {
   useAppCatalog,
   useContainers,
   useFeeds,
+  useMessageStats,
   useUpsertFeed,
   useDeleteFeed,
 } from "@/hooks/useAirwavesApi";
@@ -191,6 +192,11 @@ const feedCategoryFor = (id: string, category: string) => {
 export default function Feeds() {
   const apiAvailable = useApiStatus();
   const { data: liveFeeds, isLoading: feedsLoading, isError: feedsError, refetch: refetchFeeds } = useFeeds();
+  // A feed's rate is its source app's decoded messages per minute; the
+  // manager doesn't sit in the path to the destination, so bytes sent are
+  // not measured.
+  const { data: messageStats } = useMessageStats(60, 60);
+  const sourceRate = (appId: string) => messageStats?.per_minute.by_decoder[appId] ?? 0;
   const { data: catalogApps } = useAppCatalog();
   const { data: containers } = useContainers();
   const upsertFeed = useUpsertFeed();
@@ -250,8 +256,8 @@ export default function Feeds() {
           status: f.enabled
             ? ("connected" as const)
             : ("disconnected" as const),
-          messageRate: 0,
-          bandwidth: 0,
+          messageRate: f.enabled && f.app_id ? Math.round(sourceRate(f.app_id)) : 0,
+          bandwidth: null as number | null,
           appId: f.app_id ?? "",
         }))
       : demoModeEnabled
@@ -589,7 +595,7 @@ export default function Feeds() {
           <CardContent className="p-6 flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-sm font-medium text-muted-foreground">
-                Active Connections
+                {liveFeeds ? "Enabled" : "Active Connections"}
               </p>
               <p className="text-2xl font-bold">{activeFeeds}</p>
             </div>
@@ -620,13 +626,19 @@ export default function Feeds() {
           <CardContent className="p-6 flex items-center justify-between">
             <div className="space-y-1">
               <p className="text-sm font-medium text-muted-foreground">
-                Total Bandwidth
+                {liveFeeds ? "Sending apps" : "Total Bandwidth"}
               </p>
               <p className="text-2xl font-bold font-mono">
-                {totalBandwidth.toFixed(1)}{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  kbps
-                </span>
+                {liveFeeds ? (
+                  new Set(feeds.filter((f) => f.status === "connected").map((f) => f.appId)).size
+                ) : (
+                  <>
+                    {totalBandwidth.toFixed(1)}{" "}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      kbps
+                    </span>
+                  </>
+                )}
               </p>
             </div>
             <div className="p-3 bg-blue-500/10 rounded-full text-blue-500">
@@ -720,7 +732,11 @@ export default function Feeds() {
                           : "",
                       )}
                     >
-                      {feed.status}
+                      {liveFeeds
+                        ? feed.status === "connected"
+                          ? "enabled"
+                          : "paused"
+                        : feed.status}
                     </Badge>
                     <Badge
                       variant={typeDetails.variant}
@@ -777,8 +793,11 @@ export default function Feeds() {
                     <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">
                       Upload
                     </div>
-                    <div className="font-medium font-mono text-sm">
-                      {feed.bandwidth} kbps
+                    <div
+                      className="font-medium font-mono text-sm"
+                      title={feed.bandwidth == null ? "Not measured: the app sends directly to the destination" : undefined}
+                    >
+                      {feed.bandwidth == null ? "–" : `${feed.bandwidth} kbps`}
                     </div>
                   </div>
                 </div>

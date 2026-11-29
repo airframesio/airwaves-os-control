@@ -120,7 +120,7 @@ export default function LiveMessages() {
       appName: dm.decoder,
       frequency: dm.frequency ?? '',
       mode: dm.message_type.toUpperCase(),
-      signalLevel: dm.signal_level ?? 0,
+      signalLevel: Math.round((dm.signal_level ?? 0) * 10) / 10,
       source: dm.source_node,
       content: dm.raw,
     }));
