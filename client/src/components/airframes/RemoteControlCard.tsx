@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ExternalLink, MonitorSmartphone } from "lucide-react";
+import { Check, ExternalLink, MonitorSmartphone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { AIRFRAMES_BILLING_URL, remoteApi, type DeviceEntitlements, type RemoteStatus } from "@/lib/api";
 
@@ -106,8 +106,8 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
 
   return (
     <Card className="bg-card/50 backdrop-blur-sm border-border/50" data-testid="remote-control-card">
-      <CardHeader className="flex flex-col sm:flex-row sm:items-start sm:justify-between space-y-0 gap-3">
-        <div>
+      <CardHeader className="flex flex-col sm:flex-row sm:items-start sm:justify-between space-y-0 gap-4">
+        <div className="space-y-1.5 sm:max-w-2xl">
           <CardTitle className="flex items-center gap-2 text-base">
             <MonitorSmartphone className="h-4 w-4" /> Remote control
           </CardTitle>
@@ -129,9 +129,9 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
           </Badge>
         )}
       </CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-0.5">
+      <CardContent className="space-y-6 text-sm">
+        <div className="flex items-center justify-between gap-6 rounded-lg border border-border/60 p-4">
+          <div className="space-y-1">
             <Label className="text-base" htmlFor="remote-switch">
               Allow remote control from my Airframes account
             </Label>
@@ -146,7 +146,7 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
         </div>
 
         {!allowed && (
-          <div className="flex flex-col gap-2 rounded-lg border border-border/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-muted-foreground">Remote control is included with Airframes Pro and Business.</span>
             <Button variant="outline" size="sm" className="self-start" asChild>
               <a href={AIRFRAMES_BILLING_URL} target="_blank" rel="noreferrer">
@@ -156,27 +156,35 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
           </div>
         )}
 
-        <ul className="grid gap-1.5 text-muted-foreground sm:grid-cols-2">
-          <li>Only you, signed in to your Airframes account, can connect.</li>
-          <li>A banner shows on this device while a remote session is open.</li>
-          <li>The terminal, SSH, sign-in and this switch only change here.</li>
-          <li>Every remote change is logged here and in your account.</li>
+        <ul className="grid gap-x-6 gap-y-2.5 text-muted-foreground sm:grid-cols-2">
+          {[
+            "Only you, signed in to your Airframes account, can connect.",
+            "A banner shows on this device while a remote session is open.",
+            "The terminal, SSH, sign-in and this switch only change here.",
+            "Every remote change is logged here and in your account.",
+          ].map((t) => (
+            <li key={t} className="flex gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+              <span>{t}</span>
+            </li>
+          ))}
         </ul>
 
         {!!r?.recent.length && (
           <div>
-            <div className="mb-2 text-muted-foreground">Recent remote changes</div>
+            <div className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">Recent remote changes</div>
             <ul className="divide-y divide-border/60 rounded-lg border border-border/60" data-testid="remote-recent">
               {r.recent.slice(0, 8).map((a, i) => (
-                <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span>
-                    {describe(a.method, a.path)}
-                    <span className="text-muted-foreground">
-                      {" "}
-                      by {a.username ?? "you"} from {clientLabel(a.client)}
-                    </span>
-                    {a.status >= 400 && <span className="ml-2 text-amber-500">failed ({a.status})</span>}
-                  </span>
+                <li key={i} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">
+                      {describe(a.method, a.path)}
+                      {a.status >= 400 && <span className="ml-2 text-xs font-normal text-amber-500">failed ({a.status})</span>}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {a.username ?? "You"} from {clientLabel(a.client)}
+                    </div>
+                  </div>
                   <span className="shrink-0 text-xs text-muted-foreground">{ago(a.at)}</span>
                 </li>
               ))}

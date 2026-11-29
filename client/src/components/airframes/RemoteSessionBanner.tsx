@@ -30,9 +30,9 @@ export default function RemoteSessionBanner() {
     <div
       role="status"
       data-testid="remote-session-banner"
-      className="flex flex-col gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm sm:flex-row sm:items-center sm:justify-between lg:px-6"
+      className="flex flex-col gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between lg:px-6"
     >
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-3">
         <MonitorSmartphone className="h-4 w-4 shrink-0 text-amber-500" />
         <span>
           Remote session open: <strong>{s.username ?? "your Airframes account"}</strong> is using this device from{" "}
