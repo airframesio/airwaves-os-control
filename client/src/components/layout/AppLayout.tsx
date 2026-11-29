@@ -8,6 +8,7 @@ import {
   Send,
   Settings,
   UserRound,
+  Archive,
   Menu,
   X,
   Terminal,
@@ -136,6 +137,7 @@ export default function AppLayout({ children }: SidebarProps) {
     { label: "Fleet", icon: Server, href: "/systems" },
     { label: "Feeds", icon: Rss, href: "/feeds" },
     { label: "Updates", icon: DownloadCloud, href: "/updates" },
+    { label: "Backups", icon: Archive, href: "/backups" },
     { label: "Airframes Account", icon: UserRound, href: "/account" },
     { label: "Settings", icon: Settings, href: "/settings" },
   ];
