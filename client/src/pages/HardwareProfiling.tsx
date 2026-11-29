@@ -186,7 +186,11 @@ export default function HardwareProfiling() {
             </Badge>
           )
         }
-        description="Share anonymous load reports so the community can learn which hardware handles which radios and decoders. Off unless you turn it on, and no account needed."
+        description={
+          status?.linked && status.attach_device
+            ? "Share load reports, attached to your linked device, so the community can learn which hardware handles which radios and decoders. Off unless you turn it on."
+            : "Share anonymous load reports so the community can learn which hardware handles which radios and decoders. Off unless you turn it on, and no account needed."
+        }
       />
 
       {enabled && status && (
@@ -347,11 +351,13 @@ export default function HardwareProfiling() {
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
           <div className="space-y-1.5">
-            <CardTitle>{enabled ? "Next report" : "Example report"}</CardTitle>
+            <CardTitle>{!status ? "Report preview" : enabled ? "Next report" : "Example report"}</CardTitle>
             <CardDescription>
-              {enabled
-                ? "Exactly what the next report will send, from what has been collected so far."
-                : "What a report from this device would contain. Nothing is sent while profiling is off."}
+              {!status
+                ? "What a report from this device contains."
+                : enabled
+                  ? "Exactly what the next report will send, from what has been collected so far."
+                  : "What a report from this device would contain. Nothing is sent while profiling is off."}
             </CardDescription>
           </div>
           <Button

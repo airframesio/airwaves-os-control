@@ -138,13 +138,8 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     );
   };
 
-  const finishSetup = async () => {
-    if (!apiAvailable) {
-      if (demoModeEnabled) onComplete();
-      return;
-    }
-    setLoading(true);
-    setProfileError(null);
+  /** Save the setup answers and mark setup as done. */
+  const saveSetup = async () => {
     try {
       const config = await configApi.get();
       const updated: AirwavesConfig = {
@@ -168,16 +163,35 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     } catch {
       // Best effort
     }
+  };
+
+  const finishSetup = async () => {
+    if (!apiAvailable) {
+      if (demoModeEnabled) onComplete();
+      return;
+    }
+    setLoading(true);
+    setProfileError(null);
+    // Turn profiling on first: if that fails, setup is not marked done yet,
+    // so the choice is not lost even if the page reloads.
     if (shareProfiles) {
       try {
         await profilingApi.update({ enabled: true, interval_hours: profileInterval });
       } catch (err) {
-        // Stay in setup so the choice is not silently lost.
         setLoading(false);
         setProfileError(err instanceof Error ? err.message : String(err));
         return;
       }
     }
+    await saveSetup();
+    setLoading(false);
+    onComplete();
+  };
+
+  const finishWithoutProfiling = async () => {
+    setLoading(true);
+    setShareProfiles(false);
+    await saveSetup();
     setLoading(false);
     onComplete();
   };
@@ -488,11 +502,11 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 {profileError && (
                   <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-2" data-testid="profiling-setup-error">
                     <p>
-                      Hardware profiling could not be turned on: {profileError}. The rest of the setup is saved.
+                      Hardware profiling could not be turned on: {profileError}. Nothing has been saved yet.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" onClick={finishSetup} disabled={loading}>Try again</Button>
-                      <Button size="sm" variant="ghost" onClick={() => onComplete()} disabled={loading}>
+                      <Button size="sm" variant="ghost" onClick={finishWithoutProfiling} disabled={loading}>
                         Continue without profiling
                       </Button>
                     </div>
