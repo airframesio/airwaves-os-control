@@ -59,8 +59,8 @@ function describe(method: string, path: string): string {
   return `${method} ${p}`;
 }
 
-function statusLine(r: RemoteStatus | undefined, allowed: boolean): string {
-  if (!r) return "Checking…";
+function statusLine(r: RemoteStatus | undefined, allowed: boolean, failed: boolean): string {
+  if (!r) return failed ? "Could not read the remote control setting." : "Checking…";
   if (!r.enabled) return "Off. Nobody can reach this device through Airframes.";
   if (!allowed || r.error === "plan") return "On, but your plan does not include remote control.";
   if (r.error === "unauthorized") return "On, but Airframes no longer accepts this device's link. Sign out and in again.";
@@ -84,7 +84,8 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
   });
   const set = useMutation({
     mutationFn: remoteApi.set,
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      await qc.cancelQueries({ queryKey: REMOTE_QUERY_KEY });
       qc.setQueryData(REMOTE_QUERY_KEY, r);
       toast({
         title: r.enabled ? "Remote control turned on" : "Remote control turned off",
@@ -135,7 +136,12 @@ export default function RemoteControlCard({ entitlements }: { entitlements: Devi
             <Label className="text-base" htmlFor="remote-switch">
               Allow remote control from my Airframes account
             </Label>
-            <p className="text-muted-foreground" data-testid="remote-status">{statusLine(r, allowed)}</p>
+            <p className="text-muted-foreground" data-testid="remote-status">{statusLine(r, allowed, remote.isError)}</p>
+            {!r && remote.isError && (
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => remote.refetch()}>
+                Try again
+              </Button>
+            )}
           </div>
           <Switch
             id="remote-switch"

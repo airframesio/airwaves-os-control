@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApiStatus } from "@/hooks/useApiStatus";
+import { useToast } from "@/hooks/use-toast";
 import { remoteApi } from "@/lib/api";
 import { REMOTE_QUERY_KEY, clientLabel } from "./RemoteControlCard";
 
@@ -13,6 +14,7 @@ import { REMOTE_QUERY_KEY, clientLabel } from "./RemoteControlCard";
 export default function RemoteSessionBanner() {
   const apiAvailable = useApiStatus();
   const qc = useQueryClient();
+  const { toast } = useToast();
   const { data } = useQuery({
     queryKey: REMOTE_QUERY_KEY,
     queryFn: remoteApi.get,
@@ -22,7 +24,16 @@ export default function RemoteSessionBanner() {
   });
   const off = useMutation({
     mutationFn: () => remoteApi.set(false),
-    onSuccess: (r) => qc.setQueryData(REMOTE_QUERY_KEY, r),
+    onSuccess: async (r) => {
+      await qc.cancelQueries({ queryKey: REMOTE_QUERY_KEY });
+      qc.setQueryData(REMOTE_QUERY_KEY, r);
+    },
+    onError: (err) =>
+      toast({
+        title: "Could not turn off remote control",
+        description: `${err instanceof Error ? err.message : String(err)}. Check the switch on the Airframes account page.`,
+        variant: "destructive",
+      }),
   });
   const s = data?.enabled ? data.session : null;
   if (!s?.active) return null;
