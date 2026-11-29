@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -128,7 +128,11 @@ function LinkCard({ data, onRefresh, refreshing }: { data: AirframesDevice; onRe
             <div className="text-muted-foreground">Status</div>
             <div className="flex items-center gap-2 font-medium">
               <span className={`h-2 w-2 rounded-full ${d?.state === "online" ? "bg-emerald-500" : "bg-muted-foreground"}`} />
-              {d?.state === "online" ? "Online" : "Waiting for the first heartbeat"}
+              {d?.state === "online"
+                ? "Online"
+                : d?.lastHeartbeatAt
+                  ? "Offline"
+                  : "Waiting for the first heartbeat"}
             </div>
           </div>
           <div>
@@ -226,18 +230,20 @@ function PlanCard({ e }: { e: DeviceEntitlements }) {
 }
 
 export default function AirframesAccount() {
+  const qc = useQueryClient();
   const device = useQuery({
     queryKey: ["airframes", "device"],
     queryFn: () => airframesApi.device(),
     staleTime: 60_000,
     retry: 1,
   });
-  const refresh = useQuery({
-    queryKey: ["airframes", "device", "refresh"],
-    queryFn: () => airframesApi.device(true),
-    enabled: false,
+  // "Sync now" writes into the same cache, so signing out (which
+  // invalidates ["airframes"]) always replaces what is shown.
+  const sync = useMutation({
+    mutationFn: () => airframesApi.device(true),
+    onSuccess: (d) => qc.setQueryData(["airframes", "device"], d),
   });
-  const data = refresh.data ?? device.data;
+  const data = device.data;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
@@ -251,7 +257,21 @@ export default function AirframesAccount() {
         </p>
       </div>
 
-      <AirframesAccountCard description="Sign in once with a code on any phone or computer. This links the device to your account and lets xng feed ATC audio under it. Signing out unlinks the device and stops everything it sends to Airframes." />
+      <AirframesAccountCard description="Sign in once with a code on any phone or computer. This links the device to your account and lets xng feed ATC audio under it. Signing out unlinks the device and stops its account sync and ATC audio. Message feeds to Airframes use your station ID and keep running unless you turn them off." />
+
+      {(device.isError || sync.isError) && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardContent className="flex flex-col gap-3 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              Could not read this device's link: {String((sync.error ?? device.error) as Error)}.
+              {data ? " Showing what was last known." : ""}
+            </span>
+            <Button variant="outline" size="sm" className="self-start" onClick={() => (data ? sync.mutate() : device.refetch())}>
+              <RefreshCw className="mr-2 h-3.5 w-3.5" /> Try again
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {data?.revoked && (
         <Card className="border-amber-500/40 bg-amber-500/5">
@@ -263,12 +283,12 @@ export default function AirframesAccount() {
 
       {data?.linked && (
         <>
-          <LinkCard data={data} onRefresh={() => refresh.refetch()} refreshing={refresh.isFetching} />
+          <LinkCard data={data} onRefresh={() => sync.mutate()} refreshing={sync.isPending} />
           {data.entitlements && <PlanCard e={data.entitlements} />}
         </>
       )}
 
-      {!data?.linked && !data?.revoked && (
+      {data && !data.linked && !data.revoked && (
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="text-base">What linking adds</CardTitle>
@@ -288,7 +308,7 @@ export default function AirframesAccount() {
             </div>
             <div className="flex gap-2">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <span>Nothing is sent to Airframes until you sign in, and signing out stops all of it.</span>
+              <span>Device sync and ATC audio start only when you sign in, and signing out stops them. Message feeds use your station ID and never need an account.</span>
             </div>
           </CardContent>
         </Card>
