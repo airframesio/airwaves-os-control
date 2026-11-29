@@ -128,6 +128,22 @@ On devices the control app ships inside the `airwaves-gateway` container
 `dist/public/` from nginx. The output is a plain static site, so any static
 file server works for development or demos.
 
+### Demo mode
+
+Demo data never appears on a device build. It is opt-in at build time:
+
+| Build | Behavior |
+| --- | --- |
+| `npm run build` | Device build. Only real data from the manager; empty states when there is none. |
+| `VITE_AIRWAVES_DEMO=1 npm run build` | Development aid: sample data fills in while no manager answers, with a Demo banner. |
+| `npm run build:demo` | Public demo (`VITE_AIRWAVES_DEMO=public`): a standalone site with sample data that never contacts a manager, for hosting on the internet so people can try the interface. |
+
+The public demo is a single-page app: configure the host to serve
+`index.html` for unknown paths (for example a `_redirects` rule
+`/* /index.html 200` on Netlify or Cloudflare Pages). The manager's own
+test endpoint, `POST /api/v1/messages/simulate`, likewise only works when the
+manager runs with `AIRWAVES_DEMO=1`.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues and pull requests.
