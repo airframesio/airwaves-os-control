@@ -1,11 +1,14 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type React from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from "@/components/PageHeader";
+import DemoBadge from "@/components/DemoBadge";
+import { demoModeEnabled } from "@/lib/demoMode";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 import {
   DownloadCloud, RefreshCw, CheckCircle2, AlertTriangle, Loader2, Package,
-  Server, LayoutGrid, FileCog, Boxes, RotateCcw, ArrowUpCircle, ExternalLink, Power, FileText
+  Server, LayoutGrid, FileCog, Boxes, RotateCcw, ArrowUpCircle, ArrowRight, Cpu, ExternalLink, Power, FileText
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { UPDATING_FLAG } from "@/components/ApiStatusBanner";
@@ -43,6 +46,7 @@ export default function SystemUpdate() {
   const { toast } = useToast();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [checking, setChecking] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [applying, setApplying] = useState(false);
   const [switchingChannel, setSwitchingChannel] = useState(false);
@@ -86,7 +90,9 @@ export default function SystemUpdate() {
     try {
       const s = force ? await updateApi.check() : await updateApi.getStatus();
       setStatus(s);
+      setCheckFailed(false);
     } catch (err) {
+      setCheckFailed(true);
       toast({ title: "Check failed", description: String(err), variant: "destructive" });
     } finally {
       setChecking(false);
@@ -210,13 +216,23 @@ export default function SystemUpdate() {
     apply(names);
   };
 
-  if (!apiAvailable) {
+  const demo = !apiAvailable && demoModeEnabled;
+  const view: UpdateStatus | null = demo ? DEMO_STATUS : status;
+  const guard = (fn: () => void) => () => {
+    if (demo) {
+      toast({ title: "Demo", description: "Updates aren't applied in the demo." });
+      return;
+    }
+    fn();
+  };
+
+  if (!apiAvailable && !demo) {
     return (
       <div className="space-y-6 animate-in fade-in duration-500">
         <Header />
-        <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-          <CardContent className="py-10 text-center text-muted-foreground">
-            <DownloadCloud className="w-10 h-10 mx-auto mb-3 opacity-50" />
+        <Card className="gap-0 py-0">
+          <CardContent className="py-14 text-center text-muted-foreground">
+            <DownloadCloud className="mx-auto mb-3 h-10 w-10 opacity-50" />
             Connect to an Airwaves OS device to check for and apply updates.
           </CardContent>
         </Card>
@@ -224,215 +240,173 @@ export default function SystemUpdate() {
     );
   }
 
-  const inst = status?.installed;
+  const inst = view?.installed;
+  const pending = demo ? (view?.components ?? []).filter((c) => c.update_available) : pendingComponents;
+  const osPackages = view?.os_packages_upgradable ?? 0;
+  // Only claim "up to date" from a status that the latest check confirmed.
+  const unconfirmed = !demo && (checking || checkFailed);
+  const pendingCount = pending.length + (osPackages > 0 ? 1 : 0) + (view?.major_upgrade ? 1 : 0);
+  const channel = inst?.channel ?? "stable";
+  const busy = checking || applying || switchingChannel;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <Header />
-        <div className="flex items-center gap-3">
-          {/* Update channel selector */}
-          <div className="flex items-center rounded-lg border border-border/60 p-0.5 bg-card/50">
-            {UPDATE_CHANNELS.map((ch) => {
-              const active = (status?.installed.channel ?? "stable") === ch;
-              return (
-                <button
+      <Header
+        demo={demo}
+        actions={
+          <>
+            <fieldset className="flex items-center rounded-lg border border-border/60 bg-card/50 p-0.5" disabled={busy}>
+              <legend className="sr-only">Update channel</legend>
+              {UPDATE_CHANNELS.map((ch) => (
+                <label
                   key={ch}
-                  onClick={() => handleSetChannel(ch)}
-                  disabled={!apiAvailable || switchingChannel || applying}
-                  className={cn(
-                    "px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors disabled:opacity-50",
-                    active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                  )}
                   title={`Track the ${ch} channel`}
+                  className={cn(
+                    "cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-default has-[:disabled]:opacity-50",
+                    channel === ch ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
+                  <input
+                    type="radio"
+                    name="update-channel"
+                    value={ch}
+                    checked={channel === ch}
+                    onChange={guard(() => handleSetChannel(ch))}
+                    className="sr-only"
+                  />
                   {ch}
-                </button>
-              );
-            })}
+                </label>
+              ))}
+            </fieldset>
+            <Button variant="outline" onClick={guard(() => loadStatus(true))} disabled={busy}>
+              {checking || switchingChannel ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Check now
+            </Button>
+          </>
+        }
+      />
+
+      <UpdateHero
+        status={view}
+        pendingCount={pendingCount}
+        applying={applying}
+        progress={progress}
+        progressLogRef={progressLogRef}
+        progressLogText={progressLogText}
+        checking={!demo && checking}
+        checkFailed={!demo && checkFailed}
+        onUpdateAll={guard(applyAll)}
+        onReboot={guard(reboot)}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="gap-0 py-0 lg:col-span-2">
+          <div className="flex items-center justify-between gap-4 border-b border-border/60 px-6 py-4">
+            <div>
+              <h2 className="font-semibold">Available updates</h2>
+              <p className="text-sm text-muted-foreground">
+                {pendingCount > 0
+                  ? `${pendingCount} ${pendingCount === 1 ? "update" : "updates"} ready to install`
+                  : checking
+                    ? "Checking for updates…"
+                  : checkFailed
+                    ? "The last check failed. Try Check now again."
+                  : !view
+                    ? "Updates haven't been checked yet."
+                  : view.error
+                    ? "Airwaves OS updates couldn't be checked."
+                    : "Nothing to install right now."}
+              </p>
+            </div>
           </div>
-          <Button variant="outline" onClick={() => loadStatus(true)} disabled={checking || applying || switchingChannel}>
-            {checking || switchingChannel ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-            Check now
-          </Button>
-          <Button
-            variant="outline"
-            onClick={handleRefresh}
-            disabled={applying || switchingChannel}
-            title="Repair: recreate the containers at the installed versions without upgrading — a backup is taken first"
-          >
-            <RotateCcw className="w-4 h-4 mr-2" />
-            Force refresh
-          </Button>
+          <div className="divide-y divide-border/60">
+            {pending.map((c) => (
+              <ComponentRow key={c.name} c={c} applying={applying} onUpdate={guard(() => apply([c.name]))} />
+            ))}
+            {osPackages > 0 && (
+              <UpdateRow
+                icon={Package}
+                title="Operating system packages"
+                detail={`${osPackages} ${osPackages === 1 ? "package" : "packages"} from the base system`}
+                severity="recommended"
+                action={<Button variant="outline" size="sm" onClick={guard(() => apply(["os_packages"]))} disabled={applying}>Update</Button>}
+              />
+            )}
+            {view?.major_upgrade && (
+              <UpdateRow
+                icon={ArrowUpCircle}
+                tone="warn"
+                title={`Major upgrade to ${view.major_upgrade.to}`}
+                detail={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    From {view.major_upgrade.from}. Upgrades in place and needs a reboot.
+                    {view.major_upgrade.guide_url && (
+                      <a href={view.major_upgrade.guide_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                        Read the guide <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </span>
+                }
+                severity={view.major_upgrade.severity}
+                action={<Button variant="outline" size="sm" onClick={guard(() => apply(["os_major"]))} disabled={applying}>Upgrade</Button>}
+              />
+            )}
+            {pendingCount === 0 && (!view || unconfirmed) && (
+              <div className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-muted-foreground">
+                {checking
+                  ? <><Loader2 className="h-4 w-4 animate-spin" /> Checking for updates…</>
+                  : checkFailed
+                    ? "Couldn't check for updates. Use Check now to try again."
+                    : "Updates haven't been checked yet. Use Check now."}
+              </div>
+            )}
+            {pendingCount === 0 && view && !unconfirmed && (
+              <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10">
+                  <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+                </div>
+                <div className="font-medium">{view?.error ? "Only the base system was checked" : "You're on the latest release"}</div>
+                <p className="max-w-sm text-sm text-muted-foreground">
+                  New releases on the {channel} channel show up here. Airwaves OS checks on its own, or use Check now.
+                </p>
+              </div>
+            )}
+          </div>
+        </Card>
+
+        <div className="space-y-6">
+          <Card className="gap-0 py-0">
+            <div className="border-b border-border/60 px-6 py-4">
+              <h2 className="font-semibold">Installed</h2>
+              <p className="text-sm text-muted-foreground ">On the {channel} channel</p>
+            </div>
+            <dl className="divide-y divide-border/60">
+              <VersionRow icon={Cpu} label="Airwaves OS" value={inst ? `${inst.os_version}${inst.os_codename ? ` (${inst.os_codename})` : ""}` : undefined} />
+              <VersionRow icon={Server} label="System manager" value={inst?.manager} />
+              <VersionRow icon={LayoutGrid} label="Control panel" value={inst?.control_app} />
+              <VersionRow icon={FileCog} label="System configuration" value={inst ? `rev ${inst.compose}` : undefined} />
+              <VersionRow icon={Boxes} label="App catalog" value={inst ? `rev ${inst.catalog}` : undefined} />
+            </dl>
+          </Card>
+
+          <Card className="gap-0 py-0">
+            <div className="space-y-1 px-6 py-4">
+              <h2 className="font-semibold">Maintenance</h2>
+              <p className="text-sm text-muted-foreground">
+                Repair recreates the containers at the versions already installed, after taking a backup. It doesn't upgrade anything.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 px-6 pb-5">
+              <Button variant="outline" size="sm" onClick={guard(handleRefresh)} disabled={applying || switchingChannel}>
+                <RotateCcw className="mr-2 h-4 w-4" /> Repair install
+              </Button>
+              <Button variant="ghost" size="sm" onClick={guard(openLastLog)}>
+                <FileText className="mr-2 h-4 w-4" /> Last update log
+              </Button>
+            </div>
+          </Card>
         </div>
       </div>
-
-      {status?.error && (
-        <Card className="bg-amber-500/5 border-amber-500/30">
-          <CardContent className="py-3 text-sm text-amber-600 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>
-              Couldn't reach the update server, so Airwaves OS updates weren't checked.{" "}
-              <span className="text-amber-600/70">{status.error}</span>
-            </span>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Apply progress */}
-      {applying && progress && (
-        <Card className="bg-primary/5 border-primary/30">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" /> Applying update — {progress.phase || progress.state}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Progress value={progress.percent} className="h-2" />
-            {progressLogLines.length > 0 && (
-              <div
-                ref={progressLogRef}
-                className="max-h-64 overflow-y-auto overflow-x-auto rounded border border-border/50 bg-zinc-950 p-3 text-xs text-zinc-100"
-              >
-                <pre className="min-w-full whitespace-pre font-mono leading-relaxed">
-                  {progressLogText}
-                </pre>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">
-              The manager may briefly restart during the update — this page will reconnect automatically.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Reboot prompt */}
-      {progress?.reboot_required && progress.state === "success" && (
-        <Card className="bg-amber-500/5 border-amber-500/30">
-          <CardContent className="py-3 flex items-center justify-between">
-            <span className="text-sm text-amber-600 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4" /> A reboot is required to finish the update.
-            </span>
-            <Button size="sm" variant="outline" onClick={reboot}>
-              <Power className="w-4 h-4 mr-2" /> Reboot now
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Current versions */}
-      <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-        <CardHeader>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-primary" /> Installed
-              </CardTitle>
-              <CardDescription>
-                {status?.last_checked ? `Last checked ${new Date(status.last_checked).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}` : "Not checked yet"}
-                {inst?.channel ? ` • ${inst.channel} channel` : ""}
-              </CardDescription>
-            </div>
-            <button
-              onClick={openLastLog}
-              className="text-xs text-primary hover:underline flex items-center gap-1 shrink-0"
-              title="View the log from the most recent update"
-            >
-              <FileText className="w-3.5 h-3.5" /> View last update log
-            </button>
-          </div>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-          <Field label="Airwaves OS" value={inst ? `${inst.os_version}${inst.os_codename ? ` (${inst.os_codename})` : ""}` : "—"} />
-          <Field label="System manager" value={inst?.manager ?? "—"} />
-          <Field label="Control panel" value={inst?.control_app ?? "—"} />
-          <Field label="Config rev" value={inst ? `#${inst.compose}` : "—"} />
-          <Field label="Catalog rev" value={inst ? `#${inst.catalog}` : "—"} />
-        </CardContent>
-      </Card>
-
-      {/* Available updates */}
-      <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <DownloadCloud className="w-5 h-5 text-primary" /> Available updates
-              </CardTitle>
-              <CardDescription>
-                {status?.error && !status?.update_available
-                  ? "Couldn't check Airwaves OS updates. Operating system packages are checked on the device."
-                  : status?.update_available
-                    ? "Updates are available for Airwaves OS."
-                    : "Airwaves OS is up to date."}
-              </CardDescription>
-            </div>
-            {pendingComponents.length > 0 && (
-              <Button onClick={applyAll} disabled={applying}>Update all</Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {!status?.update_available && !status?.error && (status?.os_packages_upgradable ?? 0) === 0 && !status?.major_upgrade && (
-            <div className="flex items-center gap-2 text-sm text-emerald-500">
-              <CheckCircle2 className="w-4 h-4" /> Everything is current.
-            </div>
-          )}
-
-          {pendingComponents.map((c) => (
-            <ComponentRow key={c.name} c={c} applying={applying} onUpdate={() => apply([c.name])} />
-          ))}
-
-          {/* OS packages */}
-          {(status?.os_packages_upgradable ?? 0) > 0 && (
-            <>
-              <Separator />
-              <div className="flex items-center justify-between py-1">
-                <div className="flex items-center gap-3">
-                  <Package className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <div className="font-medium text-sm">Operating system packages</div>
-                    <div className="text-xs text-muted-foreground">{status?.os_packages_upgradable} {status?.os_packages_upgradable === 1 ? "package" : "packages"} can be upgraded</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {severityBadge("recommended")}
-                  <Button variant="outline" size="sm" onClick={() => apply(["os_packages"])} disabled={applying}>Update</Button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Major OS upgrade */}
-          {status?.major_upgrade && (
-            <>
-              <Separator />
-              <div className="flex items-center justify-between py-1">
-                <div className="flex items-center gap-3">
-                  <ArrowUpCircle className="w-5 h-5 text-amber-500" />
-                  <div>
-                    <div className="font-medium text-sm">
-                      Major OS upgrade: {status.major_upgrade.from} → {status.major_upgrade.to}
-                    </div>
-                    <div className="text-xs text-muted-foreground flex items-center gap-2">
-                      In-place upgrade; a reboot will be required.
-                      {status.major_upgrade.guide_url && (
-                        <a href={status.major_upgrade.guide_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary">
-                          Guide <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  {severityBadge(status.major_upgrade.severity)}
-                  <Button variant="outline" size="sm" onClick={() => apply(["os_major"])} disabled={applying}>Upgrade</Button>
-                </div>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
 
       {/* Last update log */}
       <Dialog open={logOpen} onOpenChange={setLogOpen}>
@@ -471,14 +445,14 @@ export default function SystemUpdate() {
   );
 }
 
-function Header() {
+function Header({ demo, actions }: { demo?: boolean; actions?: React.ReactNode }) {
   return (
-    <div>
-      <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
-        Updates
-      </h1>
-      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Keep Airwaves OS, the control panel, and the base system current.</p>
-    </div>
+    <PageHeader
+      title="Updates"
+      badge={<DemoBadge show={!!demo} />}
+      description="Keep Airwaves OS, the control panel and the base system current."
+      actions={actions}
+    />
   );
 }
 
@@ -501,37 +475,237 @@ function lastLogSummary(p: UpdateProgress): string {
   return reason ? `${base} ${reason}` : base;
 }
 
-function Field({ label, value }: { label: string; value: string }) {
-  // Development builds and hosts without a release file report "unknown".
-  if (/^unknown\b/i.test(value)) value = "Not reported";
+function UpdateRow({
+  icon: Icon,
+  title,
+  detail,
+  severity,
+  action,
+  tone,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: React.ReactNode;
+  detail: React.ReactNode;
+  severity: Severity;
+  action: React.ReactNode;
+  tone?: "warn";
+}) {
   return (
-    <div>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-mono text-sm mt-0.5 truncate" title={value}>{value}</div>
+    <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-center gap-4">
+        <div className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+          tone === "warn" ? "bg-amber-500/10 text-amber-500" : "bg-primary/10 text-primary",
+        )}>
+          <Icon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <div className="font-medium">{title}</div>
+          <div className="text-sm text-muted-foreground">{detail}</div>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-3 pl-14 sm:pl-0">
+        {severityBadge(severity)}
+        {action}
+      </div>
     </div>
   );
 }
 
 function ComponentRow({ c, applying, onUpdate }: { c: ComponentUpdate; applying: boolean; onUpdate: () => void }) {
   const meta = COMPONENT_LABELS[c.name] ?? { label: c.name, icon: Boxes };
-  const Icon = meta.icon;
   return (
-    <div className="flex items-center justify-between py-1">
-      <div className="flex items-center gap-3">
-        <Icon className="w-5 h-5 text-muted-foreground" />
-        <div>
-          <div className="font-medium text-sm">{meta.label}</div>
-          <div className="text-xs text-muted-foreground font-mono">
-            {c.installed} <span className="mx-1">→</span> <span className="text-foreground">{c.available}</span>
-          </div>
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        {severityBadge(c.severity)}
-        <Button variant="outline" size="sm" onClick={onUpdate} disabled={applying}>Update</Button>
-      </div>
+    <UpdateRow
+      icon={meta.icon}
+      title={meta.label}
+      detail={
+        <span className="inline-flex items-center gap-2 font-mono text-xs">
+          <span>{c.installed}</span>
+          <ArrowRight className="h-3 w-3" />
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{c.available}</span>
+        </span>
+      }
+      severity={c.severity}
+      action={<Button variant="outline" size="sm" onClick={onUpdate} disabled={applying}>Update</Button>}
+    />
+  );
+}
+
+function VersionRow({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value?: string }) {
+  const shown = !value ? "–" : /^unknown\b/i.test(value) ? "Not reported" : value;
+  return (
+    <div className="flex items-center justify-between gap-4 px-6 py-3">
+      <dt className="flex items-center gap-2.5 text-sm text-muted-foreground">
+        <Icon className="h-4 w-4" /> {label}
+      </dt>
+      <dd className="truncate font-mono text-sm" title={shown}>{shown}</dd>
     </div>
   );
 }
+
+function relativeTime(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return undefined;
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  if (h < 48) return `${h} h ago`;
+  return new Date(t).toLocaleDateString("en-US", { dateStyle: "medium" });
+}
+
+function UpdateHero({
+  status,
+  pendingCount,
+  applying,
+  progress,
+  progressLogRef,
+  progressLogText,
+  checking,
+  checkFailed,
+  onUpdateAll,
+  onReboot,
+}: {
+  status: UpdateStatus | null;
+  pendingCount: number;
+  applying: boolean;
+  progress: UpdateProgress | null;
+  progressLogRef: React.RefObject<HTMLDivElement | null>;
+  progressLogText: string;
+  checking: boolean;
+  checkFailed: boolean;
+  onUpdateAll: () => void;
+  onReboot: () => void;
+}) {
+  const needsReboot = !!progress?.reboot_required && progress.state === "success";
+  const state: "applying" | "reboot" | "available" | "error" | "current" | "loading" | "unchecked" = applying
+    ? "applying"
+    : needsReboot
+      ? "reboot"
+      : pendingCount > 0
+        ? "available"
+        : checking
+          ? "loading"
+          : status?.error || checkFailed
+            ? "error"
+            : status
+              ? "current"
+              : "unchecked";
+  const inst = status?.installed;
+  const version = inst?.os_version && !/^unknown/i.test(inst.os_version) ? inst.os_version : undefined;
+  const checked = relativeTime(status?.last_checked);
+
+  const copy = {
+    applying: { title: "Installing updates", body: `Step: ${progress?.phase || "starting"}. This page reconnects by itself if the manager restarts.` },
+    reboot: { title: "Restart to finish", body: "The update is installed. Restart the device to start using it." },
+    available: {
+      title: `${pendingCount} ${pendingCount === 1 ? "update" : "updates"} available`,
+      body: status?.available_os_version
+        ? `Airwaves OS ${status.available_os_version} is ready to install.`
+        : "Install them now, or one at a time below.",
+    },
+    error: { title: "Couldn't check for updates", body: "The update server didn't answer. Your device keeps working; try again in a while." },
+    current: { title: "Airwaves OS is up to date", body: "You have the latest release for your channel." },
+    loading: { title: "Checking for updates…", body: "Asking the update server what's new." },
+    unchecked: { title: "Not checked yet", body: "Use Check now to ask the update server what's new." },
+  }[state];
+
+  const Icon = state === "applying" || state === "loading" ? Loader2 : state === "reboot" ? Power : state === "available" ? DownloadCloud : state === "error" ? AlertTriangle : state === "unchecked" ? RefreshCw : CheckCircle2;
+
+  return (
+    <Card className="relative gap-0 overflow-hidden py-0">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            state === "current"
+              ? "radial-gradient(90% 140% at 0% 0%, hsl(152 70% 45% / 0.14), transparent 60%)"
+              : state === "error" || state === "reboot"
+                ? "radial-gradient(90% 140% at 0% 0%, hsl(38 92% 50% / 0.14), transparent 60%)"
+                : "radial-gradient(80% 160% at 0% 0%, hsl(var(--sunset-4) / 0.22), transparent 60%), radial-gradient(70% 140% at 100% 100%, hsl(var(--sunset-2) / 0.16), transparent 60%)",
+        }}
+      />
+      <div className="relative flex flex-col gap-6 p-6 md:flex-row md:items-center md:justify-between md:p-8">
+        <div className="flex items-center gap-5">
+          <div
+            className={cn(
+              "flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl shadow-lg",
+              state === "current" && "bg-emerald-500 text-white shadow-emerald-500/25",
+              (state === "error" || state === "reboot") && "bg-amber-500 text-white shadow-amber-500/25",
+              (state === "available" || state === "applying") && "bg-sunset text-white shadow-primary/25",
+              (state === "loading" || state === "unchecked") && "bg-muted text-muted-foreground",
+            )}
+          >
+            <Icon className={cn("h-8 w-8", (state === "applying" || state === "loading") && "animate-spin")} />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-semibold tracking-tight">{copy.title}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{copy.body}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {version && (
+                <span>Running <span className="font-mono font-medium text-foreground">{version}</span></span>
+              )}
+              {inst?.channel && <span>{inst.channel.charAt(0).toUpperCase() + inst.channel.slice(1)} channel</span>}
+              {checked && <span>Checked {checked}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="shrink-0">
+          {state === "available" && (
+            <Button size="lg" onClick={onUpdateAll} className="gap-2 shadow-lg shadow-primary/20">
+              <DownloadCloud className="h-4 w-4" /> {pendingCount === 1 ? "Install update" : "Install all"}
+            </Button>
+          )}
+          {state === "reboot" && (
+            <Button size="lg" onClick={onReboot} className="gap-2">
+              <Power className="h-4 w-4" /> Restart now
+            </Button>
+          )}
+        </div>
+      </div>
+      {state === "applying" && progress && (
+        <div className="relative space-y-3 border-t border-border/60 px-6 py-5 md:px-8">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="capitalize">{progress.phase || progress.state}</span>
+            <span className="tabular-nums">{Math.round(progress.percent)}%</span>
+          </div>
+          <Progress value={progress.percent} className="h-2" />
+          {progressLogText && (
+            <div ref={progressLogRef} className="max-h-56 overflow-auto rounded-lg border border-border/50 bg-zinc-950 p-3 text-xs text-zinc-100">
+              <pre className="min-w-full whitespace-pre font-mono leading-relaxed">{progressLogText}</pre>
+            </div>
+          )}
+        </div>
+      )}
+      {status?.error && state !== "error" && (
+        <div className="relative flex items-center gap-2 border-t border-border/60 px-6 py-3 text-xs text-amber-600 md:px-8">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          Airwaves OS updates couldn't be checked; the list may be incomplete. <span className="font-mono text-muted-foreground">{status.error}</span>
+        </div>
+      )}
+      {state === "error" && status?.error && (
+        <div className="relative border-t border-border/60 px-6 py-3 font-mono text-xs text-muted-foreground md:px-8">{status.error}</div>
+      )}
+    </Card>
+  );
+}
+
+/** Demo mode only: a device with a couple of updates waiting. */
+const DEMO_STATUS: UpdateStatus = {
+  installed: { os_version: "1.0.44", os_codename: "trixie", manager: "1.0.44", control_app: "1.0.44", compose: 18, catalog: 42, channel: "stable" },
+  available_os_version: "1.0.45",
+  components: [
+    { name: "manager", installed: "1.0.44", available: "1.0.45", update_available: true, severity: "recommended", kind: "image" },
+    { name: "gateway", installed: "1.0.44", available: "1.0.45", update_available: true, severity: "recommended", kind: "image" },
+    { name: "catalog", installed: "42", available: "43", update_available: true, severity: "nice-to-have", kind: "file" },
+  ],
+  highest_severity: "recommended",
+  update_available: true,
+  os_packages_upgradable: 7,
+  major_upgrade: null,
+  last_checked: new Date(Date.now() - 4 * 60000).toISOString(),
+};
 
 export { severityBadge };

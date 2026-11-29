@@ -1,3 +1,4 @@
+import type React from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import DemoBadge from "@/components/DemoBadge";
@@ -10,9 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import FleetTopology from "@/components/FleetTopology";
-import { mockSystems, System } from "@/lib/mockData";
+import { mockSystems, System, NodeHealth } from "@/lib/mockData";
+import type { FleetNode } from "@/lib/api";
+import { PageHeader, StatTile } from "@/components/PageHeader";
+import { formatUptime, perMinute } from "@/lib/formatters";
+import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import { demoModeEnabled } from "@/lib/demoMode";
-import { Activity, Circle, MoreVertical, Plus, Server, Trash2, Wifi, WifiOff, Settings, Check, ArrowRight, Cog, Loader2, Search, Radio } from "lucide-react";
+import { Activity, AppWindow, ArrowRight, Check, Clock, Cpu, Loader2, MessageSquare, MoreVertical, Plus, Radio, Search, Server, Settings, Thermometer, Trash2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,7 +25,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { useFleetStatus, usePairNode, useUnpairNode, useDiscoverNodes, useForwardingConfig, useUpdateForwardingConfig, useForwardingStats } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
-import { Progress } from "@/components/ui/progress";
 
 export default function Systems() {
   const apiAvailable = useApiStatus();
@@ -31,6 +35,26 @@ export default function Systems() {
   const { data: fwdConfig } = useForwardingConfig();
   const updateFwdConfig = useUpdateForwardingConfig();
   const { data: fwdStats } = useForwardingStats();
+
+  const healthOf = (n: FleetNode): NodeHealth | undefined => {
+    const o = n.overview;
+    if (!o && n.messages_per_minute === undefined && n.message_series === undefined) return undefined;
+    return {
+      model: o?.info.model || undefined,
+      os: o?.info.os || undefined,
+      version: o?.info.airwaves_version || undefined,
+      uptimeSeconds: o?.info.uptime,
+      cpuPercent: o?.stats.cpu_usage,
+      memoryPercent: o?.stats.memory_percent,
+      diskPercent: o?.stats.disk_percent,
+      temperature: o?.stats.temperature,
+      appsRunning: o?.containers.airwaves_apps,
+      appsTotal: o?.containers.airwaves_apps,
+      radios: o?.hardware.sdr_devices,
+      messagesPerMinute: n.messages_per_minute,
+      messageSeries: n.message_series,
+    };
+  };
 
   // Map live fleet data to System[] format when available
   const liveSystems: System[] | null = apiAvailable && fleetData
@@ -44,6 +68,7 @@ export default function Systems() {
           role: fleetData.local_node.role as any,
           mode: fleetData.local_node.mode as any,
           lastSeen: fleetData.local_node.last_seen,
+          health: healthOf(fleetData.local_node),
         },
         ...fleetData.peers.map(p => ({
           id: p.id,
@@ -55,6 +80,7 @@ export default function Systems() {
           mode: p.mode as any,
           forwardingTarget: p.forwarding_target,
           lastSeen: p.last_seen,
+          health: healthOf(p),
         })),
       ]
     : null;
@@ -153,12 +179,11 @@ export default function Systems() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Fleet <DemoBadge show={demoModeEnabled && !liveSystems} /></h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Pair other Airwaves OS devices to see and manage them from here.</p>
-        </div>
-        
+      <PageHeader
+        title="Fleet"
+        badge={<DemoBadge show={demoModeEnabled && !liveSystems} />}
+        description="Every Airwaves OS device you've paired, with its health, radios and message rate. Pair more to manage them from here."
+        actions={
         <Dialog>
           <DialogTrigger asChild>
             <Button className="gap-2">
@@ -167,9 +192,9 @@ export default function Systems() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Pair new system</DialogTitle>
+              <DialogTitle>Pair a device</DialogTitle>
               <DialogDescription>
-                Enter the IP address or hostname of the Airwaves OS instance you want to pair.
+                Enter the IP address or hostname of the Airwaves OS device you want to pair.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -177,7 +202,7 @@ export default function Systems() {
               {apiAvailable && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Discovered on Network</Label>
+                    <Label className="text-sm font-medium">Found on your network</Label>
                     <Button variant="ghost" size="sm" onClick={() => runDiscovery()} disabled={isDiscovering}>
                       {isDiscovering ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Search className="w-3 h-3 mr-1" />}
                       Scan
@@ -205,7 +230,7 @@ export default function Systems() {
                       ))}
                     </div>
                   ) : discoveredNodes ? (
-                    <p className="text-sm text-muted-foreground text-center py-2">No nodes found on the local network</p>
+                    <p className="text-sm text-muted-foreground text-center py-2">No devices found on your network</p>
                   ) : null}
                   <Separator className="my-2" />
                 </div>
@@ -213,7 +238,7 @@ export default function Systems() {
 
               {/* Manual IP entry */}
               <div className="space-y-2">
-                <Label>IP Address / Hostname</Label>
+                <Label>IP address or hostname</Label>
                 <Input
                   placeholder="192.168.1.x"
                   value={newSystemIp}
@@ -228,7 +253,10 @@ export default function Systems() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </div>
+        }
+      />
+
+      <FleetSummary systems={systems} />
 
       {apiAvailable && fleetError && (
         <LiveDataErrorNotice
@@ -244,98 +272,15 @@ export default function Systems() {
           <StatCardSkeleton />
         </div>
       ) : (
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
         {systems.map(system => (
-          <Card key={system.id} className="relative overflow-hidden transition-colors hover:border-primary/40">
-            <CardHeader className="pb-2">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-lg">{system.name}</CardTitle>
-                    {system.role === "primary" && (
-                      <Badge variant="secondary" className="h-5 text-[10px] font-medium">
-                        This device
-                      </Badge>
-                    )}
-                  </div>
-                  {system.ip && system.ip !== "unknown" && (
-                    <CardDescription className="font-mono text-xs">{system.ip}</CardDescription>
-                  )}
-                </div>
-                
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <MoreVertical className="w-4 h-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openConfigureDialog(system)}>
-                      <Settings className="w-4 h-4 mr-2" /> Configure
-                    </DropdownMenuItem>
-                    {system.role !== "primary" && (
-                      <>
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => handleRemove(system.id)}>
-                          <Trash2 className="w-4 h-4 mr-2" /> Unpair
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </CardHeader>
-            
-            <CardContent className="pt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="text-muted-foreground">Status</div>
-                <div className={cn(
-                  "font-medium text-right flex justify-end items-center gap-1.5",
-                  system.status === "online" ? "text-emerald-500" : "text-muted-foreground"
-                )}>
-                  <span className={cn("w-1.5 h-1.5 rounded-full", system.status === "online" ? "bg-emerald-500" : "bg-muted-foreground")} />
-                  {system.status === "online" ? "Online" : "Offline"}
-                </div>
-                
-                <div className="text-muted-foreground">Hostname</div>
-                <div className="font-mono text-right text-xs truncate">{system.hostname}</div>
-                
-                <div className="text-muted-foreground">Last seen</div>
-                <div className="text-right text-xs">{system.lastSeen}</div>
-
-                <div className="text-muted-foreground">Mode</div>
-                <div className="text-right capitalize flex items-center justify-end gap-1.5 font-medium">
-                  {system.mode === "processing" ? (
-                    <Activity className="w-3.5 h-3.5 text-blue-500" />
-                  ) : (
-                    <Server className="w-3.5 h-3.5 text-muted-foreground" />
-                  )}
-                  {system.mode || "Standalone"}
-                </div>
-              </div>
-
-              {system.mode === "processing" && system.forwardingTarget && (
-                <div className="bg-blue-500/10 border border-blue-500/20 rounded-md p-3 text-xs">
-                  <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-medium mb-1">
-                    <ArrowRight className="w-3.5 h-3.5" /> Forwarding data
-                  </div>
-                  <div className="text-muted-foreground truncate" title={system.forwardingTarget}>
-                    To: <span className="font-mono text-foreground">{getSystemName(system.forwardingTarget)}</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-2">
-                <Button 
-                  className="w-full" 
-                  variant="outline" 
-                  disabled={system.status === "offline"}
-                  onClick={() => openConfigureDialog(system)}
-                >
-                   <Cog className="w-4 h-4 mr-2" /> Configure
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <DeviceCard
+            key={system.id}
+            system={system}
+            forwardingTo={system.forwardingTarget ? getSystemName(system.forwardingTarget) : undefined}
+            onConfigure={() => openConfigureDialog(system)}
+            onRemove={() => handleRemove(system.id)}
+          />
         ))}
       </div>
       )}
@@ -359,7 +304,7 @@ export default function Systems() {
                 <RadioGroupItem value="standalone" id="standalone" className="mt-1" />
                 <div className="grid gap-1.5">
                   <Label htmlFor="standalone" className="font-medium cursor-pointer">
-                    Standalone Mode
+                    Standalone
                   </Label>
                   <p className="text-sm text-muted-foreground">
                     Node processes data locally and stores it on its own database. Operates independently.
@@ -512,5 +457,211 @@ export default function Systems() {
         </Card>
       )}
     </div>
+  );
+}
+
+function lastSeenText(value: string): string {
+  const t = Date.parse(value.replace(" UTC", "Z").replace(" ", "T"));
+  if (Number.isNaN(t)) return value;
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+function FleetSummary({ systems }: { systems: System[] }) {
+  const online = systems.filter((s) => s.status === "online");
+  // Undefined when no online device reports the value, so it shows as a dash.
+  const sum = (pick: (h: NodeHealth) => number | undefined) => {
+    const values = online.map((s) => (s.health ? pick(s.health) : undefined)).filter((v): v is number => v !== undefined);
+    return values.length ? values.reduce((a, b) => a + b, 0) : undefined;
+  };
+  const reporting = online.some((s) => s.health?.messagesPerMinute !== undefined);
+  const offline = systems.length - online.length;
+  return (
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatTile
+        label="Devices"
+        value={systems.length}
+        icon={Server}
+        hint={offline ? `${online.length} online, ${offline} offline` : "All online"}
+        tone={offline ? "warn" : undefined}
+      />
+      <StatTile
+        label="Messages"
+        value={reporting ? perMinute(sum((h) => h.messagesPerMinute) ?? 0) : "–"}
+        unit={reporting ? "/ min" : undefined}
+        icon={MessageSquare}
+        hint="Across the fleet"
+      />
+      <StatTile label="Radios" value={sum((h) => h.radios) ?? "–"} icon={Radio} hint="Connected to online devices" />
+      <StatTile label="Apps running" value={sum((h) => h.appsRunning) ?? "–"} icon={AppWindow} hint="Decoders and feeders" />
+    </div>
+  );
+}
+
+function Meter({ label, value, warnAt = 75, badAt = 90 }: { label: string; value?: number; warnAt?: number; badAt?: number }) {
+  const v = value === undefined || Number.isNaN(value) ? undefined : Math.max(0, Math.min(100, value));
+  const tone = v === undefined ? "" : v >= badAt ? "bg-red-500" : v >= warnAt ? "bg-amber-500" : "bg-primary";
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-medium tabular-nums">{v === undefined ? "–" : `${Math.round(v)}%`}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={cn("h-full rounded-full transition-all", tone)} style={{ width: `${v ?? 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function Fact({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/70">
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-[11px] text-muted-foreground">{label}</div>
+        <div className="truncate text-sm font-medium tabular-nums">{value}</div>
+      </div>
+    </div>
+  );
+}
+
+function DeviceCard({
+  system,
+  forwardingTo,
+  onConfigure,
+  onRemove,
+}: {
+  system: System;
+  forwardingTo?: string;
+  onConfigure: () => void;
+  onRemove: () => void;
+}) {
+  const h = system.health;
+  const online = system.status === "online";
+  const isLocal = system.role === "primary";
+  const series = (h?.messageSeries ?? []).map((v, i) => ({ i, v }));
+  const subtitle = [system.hostname, system.ip && system.ip !== "unknown" ? system.ip : undefined].filter(Boolean).join(" · ");
+
+  return (
+    <Card className={cn("gap-0 overflow-hidden py-0 transition-colors", online ? "hover:border-primary/40" : "opacity-80")}>
+      <div className="flex items-start justify-between gap-3 p-5 pb-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className={cn("mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", online ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>
+            <Server className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-lg font-semibold tracking-tight">{system.name}</h2>
+              {isLocal && <Badge variant="secondary" className="h-5 shrink-0 text-[10px] font-medium">This device</Badge>}
+            </div>
+            <div className="truncate font-mono text-xs text-muted-foreground">{subtitle}</div>
+            {h?.model && <div className="mt-0.5 truncate text-xs text-muted-foreground">{h.model}</div>}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <span className={cn(
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+            online ? "bg-emerald-500/10 text-emerald-500" : "bg-muted text-muted-foreground",
+          )}>
+            <span className={cn("h-1.5 w-1.5 rounded-full", online ? "bg-emerald-500" : "bg-muted-foreground")} />
+            {online ? "Online" : "Offline"}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Device actions">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={onConfigure} disabled={!online}>
+                <Settings className="mr-2 h-4 w-4" /> Configure
+              </DropdownMenuItem>
+              {!isLocal && (
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={onRemove}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Unpair
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      {online ? (
+        <>
+          <div className="border-y border-border/60 bg-muted/20 px-5 py-4">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div className="text-xs text-muted-foreground">Messages</div>
+                <div className="mt-1 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-semibold tabular-nums tracking-tight">
+                    {h?.messagesPerMinute !== undefined ? perMinute(h.messagesPerMinute) : "–"}
+                  </span>
+                  {h?.messagesPerMinute !== undefined && <span className="text-xs text-muted-foreground">/ min</span>}
+                </div>
+              </div>
+              <div className="h-12 flex-1 max-w-[60%]">
+                {series.length > 1 && series.some((p) => p.v > 0) ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={series} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+                      <defs>
+                        <linearGradient id={`fleet-${system.id}`} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+                          <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <Area type="monotone" dataKey="v" stroke="hsl(var(--primary))" strokeWidth={1.5} fill={`url(#fleet-${system.id})`} isAnimationActive={false} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="flex h-full items-end justify-end text-xs text-muted-foreground">
+                    {series.length > 1 ? "No messages in the last hour" : "No history reported yet"}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-5 p-5">
+            <div className="grid grid-cols-3 gap-4">
+              <Meter label="CPU" value={h?.cpuPercent} />
+              <Meter label="Memory" value={h?.memoryPercent} />
+              <Meter label="Disk" value={h?.diskPercent} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <Fact icon={Radio} label="Radios" value={h?.radios ?? "–"} />
+              <Fact icon={AppWindow} label="Apps" value={h?.appsRunning ?? "–"} />
+              <Fact icon={Thermometer} label="Temperature" value={h?.temperature != null ? `${Math.round(h.temperature)} °C` : "–"} />
+              <Fact icon={Clock} label="Up for" value={h?.uptimeSeconds !== undefined ? formatUptime(h.uptimeSeconds) : "–"} />
+              <Fact icon={Cpu} label="Airwaves OS" value={h?.version ? `v${h.version.replace(/^v/, "")}` : "–"} />
+              <Fact
+                icon={system.mode === "processing" ? Activity : Server}
+                label="Mode"
+                value={system.mode === "processing" ? "Forwarding" : "Standalone"}
+              />
+            </div>
+            {system.mode === "processing" && forwardingTo && (
+              <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+                <ArrowRight className="h-3.5 w-3.5 text-primary" />
+                <span className="text-muted-foreground">Sends decoded messages to</span>
+                <span className="truncate font-medium">{forwardingTo}</span>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="border-t border-border/60 px-5 py-6 text-sm text-muted-foreground">
+          Last seen {lastSeenText(system.lastSeen).toLowerCase()}.{" "}
+          {h?.version ? `Running Airwaves OS v${h.version.replace(/^v/, "")} then. ` : ""}
+          Check that it's powered on and on the same network.
+        </div>
+      )}
+    </Card>
   );
 }
