@@ -172,16 +172,17 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     }
     setLoading(true);
     setProfileError(null);
-    // Turn profiling on first: if that fails, setup is not marked done yet,
-    // so the choice is not lost even if the page reloads.
-    if (shareProfiles) {
-      try {
-        await profilingApi.update({ enabled: true, interval_hours: profileInterval });
-      } catch (err) {
-        setLoading(false);
-        setProfileError(err instanceof Error ? err.message : String(err));
-        return;
-      }
+    // Save the profiling choice first, on or off: if that fails, setup is
+    // not marked done, so a reload brings the wizard back. Sending "off" too
+    // confirms it on the device, in case an earlier enable got through.
+    try {
+      await profilingApi.update(
+        shareProfiles ? { enabled: true, interval_hours: profileInterval } : { enabled: false },
+      );
+    } catch (err) {
+      setLoading(false);
+      setProfileError(err instanceof Error ? err.message : String(err));
+      return;
     }
     await saveSetup();
     setLoading(false);
@@ -513,7 +514,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 {profileError && (
                   <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-2" data-testid="profiling-setup-error">
                     <p>
-                      Hardware profiling could not be turned on: {profileError}. Nothing has been saved yet.
+                      The hardware profiling choice could not be saved: {profileError}. Nothing has been saved yet.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" onClick={finishSetup} disabled={loading}>Try again</Button>
