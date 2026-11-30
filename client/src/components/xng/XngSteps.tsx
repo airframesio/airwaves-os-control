@@ -7,26 +7,33 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AirbandChannels from "@/components/feed/AirbandChannels";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
-import { AlertTriangle, CheckCircle2, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Hash, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RadioCard from "./RadioCard";
+import SerialWizard from "@/components/radios/SerialWizard";
+import { sharedSerials } from "@/lib/radioOrder";
 import type { XngSetup } from "./useXngSetup";
 import { SDR_TYPE_LABELS, isUsable, modeInfo } from "./xngModel";
 
 function Section({
   title,
   description,
+  action,
   children,
 }: {
   title: string;
   description?: React.ReactNode;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="space-y-4">
-      <div>
-        <h3 className="text-base font-semibold">{title}</h3>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold">{title}</h3>
+          {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {action}
       </div>
       {children}
     </section>
@@ -75,6 +82,11 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
   const ready = radios.filter(isUsable);
   const others = radios.filter((r) => !isUsable(r));
   const reclaimable = radios.filter((r) => r.usage.state === "reclaimable").length;
+  const [serialsOpen, setSerialsOpen] = useState(false);
+  const rtl = radios.filter((r) => r.device_type === "rtl_sdr");
+  const shared = sharedSerials(rtl);
+  const sharing = rtl.filter((r) => shared.has((r.serial ?? "").toLowerCase()));
+  const canSetSerials = rtl.length > 0 && !setup.demo;
   const card = (r: (typeof radios)[number]) =>
     setup.plans[r.id] && (
       <RadioCard
@@ -92,6 +104,14 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
   return (
     <Section
       title="Choose your radios"
+      action={
+        canSetSerials && (
+          <Button variant="outline" size="sm" className="gap-2" onClick={() => setSerialsOpen(true)}>
+            <Hash className="h-4 w-4" />
+            Set serials
+          </Button>
+        )
+      }
       description={
         <>
           xng runs one decoder per radio, all in one app. Each radio gets a suggested mode that suits its hardware;
@@ -115,6 +135,24 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
         </div>
       ) : (
         <div className="space-y-4">
+          {canSetSerials && sharing.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div>
+                  <div className="font-medium">
+                    {sharing.length} radios share serial {sharing[0].serial || "none"}
+                  </div>
+                  <div className="text-muted-foreground">
+                    Give each its own serial so it keeps its mode after a reboot or a replug.
+                  </div>
+                </div>
+              </div>
+              <Button size="sm" onClick={() => setSerialsOpen(true)}>
+                Set serials
+              </Button>
+            </div>
+          )}
           {ready.map(card)}
           {setup.absent.length > 0 && (
             <div className="space-y-2 rounded-xl border border-dashed border-border/70 p-4">
@@ -142,6 +180,15 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
             </div>
           )}
         </div>
+      )}
+      {canSetSerials && (
+        <SerialWizard
+          open={serialsOpen}
+          onOpenChange={setSerialsOpen}
+          radios={radios}
+          modes={Object.fromEntries(radios.map((r) => [r.id, setup.plans[r.id]?.mode ?? r.current?.mode ?? r.suggested_mode]))}
+          onWritten={setup.renameRadios}
+        />
       )}
     </Section>
   );
