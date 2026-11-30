@@ -321,6 +321,34 @@ export interface SdrDevice {
   assigned_to: string | null;
   configured_name?: string | null;
   configured_serial?: string | null;
+  /** Physical USB port (`1-1.4`); stays put across replugs. */
+  usb_port?: string | null;
+}
+
+/** POST /hardware/sdr/serials: write serials to RTL-SDR EEPROMs. */
+export interface WriteSerialsRequest {
+  serials: { device_id: string; serial: string }[];
+  /** Only check, and list the apps that would stop. */
+  dry_run?: boolean;
+}
+
+export interface SerialWriteResult {
+  device_id: string;
+  usb_port?: string;
+  old_serial: string | null;
+  serial: string;
+  /** replug: written, shows after the radio is plugged in again. */
+  status: "unchanged" | "planned" | "written" | "replug" | "failed";
+  message?: string;
+  new_device_id?: string;
+}
+
+export interface WriteSerialsResponse {
+  dry_run: boolean;
+  results: SerialWriteResult[];
+  apps_stopped: { id: string; name: string }[];
+  apps_restarted: string[];
+  warnings: string[];
 }
 
 /** Who uses a radio, as the xng setup sees it (manager xng_radios.rs). */
@@ -343,6 +371,8 @@ export interface XngRadio {
   /** The key xng settings use (serial, else the id). */
   key: string;
   usb?: string;
+  /** Physical USB port (`1-1.4`), for ordering. */
+  usb_port?: string;
   /** Modes this radio can tune. */
   modes: string[];
   suggested_mode?: string;
@@ -366,6 +396,11 @@ export const hardwareApi = {
     apiFetch<SdrDevice>(`/hardware/sdr/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: JSON.stringify(config),
+    }),
+  writeSerials: (req: WriteSerialsRequest) =>
+    apiFetch<WriteSerialsResponse>("/hardware/sdr/serials", {
+      method: "POST",
+      body: JSON.stringify(req),
     }),
 };
 
@@ -443,6 +478,9 @@ export interface AirwavesConfig {
     longitude: number;
     altitude_m: number;
     operator: string;
+    source?: LocationSource | "";
+    accuracy_m?: number | null;
+    sharing?: LocationSharing;
   };
   network: {
     mode: string;
@@ -474,6 +512,72 @@ export const configApi = {
       method: "POST",
       body: JSON.stringify(backup),
     }),
+};
+
+// ---------- Location ----------
+
+export type ShareLevel = "precise" | "approximate" | "hidden";
+export type LocationSource = "browser" | "ip" | "search" | "map" | "manual" | "netinstall";
+
+export interface LocationSharing {
+  /** Station registration and ATC feed on Airframes. */
+  airframes: ShareLevel;
+  /** Feeder apps for other networks; never hidden. */
+  feeders: ShareLevel;
+  /** Grid size of approximate positions, km. */
+  approx_km: number;
+}
+
+export interface SharedPosition {
+  level: ShareLevel;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface StationLocation {
+  set: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  altitude_m: number;
+  source: LocationSource | "";
+  accuracy_m: number | null;
+  sharing: LocationSharing;
+  shared: { airframes: SharedPosition; feeders: SharedPosition };
+  mlat: {
+    /** Installed apps with MLAT on that use this location. */
+    apps: { id: string; name: string }[];
+    /** Why the location is not good enough for MLAT; empty when it is. */
+    problems: string[];
+    max_accuracy_m: number;
+  };
+  /** Apps being re-created with the new position (after a save). */
+  restarting?: string[];
+}
+
+export interface LocationUpdate {
+  latitude?: number;
+  longitude?: number;
+  altitude_m?: number;
+  source?: LocationSource;
+  accuracy_m?: number | null;
+  sharing?: LocationSharing;
+}
+
+export interface DetectedLocation {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  provider: string;
+}
+
+export const locationApi = {
+  get: () => apiFetch<StationLocation>("/location"),
+  update: (body: LocationUpdate) =>
+    apiFetch<StationLocation>("/location", { method: "PUT", body: JSON.stringify(body) }),
+  detect: () => apiFetch<DetectedLocation>("/location/detect"),
 };
 
 // ---------- Feeds ----------

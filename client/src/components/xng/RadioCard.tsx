@@ -170,7 +170,7 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
               <span>{typeLabel}</span>
               {radio.serial && <span className="font-mono">Serial {radio.serial}</span>}
-              {radio.usb && <span>{radio.usb}</span>}
+              {radio.usb_port ? <span>USB port {radio.usb_port}</span> : radio.usb && <span>{radio.usb}</span>}
             </div>
           </div>
         </div>

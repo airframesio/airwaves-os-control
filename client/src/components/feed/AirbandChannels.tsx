@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Check, ChevronDown, Loader2, LocateFixed, MapPin, Radio as RadioIcon, Search, Send, Sparkles, X } from "lucide-react";
-import { airframesApi, type AtcFrequency } from "@/lib/api";
+import { airframesApi, locationApi, type AtcFrequency } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { MAX_CHANNELS_PER_RADIO, MAX_SPAN_MHZ, allocateAirband, spanOf } from "./airbandAllocation";
@@ -238,8 +238,22 @@ const MANUAL_SERVICES = ["TWR", "APP", "DEP", "CTR", "GND", "CLD", "CTAF", "UNIC
 
 export default function AirbandChannels({ value, onChange, location: deviceLocation, radios = [] }: Props) {
   const browser = useBrowserLocation(!deviceLocation);
-  const location = deviceLocation ?? browser.position;
-  const locationSource = deviceLocation ? "device" : browser.position ? "browser" : null;
+  // Last resort: the device's rough position from its internet address
+  // (city level), for plain-http pages where the browser can't help.
+  const detected = useQuery({
+    queryKey: ["location", "detect"],
+    queryFn: locationApi.detect,
+    enabled: !deviceLocation && !browser.position,
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
+  const approx =
+    detected.data && Number.isFinite(detected.data.latitude) && (detected.data.latitude !== 0 || detected.data.longitude !== 0)
+      ? { lat: detected.data.latitude, lon: detected.data.longitude }
+      : null;
+  const location = deviceLocation ?? browser.position ?? approx;
+  const locationSource = deviceLocation ? "device" : browser.position ? "browser" : approx ? "approx" : null;
+  const approxPlace = [detected.data?.city, detected.data?.region].filter(Boolean).join(", ");
   const radioCount = Math.max(1, radios.length);
   const { toast } = useToast();
   const [manualOpen, setManualOpen] = useState(false);
@@ -425,7 +439,12 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
             {airportQuery ? `Frequencies at ${airportQuery}` : location ? "Nearby ATC frequencies" : "Find ATC frequencies"}
             {!airportQuery && locationSource && (
               <span className="font-normal text-muted-foreground">
-                · around {locationSource === "device" ? "this device" : "your browser's location"}
+                · around{" "}
+                {locationSource === "device"
+                  ? "this device"
+                  : locationSource === "browser"
+                    ? "your browser's location"
+                    : `${approxPlace || "this device's network"} (approximate)`}
               </span>
             )}
           </div>
@@ -482,7 +501,23 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
           </div>
         </div>
 
-        {!params && (
+        {locationSource === "approx" && !airportQuery && (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span>
+              Found from this device's internet address, so only roughly. Set the exact location in{" "}
+              <Link href="/settings" className="text-primary hover:underline">
+                Settings
+              </Link>
+              .
+            </span>
+            {browser.available && (
+              <Button size="sm" variant="ghost" className="h-7" onClick={browser.ask} disabled={browser.state === "asking"}>
+                <LocateFixed className="mr-1 h-3.5 w-3.5" /> Use my location
+              </Button>
+            )}
+          </div>
+        )}
+        {!params && !detected.isLoading && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed bg-background/60 p-3">
             <p className="max-w-xl text-sm text-muted-foreground">
               {browser.state === "denied"

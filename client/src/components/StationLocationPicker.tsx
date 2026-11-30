@@ -1,27 +1,42 @@
-// Station location for the setup wizard: browser location when the page may
-// use it, else an address search and a map to click on.
+// Station location for the setup wizard and Settings: browser location when
+// the page may use it, the device's internet address, an address search and
+// a map to click on.
 //
 // Browsers share location only with secure pages (HTTPS or localhost). The
 // control app is usually opened over plain HTTP at the device's LAN address
 // (http://192.168.x.x), where navigator.geolocation fails at once, so this
 // says why and offers the search and the map instead.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
 import { divIcon, type LeafletMouseEvent } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useTheme } from "next-themes";
-import { AlertTriangle, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
+import { AlertTriangle, Globe2, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BASEMAPS, STATION_ICON_SVG } from "@/lib/mapLayers";
 import BasemapLayer from "@/components/BasemapLayer";
+import type { DetectedLocation, LocationSource } from "@/lib/api";
+import { accuracyLabel } from "@/lib/location";
+
+/** How a position was picked, for the device's records. */
+export interface PickMeta {
+  source: LocationSource;
+  accuracy_m: number | null;
+}
 
 export interface StationLocationPickerProps {
   latitude: string;
   longitude: string;
-  onChange: (latitude: string, longitude: string) => void;
+  onChange: (latitude: string, longitude: string, meta: PickMeta) => void;
+  /** Rough position from the device's internet address (manager /location/detect). */
+  detectFromInternet?: () => Promise<DetectedLocation>;
+  /** Map height class (default h-56). */
+  mapClassName?: string;
+  /** Extra layers drawn on the map (e.g. what is shared). */
+  children?: ReactNode;
 }
 
 interface SearchResult {
@@ -95,12 +110,20 @@ function FollowPosition({ position, zoom }: { position: [number, number] | null;
   return null;
 }
 
-export default function StationLocationPicker({ latitude, longitude, onChange }: StationLocationPickerProps) {
+export default function StationLocationPicker({
+  latitude,
+  longitude,
+  onChange,
+  detectFromInternet,
+  mapClassName = "h-56",
+  children,
+}: StationLocationPickerProps) {
   const { theme, systemTheme } = useTheme();
   const dark = (theme === "system" ? systemTheme : theme) !== "light";
   const basemap = BASEMAPS.find(b => b.id === (dark ? "dark" : "streets"))!;
 
   const [locating, setLocating] = useState(false);
+  const [detecting, setDetecting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -113,11 +136,39 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
     [lat, lng],
   );
 
-  const setPosition = (la: number, lo: number) => onChange(la.toFixed(6), lo.toFixed(6));
+  const setPosition = (la: number, lo: number, meta: PickMeta = { source: "map", accuracy_m: null }) =>
+    onChange(la.toFixed(6), lo.toFixed(6), meta);
+
+  const useInternetLocation = async () => {
+    if (!detectFromInternet) return;
+    setDetecting(true);
+    setNotice(null);
+    try {
+      const d = await detectFromInternet();
+      setPosition(d.latitude, d.longitude, { source: "ip", accuracy_m: d.accuracy_m });
+      const place = [d.city, d.region, d.country].filter(Boolean).join(", ");
+      setNotice({
+        tone: "info",
+        text:
+          `Near ${place || "here"}, ${accuracyLabel(d.accuracy_m) ?? "roughly"} from the device's internet address. ` +
+          "Drag the marker onto your antenna or click the map to make it exact.",
+      });
+    } catch (err) {
+      setNotice({ tone: "warn", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setDetecting(false);
+    }
+  };
 
   const useBrowserLocation = () => {
     if (!browserLocationAllowed()) {
-      setNotice({ tone: "warn", text: insecureLocationMessage(window.location.origin) });
+      setNotice({
+        tone: "warn",
+        text: detectFromInternet
+          ? `Browsers only share your location with secure (HTTPS) pages, and this device is open at ${window.location.origin}. ` +
+            "Detect it from the internet address, search for your address or click the map instead."
+          : insecureLocationMessage(window.location.origin),
+      });
       return;
     }
     setLocating(true);
@@ -125,7 +176,10 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
     navigator.geolocation.getCurrentPosition(
       pos => {
         setLocating(false);
-        setPosition(pos.coords.latitude, pos.coords.longitude);
+        setPosition(pos.coords.latitude, pos.coords.longitude, {
+          source: "browser",
+          accuracy_m: Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null,
+        });
         setNotice({ tone: "info", text: "Location set from your browser. Drag the marker or click the map to adjust it." });
       },
       err => {
@@ -161,24 +215,39 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
   };
 
   const pick = (r: SearchResult) => {
-    setPosition(r.lat, r.lon);
+    setPosition(r.lat, r.lon, { source: "search", accuracy_m: null });
     setResults(null);
     setNotice({ tone: "info", text: "Location set. Drag the marker or click the map to fine-tune it." });
   };
 
   return (
     <div className="space-y-3">
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full"
-        onClick={useBrowserLocation}
-        disabled={locating}
-        data-testid="use-browser-location"
-      >
-        {locating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <LocateFixed className="w-4 h-4 mr-2" />}
-        {locating ? "Finding your location…" : "Use browser location"}
-      </Button>
+      <div className={detectFromInternet ? "grid gap-2 sm:grid-cols-2" : undefined}>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={useBrowserLocation}
+          disabled={locating}
+          data-testid="use-browser-location"
+        >
+          {locating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <LocateFixed className="w-4 h-4 mr-2" />}
+          {locating ? "Finding your location…" : "Use browser location"}
+        </Button>
+        {detectFromInternet && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => void useInternetLocation()}
+            disabled={detecting}
+            data-testid="detect-internet-location"
+          >
+            {detecting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Globe2 className="w-4 h-4 mr-2" />}
+            {detecting ? "Looking it up…" : "Detect from internet address"}
+          </Button>
+        )}
+      </div>
 
       {notice && (
         <div
@@ -236,7 +305,7 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
       </div>
 
       <div className="space-y-1">
-        <div className="h-56 rounded-lg overflow-hidden border border-border/50" data-testid="location-map">
+        <div className={`${mapClassName} rounded-lg overflow-hidden border border-border/50`} data-testid="location-map">
           <MapContainer
             center={position ?? [20, 0]}
             zoom={position ? 11 : 2}
@@ -248,6 +317,7 @@ export default function StationLocationPicker({ latitude, longitude, onChange }:
             <BasemapLayer basemap={basemap} />
             <MapClick onPick={setPosition} />
             <FollowPosition position={position} zoom={11} />
+            {children}
             {position && (
               <Marker
                 position={position}

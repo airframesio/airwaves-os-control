@@ -21,6 +21,7 @@ import InstallToDisk from "@/components/InstallToDisk";
 import SshSetting from "@/components/SshSetting";
 import AutoUpdateSetting from "@/components/AutoUpdateSetting";
 import ProfilingSetting from "@/components/ProfilingSetting";
+import LocationSetting from "@/components/LocationSetting";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
 import { useToast } from "@/hooks/use-toast";
@@ -190,7 +191,7 @@ export default function Settings() {
     <div className="space-y-8 max-w-4xl">
       <div>
         <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Appearance, network, access and updates for this device.</p>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Appearance, location, network, access and updates for this device.</p>
       </div>
 
       <div className="grid gap-6">
@@ -229,6 +230,9 @@ export default function Settings() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Location: position, what is shared, MLAT */}
+        <LocationSetting apiAvailable={apiAvailable} />
 
         {/* Network & Host */}
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">

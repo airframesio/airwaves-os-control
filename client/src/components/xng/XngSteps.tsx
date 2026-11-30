@@ -7,26 +7,33 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AirbandChannels from "@/components/feed/AirbandChannels";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
-import { AlertTriangle, CheckCircle2, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Hash, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RadioCard from "./RadioCard";
+import SerialWizard from "@/components/radios/SerialWizard";
+import { sharedSerials } from "@/lib/radioOrder";
 import type { XngSetup } from "./useXngSetup";
 import { SDR_TYPE_LABELS, isUsable, modeInfo } from "./xngModel";
 
 function Section({
   title,
   description,
+  action,
   children,
 }: {
   title: string;
   description?: React.ReactNode;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className="space-y-4">
-      <div>
-        <h3 className="text-base font-semibold">{title}</h3>
-        {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold">{title}</h3>
+          {description && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {action}
       </div>
       {children}
     </section>
@@ -75,6 +82,11 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
   const ready = radios.filter(isUsable);
   const others = radios.filter((r) => !isUsable(r));
   const reclaimable = radios.filter((r) => r.usage.state === "reclaimable").length;
+  const [serialsOpen, setSerialsOpen] = useState(false);
+  const rtl = radios.filter((r) => r.device_type === "rtl_sdr");
+  const shared = sharedSerials(rtl);
+  const sharing = rtl.filter((r) => shared.has((r.serial ?? "").toLowerCase()));
+  const canSetSerials = rtl.length > 0 && !setup.demo;
   const card = (r: (typeof radios)[number]) =>
     setup.plans[r.id] && (
       <RadioCard
@@ -92,6 +104,14 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
   return (
     <Section
       title="Choose your radios"
+      action={
+        canSetSerials && (
+          <Button variant="outline" size="sm" className="gap-2" onClick={() => setSerialsOpen(true)}>
+            <Hash className="h-4 w-4" />
+            Set serials
+          </Button>
+        )
+      }
       description={
         <>
           xng runs one decoder per radio, all in one app. Each radio gets a suggested mode that suits its hardware;
@@ -115,6 +135,24 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
         </div>
       ) : (
         <div className="space-y-4">
+          {canSetSerials && sharing.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div>
+                  <div className="font-medium">
+                    {sharing.length} radios share serial {sharing[0].serial || "none"}
+                  </div>
+                  <div className="text-muted-foreground">
+                    Give each its own serial so it keeps its mode after a reboot or a replug.
+                  </div>
+                </div>
+              </div>
+              <Button size="sm" onClick={() => setSerialsOpen(true)}>
+                Set serials
+              </Button>
+            </div>
+          )}
           {ready.map(card)}
           {setup.absent.length > 0 && (
             <div className="space-y-2 rounded-xl border border-dashed border-border/70 p-4">
@@ -143,20 +181,36 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
           )}
         </div>
       )}
+      {canSetSerials && (
+        <SerialWizard
+          open={serialsOpen}
+          onOpenChange={setSerialsOpen}
+          radios={radios}
+          modes={Object.fromEntries(radios.map((r) => [r.id, setup.plans[r.id]?.mode ?? r.current?.mode ?? r.suggested_mode]))}
+          onWritten={setup.renameRadios}
+        />
+      )}
     </Section>
   );
 }
 
+/** "ACARS", "ACARS and VDL2", "ACARS, VDL2 and AIS". */
+export function listJoin(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
 /** Step 2: station ID, sharing and the optional account. */
 export function StationStep({ setup }: { setup: XngSetup }) {
-  const shared = setup.active
-    .map((r) => modeInfo(setup.plans[r.id]?.mode))
-    .filter((m) => m && m.destination === "airframes")
-    .map((m) => m!.short);
-  const localOnly = setup.active
-    .map((r) => modeInfo(setup.plans[r.id]?.mode))
-    .filter((m) => m && m.destination === "local")
-    .map((m) => m!.short);
+  // Several radios can run the same mode: name each mode once.
+  const modesGoingTo = (destination: string) =>
+    setup.active
+      .map((r) => modeInfo(setup.plans[r.id]?.mode))
+      .filter((m) => m && m.destination === destination)
+      .map((m) => m!.short)
+      .filter((short, i, all) => all.indexOf(short) === i);
+  const shared = modesGoingTo("airframes");
+  const localOnly = modesGoingTo("local");
 
   return (
     <div className="space-y-8">
@@ -212,9 +266,9 @@ export function StationStep({ setup }: { setup: XngSetup }) {
           description={
             <>
               {shared.length > 0
-                ? `${shared.join(", ")} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
+                ? `${listJoin(shared)} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
                 : "None of the modes you picked are shared with Airframes."}
-              {localOnly.length > 0 && ` ${localOnly.join(", ")} stays on this device.`} Turn this off to decode for
+              {localOnly.length > 0 && ` ${listJoin(localOnly)} ${localOnly.length === 1 ? "stays" : "stay"} on this device.`} Turn this off to decode for
               yourself only; you can add other networks under Feeds at any time.
             </>
           }
@@ -226,10 +280,13 @@ export function StationStep({ setup }: { setup: XngSetup }) {
               <div className="font-medium">{setup.location ? "Location set" : "No location yet"}</div>
               <p className="mt-0.5 text-muted-foreground">
                 {setup.location ? (
-                  `${setup.location.lat.toFixed(3)}, ${setup.location.lon.toFixed(3)}. Positions and nearby ATC channels use it.`
+                  <>
+                    {setup.location.lat.toFixed(3)}, {setup.location.lon.toFixed(3)}. Positions and nearby ATC channels
+                    use it. <Link href="/settings#location" className="text-primary hover:underline">Change it or what is shared</Link>.
+                  </>
                 ) : (
                   <>
-                    Set it in <Link href="/settings" className="text-primary hover:underline">Settings</Link> for
+                    Set it in <Link href="/settings#location" className="text-primary hover:underline">Settings</Link> for
                     ADS-B positions and nearby ATC channels.
                   </>
                 )}
