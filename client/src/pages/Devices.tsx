@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Link2,
   Grid2X2,
+  Hash,
   List,
   Loader2,
   Radio,
@@ -18,11 +19,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApiStatus } from "@/hooks/useApiStatus";
-import { useSdrDevices } from "@/hooks/useAirwavesApi";
+import { useSdrDevices, useXngRadios } from "@/hooks/useAirwavesApi";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { mockDevices } from "@/lib/mockData";
 import type { SdrDevice } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import SerialWizard from "@/components/radios/SerialWizard";
+import type { SerialRadio } from "@/components/radios/serialModel";
+import { radioOrder, sharedSerials } from "@/lib/radioOrder";
 
 type DeviceRow = {
   id: string;
@@ -33,6 +37,7 @@ type DeviceRow = {
   status: string;
   assignedApp?: string;
   vendorProduct?: string;
+  usbPort?: string;
   isDemo?: boolean;
 };
 
@@ -56,6 +61,7 @@ function mapLiveDevice(device: SdrDevice): DeviceRow {
     vendorProduct: `${device.vendor_id.toString(16).padStart(4, "0")}:${device.product_id
       .toString(16)
       .padStart(4, "0")}`,
+    usbPort: device.usb_port ?? undefined,
   };
 }
 
@@ -127,6 +133,29 @@ export default function Devices() {
     return [];
   }, [liveDevices]);
 
+  const [serialsOpen, setSerialsOpen] = useState(false);
+  // What xng runs on each radio, to suggest serials by function.
+  const { data: xngRadios } = useXngRadios(apiAvailable);
+  const xngModes = useMemo(
+    () => Object.fromEntries((xngRadios?.radios ?? []).map((r) => [r.id, r.current?.mode ?? r.suggested_mode])),
+    [xngRadios],
+  );
+  const serialRadios = useMemo<SerialRadio[]>(
+    () =>
+      (liveDevices ?? []).map((d) => ({
+        id: d.id,
+        name: d.configured_name ?? d.name,
+        device_type: d.device_type,
+        serial: d.serial,
+        usb_port: d.usb_port,
+      })),
+    [liveDevices],
+  );
+  const rtlRadios = serialRadios.filter((r) => r.device_type === "rtl_sdr");
+  const shared = sharedSerials(rtlRadios);
+  const sharing = rtlRadios.filter((r) => shared.has((r.serial ?? "").toLowerCase()));
+  const sortedBy = radioOrder(serialRadios);
+
   const assignedCount = devices.filter((device) => !!device.assignedApp).length;
   const conflictCount = devices.filter((device) =>
     ["ambiguous", "conflict"].includes(device.status),
@@ -170,6 +199,12 @@ export default function Devices() {
               List
             </Button>
           </div>
+          {rtlRadios.length > 0 && (
+            <Button variant="outline" className="gap-2" onClick={() => setSerialsOpen(true)}>
+              <Hash className="h-4 w-4" />
+              Set serials
+            </Button>
+          )}
           <Button variant="outline" className="gap-2" onClick={() => refetchDevices()}>
             {devicesFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Scan for radios
@@ -201,6 +236,33 @@ export default function Devices() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {sharing.length > 1 && (
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                <div className="font-medium">
+                  {sharing.length} radios share serial {sharing[0].serial || "none"}
+                </div>
+                <div className="text-muted-foreground">
+                  Apps can't tell them apart, so a reboot or replug can swap them. Give each its own serial.
+                </div>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => setSerialsOpen(true)}>
+              Set serials
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {devices.length > 1 && !devices[0].isDemo && (
+        <p className="text-xs text-muted-foreground">
+          {sortedBy === "serial" ? "Sorted by serial." : "Sorted by USB port. Once every radio has a serial of its own, they're sorted by serial."}
+        </p>
       )}
 
       {devicesLoading && devices.length === 0 ? (
@@ -249,6 +311,12 @@ export default function Devices() {
                     <span className="text-muted-foreground">Type</span>
                     <span className="font-medium">{device.type}</span>
                   </div>
+                  {device.usbPort && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">USB port</span>
+                      <span className="font-mono text-xs">{device.usbPort}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">USB ID</span>
                     <span className="font-mono text-xs">{device.vendorProduct ?? "demo"}</span>
@@ -297,7 +365,9 @@ export default function Devices() {
                 <TableRow key={device.id}>
                   <TableCell>
                     <div className="font-medium">{device.name}</div>
-                    <div className="font-mono text-xs text-muted-foreground">{device.id}</div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {device.usbPort ? `USB port ${device.usbPort}` : device.id}
+                    </div>
                   </TableCell>
                   <TableCell>{device.type}</TableCell>
                   <TableCell>
@@ -330,6 +400,7 @@ export default function Devices() {
           </Table>
         </Card>
       )}
+      <SerialWizard open={serialsOpen} onOpenChange={setSerialsOpen} radios={serialRadios} modes={xngModes} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useConfig, useXngRadios } from "@/hooks/useAirwavesApi";
 import { airframesApi, type XngRadio } from "@/lib/api";
 import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
 import { DEMO_XNG_RADIOS } from "@/lib/demoXng";
+import { sortRadios } from "@/lib/radioOrder";
 import { parseChannels, serializeChannels, type AirbandChannel } from "@/components/feed/AirbandChannels";
 import {
   STATION_ID_RE,
@@ -44,7 +45,7 @@ export function useXngSetup(enabled = true) {
   // Sample radios only in demo builds, and only when no manager answers.
   const demo = demoOnly || (demoModeEnabled && radiosQuery.isError);
   const response = demo ? DEMO_XNG_RADIOS : radiosQuery.data;
-  const radios: XngRadio[] = useMemo(() => response?.radios ?? [], [response]);
+  const radios: XngRadio[] = useMemo(() => sortRadios(response?.radios ?? []), [response]);
   const recorded = useMemo(() => recordedXngEnv(config?.apps), [config?.apps]);
   const installed = !!response?.installed || Object.keys(recorded).length > 0;
 
@@ -110,6 +111,21 @@ export function useXngSetup(enabled = true) {
 
   const setPlan = (id: string, patch: Partial<RadioPlan>) =>
     setPlans((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  /** Radios got new ids (new serials): keep what was chosen for them. */
+  const renameRadios = (ids: Record<string, string>) => {
+    const move = <T,>(prev: Record<string, T>) => {
+      const next = { ...prev };
+      for (const [from, to] of Object.entries(ids)) {
+        if (from !== to && from in next) {
+          next[to] = next[from];
+          delete next[from];
+        }
+      }
+      return next;
+    };
+    setPlans(move);
+    setReclaimed(move);
+  };
   const setReclaim = (id: string, take: boolean) => {
     setReclaimed((prev) => ({ ...prev, [id]: take }));
     if (!take) setPlan(id, { use: false });
@@ -194,6 +210,7 @@ export function useXngSetup(enabled = true) {
     configFailed,
     plans,
     setPlan,
+    renameRadios,
     reclaimed,
     setReclaim,
     active,
