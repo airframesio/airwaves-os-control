@@ -6,6 +6,7 @@
  */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { sortRadios } from "@/lib/radioOrder";
 import {
   systemApi,
   containersApi,
@@ -38,6 +39,7 @@ import {
   type SshStatus,
   type AutoUpdateStatus,
   type XngRadiosResponse,
+  type WriteSerialsRequest,
 } from "@/lib/api";
 import { useManagerSocketState } from "./useManagerEvents";
 
@@ -140,6 +142,7 @@ export function useSdrDevices() {
   return useQuery<SdrDevice[]>({
     queryKey: ["hardware", "sdr"],
     queryFn: hardwareApi.listSdr,
+    select: sortRadios,
     refetchInterval: 10_000,
     retry: 1,
   });
@@ -150,9 +153,29 @@ export function useXngRadios(enabled = true) {
   return useQuery<XngRadiosResponse>({
     queryKey: ["xng", "radios"],
     queryFn: appsApi.xngRadios,
+    select: sortXngRadios,
     enabled,
     refetchInterval: 10_000,
     retry: 1,
+  });
+}
+
+function sortXngRadios(data: XngRadiosResponse): XngRadiosResponse {
+  return { ...data, radios: sortRadios(data.radios) };
+}
+
+/** Write serials to RTL-SDRs (or, with dry_run, check them). */
+export function useWriteSerials() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: WriteSerialsRequest) => hardwareApi.writeSerials(req),
+    onSuccess: (data) => {
+      if (data.dry_run) return;
+      queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
+      queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
+      queryClient.invalidateQueries({ queryKey: ["config"] });
+      queryClient.invalidateQueries({ queryKey: ["containers"] });
+    },
   });
 }
 
