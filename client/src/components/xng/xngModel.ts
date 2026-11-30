@@ -550,6 +550,12 @@ export function channelProblem(mode: ModeId, channels: string[]): string | null 
     const out = mhz.find((f) => f < lo - 0.5 || f > hi + 0.5);
     if (out !== undefined) return `${formatMhz(out)} MHz is outside ${info.short} (${lo} to ${hi} MHz).`;
   }
+  // ILS is two bands, localizers and glide slopes, with nothing between them.
+  if (mode === "ils") {
+    const gap = mhz.find((f) => f > 112.5 && f < 328.6);
+    if (gap !== undefined)
+      return `${formatMhz(gap)} MHz is between the ILS localizer (108.1 to 111.95 MHz) and glide slope (329.15 to 335 MHz) bands.`;
+  }
   const span = Math.max(...mhz) - Math.min(...mhz);
   const limit = info.span ?? 1.9;
   if (span > limit + 1e-9)

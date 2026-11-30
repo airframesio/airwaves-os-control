@@ -107,7 +107,9 @@ function rejectReason(mhz: number, channels: AirbandChannel[], radios: number): 
       ? `One radio handles up to ${MAX_CHANNELS_PER_RADIO} channels.`
       : `${n} radios handle up to ${MAX_CHANNELS_PER_RADIO * n} channels.`;
   const next = allocateChannels([...channels, { mhz: mhz.toFixed(3), label: "" }], n);
-  if (next.problem) {
+  // Only refuse when the channels no longer fit; too few channels for the
+  // radios is fine while the list is being built.
+  if (next.needed > n) {
     if (n === 1) {
       const lo = Math.min(...channels.map(chMhz));
       const hi = Math.max(...channels.map(chMhz));
@@ -328,7 +330,9 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
         label,
         service: serviceInput,
         facility,
-        ...(location ? { lat: location.lat, lon: location.lon } : {}),
+        // Only the device's own position: the browser's or the IP-based
+        // one is for searching the directory and never leaves this page.
+        ...(deviceLocation ? { lat: deviceLocation.lat, lon: deviceLocation.lon } : {}),
       });
       const known = result.status === "known" ? result.known[0] : undefined;
       add(manualMhz, known?.name ? cleanLabel(known.name) : label);
