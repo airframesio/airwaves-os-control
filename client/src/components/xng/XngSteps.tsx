@@ -261,9 +261,18 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
     <div className="space-y-8">
       <Section
         title="Pick ATC channels"
-        description="Choose the tower, approach and other channels near you. One radio hears channels within 2 MHz of each other."
+        description={
+          setup.airbandRadios.length > 1
+            ? `Choose the tower, approach and other channels near you. They are shared out across your ${setup.airbandRadios.length} airband radios; each hears channels within 2 MHz of each other.`
+            : "Choose the tower, approach and other channels near you. One radio hears channels within 2 MHz of each other; set more radios to airband to cover more of the band."
+        }
       >
-        <AirbandChannels value={setup.channels} onChange={setup.setChannels} location={setup.location} />
+        <AirbandChannels
+          value={setup.channels}
+          onChange={setup.setChannels}
+          location={setup.location}
+          radios={setup.airbandRadios}
+        />
       </Section>
       <Section title="Listening and streaming">
         <div className="max-w-md space-y-2">
@@ -302,6 +311,13 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
   );
 }
 
+function airbandSummary(share: { mhz: string }[]): string {
+  if (share.length === 0) return "No ATC channels";
+  const mhz = share.map((c) => Number(c.mhz));
+  const range = share.length > 1 ? `, ${Math.min(...mhz).toFixed(3)} to ${Math.max(...mhz).toFixed(3)} MHz` : `, ${mhz[0].toFixed(3)} MHz`;
+  return `${share.length} ATC channel${share.length === 1 ? "" : "s"}${range}`;
+}
+
 /** Last step: everything at a glance. */
 export function ReviewStep({ setup }: { setup: XngSetup }) {
   const taken = setup.active.filter((r) => r.usage.state === "reclaimable");
@@ -325,7 +341,7 @@ export function ReviewStep({ setup }: { setup: XngSetup }) {
                   <div className="font-medium">{m?.label ?? p.mode}</div>
                   <div className="text-muted-foreground">
                     {p.mode === "airband"
-                      ? `${setup.channels.length} ATC channel${setup.channels.length === 1 ? "" : "s"}`
+                      ? airbandSummary(setup.airbandShares[r.id] ?? [])
                       : m?.wideband
                         ? m.band
                         : p.channels.length

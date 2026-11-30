@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,10 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Check, ChevronDown, Loader2, MapPin, Search, Send, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, LocateFixed, MapPin, Radio as RadioIcon, Search, Send, Sparkles, X } from "lucide-react";
 import { airframesApi, type AtcFrequency } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { MAX_CHANNELS_PER_RADIO, MAX_SPAN_MHZ, allocateAirband, spanOf } from "./airbandAllocation";
 
 /** One airband channel as xng gets it: MHz with three decimals, and a label. */
 export interface AirbandChannel {
@@ -23,9 +25,7 @@ export interface AirbandChannel {
   label: string;
 }
 
-/** One radio hears channels within this many MHz of each other (manager rule). */
-export const MAX_SPAN_MHZ = 2.0;
-const MAX_CHANNELS = 12;
+export { MAX_SPAN_MHZ };
 
 const SERVICE_NAMES: Record<string, string> = {
   TWR: "Tower",
@@ -89,21 +89,31 @@ function labelFor(f: AtcFrequency): string {
   return cleanLabel(f.callsign || f.name || `${f.facility.ident} ${service}`);
 }
 
-function span(mhz: number[]): number {
-  return mhz.length ? Math.max(...mhz) - Math.min(...mhz) : 0;
+const chMhz = (c: AirbandChannel) => Number(c.mhz);
+
+/** Share the channels out across `radios` airband radios (manager rule). */
+export function allocateChannels(channels: AirbandChannel[], radios: number) {
+  return allocateAirband(channels, Math.max(1, radios), chMhz);
 }
 
-/** Why `mhz` cannot join `channels`, or null when it can. */
-function rejectReason(mhz: number, channels: AirbandChannel[]): string | null {
+/** Why `mhz` cannot join `channels` on `radios` radios, or null when it can. */
+function rejectReason(mhz: number, channels: AirbandChannel[], radios: number): string | null {
   if (!Number.isFinite(mhz)) return "Enter the frequency in MHz, like 120.500.";
   if (mhz < 108 || mhz > 400) return "Airband is 108 to 400 MHz.";
   if (channels.some((c) => Number(c.mhz) === Number(mhz.toFixed(3)))) return "Already in the list.";
-  if (channels.length >= MAX_CHANNELS) return `One radio handles up to ${MAX_CHANNELS} channels.`;
-  const s = span([...channels.map((c) => Number(c.mhz)), mhz]);
-  if (s > MAX_SPAN_MHZ + 1e-9) {
-    const lo = Math.min(...channels.map((c) => Number(c.mhz)));
-    const hi = Math.max(...channels.map((c) => Number(c.mhz)));
-    return `Out of range for this radio: the list covers ${lo.toFixed(3)} to ${hi.toFixed(3)} MHz and one radio hears ${MAX_SPAN_MHZ} MHz.`;
+  const n = Math.max(1, radios);
+  if (channels.length >= MAX_CHANNELS_PER_RADIO * n)
+    return n === 1
+      ? `One radio handles up to ${MAX_CHANNELS_PER_RADIO} channels.`
+      : `${n} radios handle up to ${MAX_CHANNELS_PER_RADIO * n} channels.`;
+  const next = allocateChannels([...channels, { mhz: mhz.toFixed(3), label: "" }], n);
+  if (next.problem) {
+    if (n === 1) {
+      const lo = Math.min(...channels.map(chMhz));
+      const hi = Math.max(...channels.map(chMhz));
+      return `Out of range for this radio: the list covers ${lo.toFixed(3)} to ${hi.toFixed(3)} MHz and one radio hears ${MAX_SPAN_MHZ} MHz. Set another radio to airband to add it.`;
+    }
+    return `Needs another radio: these channels would need ${next.needed} radios and ${n} are set to airband.`;
   }
   return null;
 }
@@ -113,6 +123,32 @@ function rejectReason(mhz: number, channels: AirbandChannel[]): string | null {
  * most useful nearby services (tower and approach first, closer is better).
  */
 export function pickBest(freqs: AtcFrequency[]): AtcFrequency[] {
+  return pickMany(freqs, 1);
+}
+
+/**
+ * The best channels for `radios` radios: the best window, then the best of
+ * what is left, once per radio (like xng's `atc setup`), so no channel
+ * repeats and each radio gets a window of its own.
+ */
+export function pickMany(freqs: AtcFrequency[], radios: number): AtcFrequency[] {
+  let pool = freqs;
+  let chosen: AtcFrequency[] = [];
+  for (let i = 0; i < Math.max(1, radios); i++) {
+    const best = pickWindow(pool);
+    if (!best.length) break;
+    const next = [...chosen, ...best];
+    // Windows that overlap may regroup; keep only picks the radios can hear.
+    const fits = allocateAirband(next, Math.max(1, radios), (f) => f.frequencyMhz).needed <= Math.max(1, radios);
+    if (!fits) break;
+    chosen = next;
+    const taken = new Set(best.map((f) => f.frequencyMhz.toFixed(3)));
+    pool = pool.filter((f) => !taken.has(f.frequencyMhz.toFixed(3)));
+  }
+  return chosen.sort((a, b) => a.frequencyMhz - b.frequencyMhz);
+}
+
+function pickWindow(freqs: AtcFrequency[]): AtcFrequency[] {
   const score = (f: AtcFrequency) =>
     (SERVICE_WEIGHT[f.service] ?? 0.5) * Math.exp(-(f.distanceKm ?? 0) / 120);
   const pool = freqs
@@ -148,12 +184,63 @@ interface Props {
   onChange: (channels: AirbandChannel[]) => void;
   /** The station position from Settings, when set. */
   location: { lat: number; lon: number } | null;
+  /** The radios set to airband, in the order the channels are shared out. */
+  radios?: { id: string; name: string }[];
+}
+
+type GeoState = "idle" | "asking" | "denied" | "failed";
+
+/**
+ * This browser's position, as a fallback when the device has no location.
+ * Browsers only offer it on secure pages (HTTPS or localhost). It is used
+ * for the frequency search only and never saved.
+ */
+function useBrowserLocation(wanted: boolean) {
+  const available =
+    typeof window !== "undefined" && window.isSecureContext && typeof navigator !== "undefined" && "geolocation" in navigator;
+  const [position, setPosition] = useState<{ lat: number; lon: number } | null>(null);
+  const [state, setState] = useState<GeoState>("idle");
+
+  const ask = () => {
+    if (!available) return;
+    setState("asking");
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setPosition({ lat: p.coords.latitude, lon: p.coords.longitude });
+        setState("idle");
+      },
+      (e) => setState(e.code === e.PERMISSION_DENIED ? "denied" : "failed"),
+      { enableHighAccuracy: false, timeout: 15_000, maximumAge: 10 * 60_000 },
+    );
+  };
+
+  // Ask without a click only when the browser already allowed it.
+  useEffect(() => {
+    if (!wanted || !available || position || !navigator.permissions?.query) return;
+    let live = true;
+    navigator.permissions
+      .query({ name: "geolocation" as PermissionName })
+      .then((p) => {
+        if (live && p.state === "granted") ask();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, available]);
+
+  return { available, position, state, ask };
 }
 
 /** Services a hand-added channel can be, in the order offered. */
 const MANUAL_SERVICES = ["TWR", "APP", "DEP", "CTR", "GND", "CLD", "CTAF", "UNICOM", "ATIS", "AWOS"];
 
-export default function AirbandChannels({ value, onChange, location }: Props) {
+export default function AirbandChannels({ value, onChange, location: deviceLocation, radios = [] }: Props) {
+  const browser = useBrowserLocation(!deviceLocation);
+  const location = deviceLocation ?? browser.position;
+  const locationSource = deviceLocation ? "device" : browser.position ? "browser" : null;
+  const radioCount = Math.max(1, radios.length);
   const { toast } = useToast();
   const [manualOpen, setManualOpen] = useState(false);
   const [freqInput, setFreqInput] = useState("");
@@ -194,11 +281,10 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
   }, [nearby.data]);
 
   const selected = new Set(value.map((c) => Number(c.mhz).toFixed(3)));
-  const mhzList = value.map((c) => Number(c.mhz));
-  const used = span(mhzList);
+  const allocation = useMemo(() => allocateChannels(value, radioCount), [value, radioCount]);
 
   const add = (mhz: number, label: string) => {
-    if (rejectReason(mhz, value)) return;
+    if (rejectReason(mhz, value, radioCount)) return;
     onChange(
       [...value, { mhz: mhz.toFixed(3), label: cleanLabel(label) }].sort((a, b) => Number(a.mhz) - Number(b.mhz)),
     );
@@ -214,7 +300,7 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
   // be updated. A channel the directory already has nearby is added from the
   // directory instead.
   const manualMhz = Number(freqInput.trim());
-  const manualProblem = freqInput.trim() ? rejectReason(manualMhz, value) : null;
+  const manualProblem = freqInput.trim() ? rejectReason(manualMhz, value, radioCount) : null;
   const facility = facilityInput.trim().toUpperCase();
   const manualReady = !!freqInput.trim() && !manualProblem && !!serviceInput && /^[A-Z0-9]{3,4}$/.test(facility);
   const addManual = async () => {
@@ -251,41 +337,85 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
   };
 
   const autoPick = () => {
-    const best = pickBest(nearby.data?.data ?? []);
+    const best = pickMany(nearby.data?.data ?? [], radioCount);
     if (best.length) onChange(best.map((f) => ({ mhz: f.frequencyMhz.toFixed(3), label: labelFor(f) })));
   };
 
   return (
     <div className="space-y-6">
-      {/* Chosen channels */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <Label>Channels this radio listens to</Label>
-          <span className="text-xs text-muted-foreground" data-testid="span-label">
-            {value.length
-              ? `${Math.min(...mhzList).toFixed(3)} to ${Math.max(...mhzList).toFixed(3)} MHz · ${used.toFixed(2)} of ${MAX_SPAN_MHZ.toFixed(1)} MHz used`
-              : `Pick channels within ${MAX_SPAN_MHZ.toFixed(1)} MHz of each other`}
-          </span>
-        </div>
-        <Progress value={(used / MAX_SPAN_MHZ) * 100} className="h-1.5" />
-        {value.length === 0 ? (
+      {/* Chosen channels, per radio */}
+      {value.length === 0 ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <Label>{radioCount > 1 ? `Channels for ${radioCount} radios` : "Channels this radio listens to"}</Label>
+            <span className="text-xs text-muted-foreground" data-testid="span-label">
+              {radioCount > 1
+                ? `Each radio hears channels within ${MAX_SPAN_MHZ.toFixed(1)} MHz of each other`
+                : `Pick channels within ${MAX_SPAN_MHZ.toFixed(1)} MHz of each other`}
+            </span>
+          </div>
           <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
-            No channels yet. Pick them from the directory below.
+            No channels yet. Pick them from the directory below
+            {radioCount > 1 ? "; they are shared out across the radios automatically." : "."}
           </p>
-        ) : (
-          <ul className="divide-y rounded-md border">
-            {value.map((c) => (
-              <li key={c.mhz} className="flex items-center gap-3 px-3 py-2">
-                <span className="w-20 shrink-0 font-mono text-sm">{c.mhz}</span>
-                <span className="min-w-0 flex-1 truncate text-sm">{c.label || <span className="text-muted-foreground">Unnamed</span>}</span>
-                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label={`Remove ${c.mhz} MHz`} onClick={() => remove(c.mhz)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className={cn("grid gap-4", radioCount > 1 && "lg:grid-cols-2")}>
+          {Array.from({ length: Math.max(radioCount, allocation.groups.length) }, (_, i) => {
+            const group = allocation.groups[i] ?? [];
+            const radio = radios[i];
+            const mhz = group.map(chMhz);
+            const used = spanOf(mhz);
+            const over = i >= radioCount;
+            return (
+              <div key={radio?.id ?? `extra-${i}`} className="space-y-2" data-testid="radio-channels">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <Label className="flex items-center gap-1.5">
+                    {radioCount > 1 && <RadioIcon className="h-3.5 w-3.5 text-muted-foreground" />}
+                    {over ? "Needs another radio" : radioCount > 1 ? radio?.name ?? `Radio ${i + 1}` : "Channels this radio listens to"}
+                  </Label>
+                  <span className={cn("text-xs", over ? "text-destructive" : "text-muted-foreground")} data-testid="span-label">
+                    {group.length
+                      ? `${Math.min(...mhz).toFixed(3)} to ${Math.max(...mhz).toFixed(3)} MHz · ${used.toFixed(2)} of ${MAX_SPAN_MHZ.toFixed(1)} MHz used`
+                      : "No channels"}
+                  </span>
+                </div>
+                <Progress value={(used / MAX_SPAN_MHZ) * 100} className={cn("h-1.5", over && "[&>div]:bg-destructive")} />
+                {group.length === 0 ? (
+                  <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">
+                    Nothing left for this radio. Add channels, or use it for another mode.
+                  </p>
+                ) : (
+                  <ul className={cn("divide-y rounded-md border", over && "border-destructive/50")}>
+                    {group.map((c) => (
+                      <li key={c.mhz} className="flex items-center gap-3 px-3 py-2">
+                        <span className="w-20 shrink-0 font-mono text-sm">{c.mhz}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm">
+                          {c.label || <span className="text-muted-foreground">Unnamed</span>}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0"
+                          aria-label={`Remove ${c.mhz} MHz`}
+                          onClick={() => remove(c.mhz)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {allocation.problem && value.length > 0 && (
+        <p className="text-sm text-destructive" data-testid="allocation-problem">
+          {allocation.problem}
+        </p>
+      )}
 
       {/* Directory */}
       <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
@@ -293,6 +423,11 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
           <div className="flex items-center gap-2 text-sm font-medium">
             <MapPin className="h-4 w-4" />
             {airportQuery ? `Frequencies at ${airportQuery}` : location ? "Nearby ATC frequencies" : "Find ATC frequencies"}
+            {!airportQuery && locationSource && (
+              <span className="font-normal text-muted-foreground">
+                · around {locationSource === "device" ? "this device" : "your browser's location"}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {location && !airportQuery && (
@@ -348,9 +483,31 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
         </div>
 
         {!params && (
-          <p className="text-sm text-muted-foreground">
-            Set the station location in Settings to see the frequencies around you, or look up an airport by its code.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed bg-background/60 p-3">
+            <p className="max-w-xl text-sm text-muted-foreground">
+              {browser.state === "denied"
+                ? "The browser didn't share its location. "
+                : browser.state === "failed"
+                  ? "The browser couldn't find its location. "
+                  : ""}
+              Set this device's location in{" "}
+              <Link href="/settings" className="text-primary hover:underline">
+                Settings
+              </Link>{" "}
+              to see the channels around it
+              {browser.available ? ", use this browser's location for now," : ""} or look up an airport by its code.
+            </p>
+            {browser.available && (
+              <Button size="sm" variant="outline" className="h-8" onClick={browser.ask} disabled={browser.state === "asking"}>
+                {browser.state === "asking" ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <LocateFixed className="mr-1 h-4 w-4" />
+                )}
+                Use my location
+              </Button>
+            )}
+          </div>
         )}
         {nearby.isLoading && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -386,7 +543,7 @@ export default function AirbandChannels({ value, onChange, location }: Props) {
                       ? f.streamPolicyReason || "Not streamed in this area"
                       : on
                         ? null
-                        : rejectReason(f.frequencyMhz, value);
+                        : rejectReason(f.frequencyMhz, value, radioCount);
                     const disabled = !on && !!reason;
                     return (
                       <button

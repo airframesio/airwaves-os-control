@@ -2,7 +2,11 @@
 // of each situation the flow handles. Never shown on device builds.
 import type { XngRadiosResponse } from "@/lib/api";
 
-const VHF = ["airband", "acars", "vdl2", "hfdl", "adsb", "uat", "ais", "iridium", "std-c", "sonde"];
+const VHF = [
+  "airband", "acars", "vdl2", "hfdl", "adsb", "uat", "ads-l", "aero", "iridium", "std-c",
+  "ais", "vdes", "dsc", "navtex", "sonde", "sarsat", "vor", "ils", "dme", "aprs",
+  "meshtastic", "meshcore", "pocsag", "flex", "eot", "atcs", "time",
+];
 
 export const DEMO_XNG_RADIOS: XngRadiosResponse = {
   installed: false,
@@ -43,7 +47,7 @@ export const DEMO_XNG_RADIOS: XngRadiosResponse = {
       serial: "3b52ab5dac1e9b52",
       key: "3b52ab5dac1e9b52",
       usb: "USB 2/2",
-      modes: ["airband", "acars", "vdl2", "hfdl", "ais"],
+      modes: ["airband", "acars", "vdl2", "hfdl", "ais", "vdes", "dsc", "navtex", "vor", "aprs", "time"],
       suggested_mode: "hfdl",
       usage: { state: "free" },
     },

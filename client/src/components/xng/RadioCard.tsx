@@ -16,11 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Info, Lock, Plus, Radio as RadioIcon, RotateCcw, X } from "lucide-react";
+import { ChevronDown, Info, Lock, Plus, Radio as RadioIcon, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { XngRadio } from "@/lib/api";
 import {
   MODES,
+  MODE_GROUPS,
   SDR_TYPE_LABELS,
   channelProblem,
   maxGain,
@@ -119,10 +120,16 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
   const info = modeInfo(plan.mode);
   const typeLabel = SDR_TYPE_LABELS[radio.device_type] ?? radio.device_type;
   const supported = MODES.filter((m) => radio.modes.includes(m.id));
+  const moreGroups = new Set(MODE_GROUPS.filter((g) => g.more).map((g) => g.id));
+  const moreCount = supported.filter((m) => moreGroups.has(m.group)).length;
+  const [moreOpen, setShowMore] = useState(false);
+  // The current mode stays in view even when it is one of the less common ones.
+  const showMore = moreOpen || (!!info && moreGroups.has(info.group));
   const problem = plan.preset === "custom" ? channelProblem(plan.mode, plan.channels) : null;
   const active = usable && plan.use;
 
-  const pickMode = (mode: ModeId) => onChange({ mode, preset: "auto", channels: [] });
+  const pickMode = (mode: ModeId) =>
+    onChange({ mode, preset: modeInfo(mode)?.channelsRequired ? "custom" : "auto", channels: [] });
   const pickPreset = (id: string) => {
     if (id === "custom") {
       onChange({ preset: "custom" });
@@ -243,55 +250,94 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
       {active && expanded && (
         <div className="space-y-6 border-t border-border/60 p-5">
           <div className="space-y-3">
-            <div className="text-sm font-medium">What should it listen to?</div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {supported.map((m) => {
-                const selected = plan.mode === m.id;
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-medium">What should it listen to?</div>
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Shared with Airframes
+              </span>
+            </div>
+            <div className="space-y-4">
+              {MODE_GROUPS.filter((g) => !g.more || showMore).map((g) => {
+                const list = supported.filter((m) => m.group === g.id);
+                if (list.length === 0) return null;
                 return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => pickMode(m.id)}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-3 text-left transition-colors",
-                      selected
-                        ? "border-primary bg-primary/8 ring-1 ring-primary/40"
-                        : "border-border/70 hover:border-primary/40 hover:bg-muted/40",
-                    )}
-                    aria-pressed={selected}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{m.label}</span>
-                      {radio.suggested_mode === m.id && (
-                        <span className="text-[11px] font-medium text-primary">Suggested</span>
-                      )}
+                  <div key={g.id} className="space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{g.label}</div>
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {list.map((m) => {
+                        const selected = plan.mode === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => pickMode(m.id)}
+                            className={cn(
+                              "rounded-lg border px-3.5 py-3 text-left transition-colors",
+                              selected
+                                ? "border-primary bg-primary/8 ring-1 ring-primary/40"
+                                : "border-border/70 hover:border-primary/40 hover:bg-muted/40",
+                            )}
+                            aria-pressed={selected}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium">{m.label}</span>
+                              {radio.suggested_mode === m.id ? (
+                                <span className="text-[11px] font-medium text-primary">Suggested</span>
+                              ) : (
+                                m.destination === "airframes" && (
+                                  <span
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+                                    title={DESTINATION_LABEL.airframes}
+                                    aria-label={DESTINATION_LABEL.airframes}
+                                  />
+                                )
+                              )}
+                            </div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">{m.band}</div>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">{m.band}</div>
-                  </button>
+                  </div>
                 );
               })}
+              {moreCount > 0 && (
+                <button
+                  type="button"
+                  className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                  aria-expanded={showMore}
+                  onClick={() => setShowMore((v) => !v)}
+                >
+                  <ChevronDown className={cn("h-4 w-4 transition-transform", showMore && "rotate-180")} />
+                  {showMore ? "Fewer modes" : `${moreCount} more modes: navaids, amateur radio, mesh, pagers, rail and time signals`}
+                </button>
+              )}
             </div>
             {info && (
               <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/30 px-4 py-3 text-sm">
-                <p className="max-w-2xl text-muted-foreground">{info.description}</p>
+                <div className="max-w-2xl space-y-1">
+                  <p className="text-muted-foreground">{info.description}</p>
+                  {info.needs && <p className="text-xs text-muted-foreground">You need: {info.needs}</p>}
+                </div>
                 <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", DESTINATION_TONE[info.destination])}>
                   {DESTINATION_LABEL[info.destination]}
                 </span>
               </div>
             )}
-            {plan.mode === "hfdl" && radio.device_type === "rtl_sdr" && (
+            {info && (info.range?.[1] ?? 100) < 30 && radio.device_type === "rtl_sdr" && (
               <p className="flex items-start gap-2 text-xs text-muted-foreground">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                HFDL on an RTL-SDR needs a model that tunes HF (RTL-SDR Blog V4, or direct sampling) and an HF antenna.
+                {info.short} on an RTL-SDR needs a model that tunes HF (RTL-SDR Blog V4, or direct sampling) and an HF antenna.
               </p>
             )}
           </div>
 
-          {info?.presets && info.presets.length > 0 && (
+          {info && ((info.presets?.length ?? 0) > 0 || info.channelsRequired) && (
             <div className="space-y-3">
               <div className="text-sm font-medium">Channels</div>
-              <div className="flex flex-wrap gap-2">
-                {info.presets.map((p) => (
+              {info.channelHint && <p className="text-sm text-muted-foreground">{info.channelHint}</p>}
+              <div className={cn("flex flex-wrap gap-2", info.channelsRequired && !info.presets?.length && "hidden")}>
+                {(info.presets ?? []).map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -323,7 +369,7 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
               </div>
               {plan.preset !== "custom" ? (
                 <p className="text-sm text-muted-foreground">
-                  {info.presets.find((p) => p.id === plan.preset)?.hint ?? ""}
+                  {info.presets?.find((p) => p.id === plan.preset)?.hint ?? ""}
                   {plan.channels.length > 0 && (
                     <span className="mt-1 block font-mono text-xs">{plan.channels.join("  ")}</span>
                   )}
@@ -348,7 +394,9 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
                       </span>
                     ))}
                     {plan.channels.length === 0 && (
-                      <span className="text-sm text-muted-foreground">No channels yet: xng uses its plan until you add some.</span>
+                      <span className="text-sm text-muted-foreground">
+                        {info.channelsRequired ? "No channels yet." : "No channels yet: xng uses its plan until you add some."}
+                      </span>
                     )}
                   </div>
                   <div className="flex max-w-sm gap-2">
