@@ -12,11 +12,40 @@ export type ModeId =
   | "hfdl"
   | "adsb"
   | "uat"
-  | "ais"
+  | "ads-l"
+  | "airband"
+  | "aero"
   | "iridium"
   | "std-c"
+  | "ais"
+  | "vdes"
+  | "dsc"
+  | "navtex"
   | "sonde"
-  | "airband";
+  | "sarsat"
+  | "vor"
+  | "ils"
+  | "dme"
+  | "aprs"
+  | "meshtastic"
+  | "meshcore"
+  | "pocsag"
+  | "flex"
+  | "eot"
+  | "atcs"
+  | "time";
+
+/** How the mode picker groups the modes. */
+export type ModeGroup = "aviation" | "satellite" | "marine" | "safety" | "navaids" | "radio";
+
+export const MODE_GROUPS: { id: ModeGroup; label: string; more?: boolean }[] = [
+  { id: "aviation", label: "Aviation" },
+  { id: "satellite", label: "Satellite" },
+  { id: "marine", label: "Marine" },
+  { id: "safety", label: "Weather and safety" },
+  { id: "navaids", label: "Navaid monitoring", more: true },
+  { id: "radio", label: "Amateur, mesh, paging and rail", more: true },
+];
 
 /** Where a mode's results go when sharing is on. */
 export type Destination = "airframes" | "atc" | "local";
@@ -36,6 +65,15 @@ export interface ModeInfo {
   band: string;
   description: string;
   destination: Destination;
+  group: ModeGroup;
+  /** Antenna or radio the mode needs beyond a basic VHF setup. */
+  needs?: string;
+  /** No built-in plan: the radio needs its own channel list. */
+  channelsRequired?: boolean;
+  /** What to type when the channels are the user's own. */
+  channelHint?: string;
+  /** Where its channels may sit (MHz). */
+  range?: [number, number];
   /** Whole-capture modes take no channel list. */
   wideband?: boolean;
   /** Channels one capture holds (MHz). */
@@ -56,10 +94,12 @@ const AUTO_PRESET: Preset = {
 export const MODES: ModeInfo[] = [
   {
     id: "acars",
+    group: "aviation",
     label: "ACARS",
     short: "ACARS",
     band: "129 to 132 MHz",
     description: "Text messages between aircraft and airlines on VHF. The most common place to start.",
+    range: [118, 137],
     destination: "airframes",
     span: 1.9,
     custom: true,
@@ -85,10 +125,12 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "vdl2",
+    group: "aviation",
     label: "VDL Mode 2",
     short: "VDL2",
     band: "136.6 to 137 MHz",
     description: "The faster digital successor to ACARS, busy near airports and along airways.",
+    range: [136, 137.5],
     destination: "airframes",
     span: 1.9,
     custom: true,
@@ -108,10 +150,13 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "hfdl",
+    group: "aviation",
     label: "HFDL",
     short: "HFDL",
     band: "3 to 22 MHz",
-    description: "Long-range HF data link, heard over oceans and far beyond line of sight. Needs an HF antenna.",
+    description: "Long-range HF data link, heard over oceans and far beyond line of sight.",
+    needs: "An HF antenna, and a radio that tunes HF (Airspy HF+, SDRplay, RTL-SDR Blog V4).",
+    range: [2.8, 22],
     destination: "airframes",
     span: 0.6,
     custom: true,
@@ -129,6 +174,7 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "adsb",
+    group: "aviation",
     label: "ADS-B",
     short: "ADS-B",
     band: "1090 MHz",
@@ -139,6 +185,7 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "uat",
+    group: "aviation",
     label: "UAT",
     short: "UAT",
     band: "978 MHz",
@@ -149,35 +196,45 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "ais",
+    group: "marine",
     label: "AIS",
     short: "AIS",
     band: "162 MHz",
     description: "Ship positions and voyages, on the map and shared with Airframes.",
+    range: [156, 163],
     destination: "airframes",
     presets: [{ ...AUTO_PRESET, hint: "Channels A and B, 161.975 and 162.025 MHz." }],
   },
   {
     id: "iridium",
+    group: "satellite",
     label: "Iridium",
     short: "Iridium",
     band: "1626 MHz",
-    description: "Satellite ACARS and messages from the Iridium network. Needs an L-band antenna with a clear sky view.",
+    description: "Satellite ACARS and messages from the Iridium network.",
+    range: [1616, 1627],
+    needs: "An L-band antenna with a clear view of the sky, ideally with an LNA.",
     destination: "airframes",
   },
   {
     id: "std-c",
+    group: "satellite",
     label: "Inmarsat STD-C",
     short: "STD-C",
     band: "1537 to 1542 MHz",
-    description: "Maritime safety broadcasts from Inmarsat. Needs an L-band antenna pointed at the satellite.",
+    description: "Maritime safety broadcasts (SafetyNET and FleetNET) from Inmarsat.",
+    range: [1525, 1559],
+    needs: "An L-band patch antenna and LNA pointed at an Inmarsat satellite.",
     destination: "local",
   },
   {
     id: "sonde",
+    group: "safety",
     label: "Radiosondes",
     short: "Sondes",
     band: "400 to 406 MHz",
     description: "Weather balloon telemetry, on the map and shared with Airframes.",
+    range: [400, 406],
     destination: "airframes",
     span: 1.9,
     custom: true,
@@ -185,11 +242,242 @@ export const MODES: ModeInfo[] = [
   },
   {
     id: "airband",
+    group: "aviation",
     label: "Airband voice",
     short: "ATC",
     band: "118 to 137 MHz",
-    description: "Listen to tower, approach and other ATC channels near you, and optionally stream them.",
+    description:
+      "Listen to tower, approach and other ATC channels near you, and optionally stream them. Set several radios to airband to cover more channels.",
     destination: "atc",
+  },
+  {
+    id: "ads-l",
+    group: "aviation",
+    label: "ADS-L",
+    short: "ADS-L",
+    band: "868 MHz",
+    description: "Electronic conspicuity from gliders, paragliders, drones and other light aircraft in Europe, on this device's map.",
+    destination: "local",
+    needs: "An 868 MHz antenna.",
+    span: 1.6,
+    range: [868, 868.6],
+    presets: [{ ...AUTO_PRESET, hint: "868.2 MHz, the SRD860 channel." }],
+  },
+  {
+    id: "aero",
+    group: "satellite",
+    label: "Inmarsat Aero",
+    short: "Aero",
+    band: "1545 to 1547 MHz",
+    description:
+      "Satellite ACARS, ADS-C and CPDLC from aircraft over oceans and remote areas, via Inmarsat Classic Aero. Shared with Airframes.",
+    destination: "airframes",
+    needs: "An L-band patch antenna and LNA pointed at an Inmarsat satellite.",
+    channelsRequired: true,
+    channelHint:
+      "Enter the P-channel frequencies of the Inmarsat satellite in view, like 1545.880 and 1546.045. Pick ones within 1.9 MHz of each other.",
+    custom: true,
+    span: 1.9,
+    range: [1525, 1559],
+    presets: [],
+    gainHint: "L-band signals are weak; a high gain after a good LNA usually works best.",
+  },
+  {
+    id: "vdes",
+    group: "marine",
+    label: "VDES messages",
+    short: "VDES",
+    band: "161.950 and 162.000 MHz",
+    description: "Application-specific messages from ships and shore stations on the VDES channels next to AIS.",
+    destination: "local",
+    range: [161.9, 162.1],
+    presets: [{ ...AUTO_PRESET, hint: "ASM channels 1 and 2, 161.950 and 162.000 MHz." }],
+  },
+  {
+    id: "dsc",
+    group: "marine",
+    label: "DSC",
+    short: "DSC",
+    band: "2 to 17 MHz",
+    description: "Digital Selective Calling: distress alerts and calls between ships and coast stations on MF and HF.",
+    destination: "local",
+    needs: "An HF antenna, and a radio that tunes HF.",
+    span: 0.6,
+    range: [2.1, 16.9],
+    custom: true,
+    presets: [{ ...AUTO_PRESET, hint: "2187.5 kHz, the MF distress and calling channel." }],
+  },
+  {
+    id: "navtex",
+    group: "marine",
+    label: "NAVTEX",
+    short: "NAVTEX",
+    band: "490 and 518 kHz",
+    description: "Navigational and weather warnings broadcast to ships near the coast.",
+    destination: "local",
+    needs: "A long-wire or loop antenna for 518 kHz, and a radio that tunes MF (Airspy HF+, SDRplay, RTL-SDR Blog V4).",
+    span: 0.6,
+    range: [0.49, 0.52],
+    presets: [{ ...AUTO_PRESET, hint: "518 kHz international and 490 kHz national broadcasts." }],
+  },
+  {
+    id: "sarsat",
+    group: "safety",
+    label: "COSPAS-SARSAT",
+    short: "SARSAT",
+    band: "406 MHz",
+    description: "406 MHz distress beacons (ELT, EPIRB and PLB): beacon ID and position, flagged on the map.",
+    destination: "local",
+    range: [406, 406.1],
+    presets: [{ ...AUTO_PRESET, hint: "406.025 to 406.037 MHz beacon channels." }],
+  },
+  {
+    id: "vor",
+    group: "navaids",
+    label: "VOR",
+    short: "VOR",
+    band: "108 to 118 MHz",
+    description: "Monitor nearby VOR beacons: ident, status and the radial this receiver sits on. Not for navigation.",
+    destination: "local",
+    channelsRequired: true,
+    channelHint: "Enter the frequencies of VORs in range, like 113.050 and 112.950, within 1.9 MHz of each other.",
+    custom: true,
+    span: 1.9,
+    range: [108, 118],
+    presets: [],
+  },
+  {
+    id: "ils",
+    group: "navaids",
+    label: "ILS",
+    short: "ILS",
+    band: "108 to 112 and 329 to 335 MHz",
+    description: "Monitor localizers and glide slopes of a nearby airport: ident, DDM and status. Not for navigation.",
+    destination: "local",
+    channelsRequired: true,
+    channelHint:
+      "Enter localizer frequencies (like 110.100 and 110.300) or glide slope frequencies (like 334.400). One radio covers 1.9 MHz, so localizers and glide slopes need a radio each.",
+    custom: true,
+    span: 1.9,
+    range: [108.1, 335.4],
+    presets: [],
+  },
+  {
+    id: "dme",
+    group: "navaids",
+    label: "DME / TACAN",
+    short: "DME",
+    band: "962 to 1213 MHz",
+    description: "Monitor DME and TACAN ground stations: reply rate, ident and the paired VOR or ILS. Not for navigation.",
+    destination: "local",
+    channelsRequired: true,
+    channelHint: "Enter DME reply frequencies, like 1151.000 and 1152.000, within 1.9 MHz of each other.",
+    custom: true,
+    span: 1.9,
+    range: [962, 1213],
+    presets: [],
+  },
+  {
+    id: "aprs",
+    group: "radio",
+    label: "APRS",
+    short: "APRS",
+    band: "144 to 146 MHz",
+    description: "Amateur radio positions, weather and messages, including the ISS digipeater, on this device's map.",
+    destination: "local",
+    range: [144.3, 146],
+    presets: [{ ...AUTO_PRESET, hint: "Every region's 2 m APRS channel, 144.390 to 145.825 MHz, in one capture." }],
+  },
+  {
+    id: "meshtastic",
+    group: "radio",
+    label: "Meshtastic",
+    short: "Meshtastic",
+    band: "868 or 915 MHz",
+    description: "Text, positions and telemetry from Meshtastic LoRa nodes on the public channel, on this device's map.",
+    destination: "local",
+    needs: "An antenna for your region's LoRa band.",
+    span: 1.6,
+    range: [863, 928],
+    custom: true,
+    presets: [
+      { ...AUTO_PRESET, label: "Americas", hint: "LongFast on 906.875 MHz." },
+      { id: "eu", label: "Europe", hint: "LongFast on 869.525 MHz.", channels: ["869.525"] },
+    ],
+  },
+  {
+    id: "meshcore",
+    group: "radio",
+    label: "MeshCore",
+    short: "MeshCore",
+    band: "868 or 915 MHz",
+    description: "Adverts and public channel messages from MeshCore LoRa nodes.",
+    destination: "local",
+    needs: "An antenna for your region's LoRa band.",
+    span: 1.6,
+    range: [863, 928],
+    custom: true,
+    presets: [{ ...AUTO_PRESET, label: "Americas", hint: "910.525 MHz. Outside the Americas, enter your region's channel with Custom." }],
+  },
+  {
+    id: "pocsag",
+    group: "radio",
+    label: "POCSAG pagers",
+    short: "POCSAG",
+    band: "138 to 931 MHz",
+    description: "Pager messages on POCSAG networks.",
+    destination: "local",
+    range: [138, 932],
+    custom: true,
+    presets: [{ ...AUTO_PRESET, hint: "Common US and European pager channels. Add your local ones with Custom." }],
+  },
+  {
+    id: "flex",
+    group: "radio",
+    label: "FLEX pagers",
+    short: "FLEX",
+    band: "929 to 931 MHz",
+    description: "Pager messages on FLEX networks, mostly in North America.",
+    destination: "local",
+    range: [929, 932],
+    custom: true,
+    presets: [{ ...AUTO_PRESET, hint: "929 and 931 MHz." }],
+  },
+  {
+    id: "eot",
+    group: "radio",
+    label: "Rail end of train",
+    short: "EOT",
+    band: "452 and 457 MHz",
+    description: "Telemetry from North American end-of-train and head-of-train devices: brake pressure and motion.",
+    destination: "local",
+    range: [452.9, 458],
+    presets: [{ ...AUTO_PRESET, hint: "457.9375 and 452.9375 MHz." }],
+  },
+  {
+    id: "atcs",
+    group: "radio",
+    label: "Rail ATCS",
+    short: "ATCS",
+    band: "896 to 936 MHz",
+    description: "Advanced Train Control System data radio used by North American railroads.",
+    destination: "local",
+    range: [896, 936],
+    custom: true,
+    presets: [AUTO_PRESET],
+  },
+  {
+    id: "time",
+    group: "radio",
+    label: "Time signals",
+    short: "Time",
+    band: "2.5 to 20 MHz",
+    description: "Time and frequency stations such as WWV, WWVH and CHU: decoded time and how well they come in.",
+    destination: "local",
+    needs: "An HF antenna, and a radio that tunes HF.",
+    span: 0.6,
+    range: [2.5, 20],
+    presets: [{ ...AUTO_PRESET, hint: "CHU and WWV, which xng picks by what this radio can tune." }],
   },
 ];
 
@@ -227,6 +515,7 @@ export const isUsable = (r: XngRadio) =>
 
 /** The preset whose channels match `channels`, else "custom". */
 export function presetFor(mode: ModeId, channels: string[]): string {
+  if (modeInfo(mode)?.channelsRequired) return "custom";
   if (channels.length === 0) return "auto";
   const key = [...channels].sort().join(",");
   const match = modeInfo(mode)?.presets?.find((p) => p.channels.length && [...p.channels].sort().join(",") === key);
@@ -251,9 +540,22 @@ export function initialPlan(r: XngRadio): RadioPlan {
 /** Why a channel list doesn't fit its mode, or null. */
 export function channelProblem(mode: ModeId, channels: string[]): string | null {
   const info = modeInfo(mode);
-  if (!info || channels.length === 0) return null;
+  if (!info) return null;
+  if (channels.length === 0)
+    return info.channelsRequired ? `${info.short} has no built-in channel plan: add the channels to listen to.` : null;
   const mhz = channels.map(Number);
   if (mhz.some((f) => !Number.isFinite(f))) return "Frequencies are in MHz, like 131.550.";
+  if (info.range) {
+    const [lo, hi] = info.range;
+    const out = mhz.find((f) => f < lo - 0.5 || f > hi + 0.5);
+    if (out !== undefined) return `${formatMhz(out)} MHz is outside ${info.short} (${lo} to ${hi} MHz).`;
+  }
+  // ILS is two bands, localizers and glide slopes, with nothing between them.
+  if (mode === "ils") {
+    const gap = mhz.find((f) => f > 112.5 && f < 328.6);
+    if (gap !== undefined)
+      return `${formatMhz(gap)} MHz is between the ILS localizer (108.1 to 111.95 MHz) and glide slope (329.15 to 335 MHz) bands.`;
+  }
   const span = Math.max(...mhz) - Math.min(...mhz);
   const limit = info.span ?? 1.9;
   if (span > limit + 1e-9)
@@ -261,9 +563,15 @@ export function channelProblem(mode: ModeId, channels: string[]): string | null 
   return null;
 }
 
+/** MHz with three decimals, or four when the channel needs them (2.1875 for DSC). */
+export const formatMhz = (n: number): string => {
+  const three = n.toFixed(3);
+  return Math.abs(Number(three) - n) > 1e-9 ? n.toFixed(4) : three;
+};
+
 export const normalizeMhz = (raw: string): string | null => {
   const n = Number(raw.trim().replace(/mhz$/i, ""));
-  return Number.isFinite(n) && n > 0 ? n.toFixed(3) : null;
+  return Number.isFinite(n) && n > 0 ? formatMhz(n) : null;
 };
 
 /**

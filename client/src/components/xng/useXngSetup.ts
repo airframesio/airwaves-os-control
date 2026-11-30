@@ -5,7 +5,12 @@ import { airframesApi, type XngRadio } from "@/lib/api";
 import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
 import { DEMO_XNG_RADIOS } from "@/lib/demoXng";
 import { sortRadios } from "@/lib/radioOrder";
-import { parseChannels, serializeChannels, type AirbandChannel } from "@/components/feed/AirbandChannels";
+import {
+  allocateChannels,
+  parseChannels,
+  serializeChannels,
+  type AirbandChannel,
+} from "@/components/feed/AirbandChannels";
 import {
   STATION_ID_RE,
   baseStationIds,
@@ -138,7 +143,11 @@ export function useXngSetup(enabled = true) {
     return r.usage.state !== "reclaimable" || reclaimed[r.id];
   });
   const reclaim = active.filter((r) => r.usage.state === "reclaimable").map((r) => r.id);
-  const airbandRadios = active.filter((r) => plans[r.id]?.mode === "airband");
+  // In the manager's order for sharing out channels: by key, byte order
+  // (xng::assign_airband).
+  const airbandRadios = active
+    .filter((r) => plans[r.id]?.mode === "airband")
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const location = useMemo(() => {
     const st = config?.station;
     return st && (st.latitude !== 0 || st.longitude !== 0) ? { lat: st.latitude, lon: st.longitude } : null;
@@ -185,7 +194,6 @@ export function useXngSetup(enabled = true) {
     if (!demo && radiosQuery.isError) return "Couldn't list the radios. Check that the device is reachable.";
     if (active.length === 0)
       return radios.length === 0 ? "Plug in a radio to get started." : "Choose at least one radio for xng.";
-    if (airbandRadios.length > 1) return "Only one radio can listen to airband for now.";
     for (const r of active) {
       const p = plans[r.id];
       if (p.preset === "custom") {
@@ -198,7 +206,16 @@ export function useXngSetup(enabled = true) {
   const stationProblem = !STATION_ID_RE.test(env.XNG_STATION_ID)
     ? "Enter a station ID: letters, digits, - and _."
     : null;
-  const atcProblem = airbandRadios.length === 1 && channels.length === 0 ? "Pick the airband channels to listen to." : null;
+  const airbandAllocation = useMemo(
+    () => allocateChannels(channels, airbandRadios.length),
+    [channels, airbandRadios.length],
+  );
+  const atcProblem =
+    airbandRadios.length === 0
+      ? null
+      : channels.length === 0
+        ? "Pick the airband channels to listen to."
+        : airbandAllocation.problem;
 
   return {
     demo,
@@ -216,6 +233,11 @@ export function useXngSetup(enabled = true) {
     active,
     reclaim,
     airband: airbandRadios.length > 0,
+    airbandRadios: airbandRadios.map((r) => ({ id: r.id, name: r.name })),
+    /** Each airband radio's share of the channels, as the manager splits them. */
+    airbandShares: Object.fromEntries(
+      airbandRadios.map((r, i) => [r.id, airbandAllocation.groups[i] ?? []]),
+    ) as Record<string, AirbandChannel[]>,
     stationId,
     setStationId: updateStationId,
     stationSuggestions,
