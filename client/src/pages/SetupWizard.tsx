@@ -14,12 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import ProfilingExplainer, {
   DEFAULT_PROFILING_INTERVAL, PROFILING_INTERVALS, profilingIntervalLabel,
 } from "@/components/ProfilingExplainer";
-import StationLocationPicker from "@/components/StationLocationPicker";
+import StationLocationPicker, { type PickMeta } from "@/components/StationLocationPicker";
 import { cn } from "@/lib/utils";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import {
-  systemApi, wifiApi, hardwareApi, configApi, profilingApi, isNotFound,
+  systemApi, wifiApi, hardwareApi, configApi, profilingApi, locationApi, isNotFound,
   type WifiNetwork, type SdrDevice, type AirwavesConfig
 } from "@/lib/api";
 
@@ -52,6 +52,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
   // Station state
   const [stationName, setStationName] = useState("");
   const [latitude, setLatitude] = useState("");
+  const [locationMeta, setLocationMeta] = useState<PickMeta>({ source: "manual", accuracy_m: null });
   const [longitude, setLongitude] = useState("");
   const [operator, setOperator] = useState("");
 
@@ -161,10 +162,13 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
           name: stationName || config.device.hostname,
         },
         station: {
+          // Keep what Settings added (location sharing).
+          ...config.station,
           latitude: parseFloat(latitude) || 0,
           longitude: parseFloat(longitude) || 0,
-          altitude_m: 0,
+          altitude_m: config.station?.altitude_m ?? 0,
           operator: operator,
+          ...(latitude && longitude ? locationMeta : {}),
         },
         preferences: {
           ...(config.preferences ?? {}),
@@ -429,7 +433,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                       placeholder="37.7749"
                       inputMode="decimal"
                       value={latitude}
-                      onChange={e => setLatitude(e.target.value)}
+                      onChange={e => { setLatitude(e.target.value); setLocationMeta({ source: "manual", accuracy_m: null }); }}
                     />
                   </div>
                   <div className="space-y-1">
@@ -438,7 +442,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                       placeholder="-122.4194"
                       inputMode="decimal"
                       value={longitude}
-                      onChange={e => setLongitude(e.target.value)}
+                      onChange={e => { setLongitude(e.target.value); setLocationMeta({ source: "manual", accuracy_m: null }); }}
                     />
                   </div>
                 </div>
@@ -446,8 +450,12 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                 <StationLocationPicker
                   latitude={latitude}
                   longitude={longitude}
-                  onChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); }}
+                  onChange={(lat, lng, meta) => { setLatitude(lat); setLongitude(lng); setLocationMeta(meta); }}
+                  detectFromInternet={apiAvailable ? locationApi.detect : undefined}
                 />
+                <p className="text-xs text-muted-foreground">
+                  You can change the location, and how much of it other networks see, later in Settings.
+                </p>
 
                 <div className="space-y-1">
                   <Label>Operator / Callsign <span className="text-muted-foreground">(optional)</span></Label>

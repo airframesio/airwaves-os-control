@@ -194,16 +194,23 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
   );
 }
 
+/** "ACARS", "ACARS and VDL2", "ACARS, VDL2 and AIS". */
+export function listJoin(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
 /** Step 2: station ID, sharing and the optional account. */
 export function StationStep({ setup }: { setup: XngSetup }) {
-  const shared = setup.active
-    .map((r) => modeInfo(setup.plans[r.id]?.mode))
-    .filter((m) => m && m.destination === "airframes")
-    .map((m) => m!.short);
-  const localOnly = setup.active
-    .map((r) => modeInfo(setup.plans[r.id]?.mode))
-    .filter((m) => m && m.destination === "local")
-    .map((m) => m!.short);
+  // Several radios can run the same mode: name each mode once.
+  const modesGoingTo = (destination: string) =>
+    setup.active
+      .map((r) => modeInfo(setup.plans[r.id]?.mode))
+      .filter((m) => m && m.destination === destination)
+      .map((m) => m!.short)
+      .filter((short, i, all) => all.indexOf(short) === i);
+  const shared = modesGoingTo("airframes");
+  const localOnly = modesGoingTo("local");
 
   return (
     <div className="space-y-8">
@@ -259,9 +266,9 @@ export function StationStep({ setup }: { setup: XngSetup }) {
           description={
             <>
               {shared.length > 0
-                ? `${shared.join(", ")} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
+                ? `${listJoin(shared)} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
                 : "None of the modes you picked are shared with Airframes."}
-              {localOnly.length > 0 && ` ${localOnly.join(", ")} stays on this device.`} Turn this off to decode for
+              {localOnly.length > 0 && ` ${listJoin(localOnly)} ${localOnly.length === 1 ? "stays" : "stay"} on this device.`} Turn this off to decode for
               yourself only; you can add other networks under Feeds at any time.
             </>
           }
@@ -273,10 +280,13 @@ export function StationStep({ setup }: { setup: XngSetup }) {
               <div className="font-medium">{setup.location ? "Location set" : "No location yet"}</div>
               <p className="mt-0.5 text-muted-foreground">
                 {setup.location ? (
-                  `${setup.location.lat.toFixed(3)}, ${setup.location.lon.toFixed(3)}. Positions and nearby ATC channels use it.`
+                  <>
+                    {setup.location.lat.toFixed(3)}, {setup.location.lon.toFixed(3)}. Positions and nearby ATC channels
+                    use it. <Link href="/settings#location" className="text-primary hover:underline">Change it or what is shared</Link>.
+                  </>
                 ) : (
                   <>
-                    Set it in <Link href="/settings" className="text-primary hover:underline">Settings</Link> for
+                    Set it in <Link href="/settings#location" className="text-primary hover:underline">Settings</Link> for
                     ADS-B positions and nearby ATC channels.
                   </>
                 )}

@@ -478,6 +478,9 @@ export interface AirwavesConfig {
     longitude: number;
     altitude_m: number;
     operator: string;
+    source?: LocationSource | "";
+    accuracy_m?: number | null;
+    sharing?: LocationSharing;
   };
   network: {
     mode: string;
@@ -509,6 +512,72 @@ export const configApi = {
       method: "POST",
       body: JSON.stringify(backup),
     }),
+};
+
+// ---------- Location ----------
+
+export type ShareLevel = "precise" | "approximate" | "hidden";
+export type LocationSource = "browser" | "ip" | "search" | "map" | "manual" | "netinstall";
+
+export interface LocationSharing {
+  /** Station registration and ATC feed on Airframes. */
+  airframes: ShareLevel;
+  /** Feeder apps for other networks; never hidden. */
+  feeders: ShareLevel;
+  /** Grid size of approximate positions, km. */
+  approx_km: number;
+}
+
+export interface SharedPosition {
+  level: ShareLevel;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface StationLocation {
+  set: boolean;
+  latitude: number | null;
+  longitude: number | null;
+  altitude_m: number;
+  source: LocationSource | "";
+  accuracy_m: number | null;
+  sharing: LocationSharing;
+  shared: { airframes: SharedPosition; feeders: SharedPosition };
+  mlat: {
+    /** Installed apps with MLAT on that use this location. */
+    apps: { id: string; name: string }[];
+    /** Why the location is not good enough for MLAT; empty when it is. */
+    problems: string[];
+    max_accuracy_m: number;
+  };
+  /** Apps being re-created with the new position (after a save). */
+  restarting?: string[];
+}
+
+export interface LocationUpdate {
+  latitude?: number;
+  longitude?: number;
+  altitude_m?: number;
+  source?: LocationSource;
+  accuracy_m?: number | null;
+  sharing?: LocationSharing;
+}
+
+export interface DetectedLocation {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  provider: string;
+}
+
+export const locationApi = {
+  get: () => apiFetch<StationLocation>("/location"),
+  update: (body: LocationUpdate) =>
+    apiFetch<StationLocation>("/location", { method: "PUT", body: JSON.stringify(body) }),
+  detect: () => apiFetch<DetectedLocation>("/location/detect"),
 };
 
 // ---------- Feeds ----------
