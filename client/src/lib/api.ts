@@ -360,6 +360,32 @@ export interface XngRadioUsage {
   reason?: "stopped" | "missing" | "idle";
 }
 
+/** A radio's model from the manager's SDR catalog. */
+export interface XngRadioCapture {
+  model: string;
+  model_name: string;
+  max_rate_msps: number;
+  /** Widest spread of channels one capture holds (MHz). */
+  usable_mhz: number;
+  /** USB traffic at the max rate (MB/s). */
+  usb_mbps: number;
+}
+
+/** GET /hardware/sdr/models: one known SDR model. */
+export interface SdrModel {
+  id: string;
+  name: string;
+  driver: string;
+  usb: [string, string][];
+  rates_msps?: number[];
+  rate_range_msps?: [number, number][];
+  max_rate_msps: number;
+  usable_mhz: number;
+  tuning_mhz: [number, number][];
+  bytes_per_sample: number;
+  notes?: string;
+}
+
 /** GET /apps/xng/radios: one radio and what xng can do with it. */
 export interface XngRadio {
   id: string;
@@ -375,6 +401,8 @@ export interface XngRadio {
   usb_port?: string;
   /** Modes this radio can tune. */
   modes: string[];
+  /** The radio's model and capture width (manager SDR catalog). */
+  capture?: XngRadioCapture;
   suggested_mode?: string;
   current?: { mode: string; gain?: number; channels: string[] };
   usage: XngRadioUsage;
@@ -397,6 +425,8 @@ export const hardwareApi = {
       method: "PUT",
       body: JSON.stringify(config),
     }),
+  sdrModels: () =>
+    apiFetch<{ version: number; models: SdrModel[]; fallbacks: Record<string, string> }>("/hardware/sdr/models"),
   writeSerials: (req: WriteSerialsRequest) =>
     apiFetch<WriteSerialsResponse>("/hardware/sdr/serials", {
       method: "POST",
