@@ -28,9 +28,6 @@ import {
   type RadioPlan,
 } from "./xngModel";
 
-/** Room spare in a shared capture for xng's 25 kHz DC offset (manager SHARED_DC_SLACK_MHZ). */
-const SHARED_DC_SLACK_MHZ = 0.05;
-
 /**
  * An airband radio's room for channels (manager `xng::AirbandRoom`): its
  * span, and on a radio that also runs other modes, only channels that fit
@@ -40,7 +37,8 @@ function airbandRoom(radio: XngRadio, plan: RadioPlan): { span: number; fits?: (
   const others = planModes(plan).filter((m) => m.mode !== "airband");
   const span = airbandSpanMhz(radio);
   if (others.length === 0) return { span };
-  const room = (fit: { usable: number }) => fit.usable - SHARED_DC_SLACK_MHZ;
+  // radioFit's usable already leaves xng's 25 kHz DC offset spare.
+  const room = (fit: { usable: number }) => fit.usable;
   const airband = { mode: "airband" as const, channels: [] };
   const usable = room(radioFit(radio, [airband]));
   return {

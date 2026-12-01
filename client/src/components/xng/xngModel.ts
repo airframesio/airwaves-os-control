@@ -615,8 +615,11 @@ function extent(
  * How much of the radio's capture the plan's modes take (mirrors the
  * manager's check_shared_fit). `airband` is this radio's airband share.
  */
+/** xng moves a shared capture's center 25 kHz off a channel on DC (MHz). */
+export const SHARED_DC_MARGIN_MHZ = 0.05;
+
 export function radioFit(radio: XngRadio, modes: ModeChannels[], airband: string[] = []): RadioFit {
-  const usable = radioCapture(radio).usable_mhz;
+  const usable = radioCapture(radio).usable_mhz - SHARED_DC_MARGIN_MHZ;
   const hasOwn = (m: ModeChannels) => (m.mode === "airband" ? airband.length > 0 : m.channels.length > 0);
   const ordered = [...modes.filter(hasOwn), ...modes.filter((m) => !hasOwn(m))];
   let lo = Infinity;
