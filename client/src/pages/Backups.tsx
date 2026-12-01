@@ -132,15 +132,18 @@ function describeCloudProblem(p: CloudProblem): { title: string; detail: string;
   return { title: "Airframes could not list your backups", detail: raw, busy };
 }
 
-/** Seconds left of `start`, counting down once a second; null when none. */
-function useCountdown(start: number | null | undefined): number | null {
+/**
+ * Seconds left of `start`, counting down once a second; null when none.
+ * A new `round` starts it again even when `start` is the same as before.
+ */
+function useCountdown(start: number | null | undefined, round: number): number | null {
   const [left, setLeft] = useState<number | null>(start ?? null);
   useEffect(() => {
     setLeft(start ?? null);
     if (!start) return;
     const t = setInterval(() => setLeft((s) => (s && s > 1 ? s - 1 : 0)), 1000);
     return () => clearInterval(t);
-  }, [start]);
+  }, [start, round]);
   return left;
 }
 
@@ -148,10 +151,13 @@ function useCountdown(start: number | null | undefined): number | null {
 function CloudProblemNotice({ problem, stale }: { problem: CloudProblem; stale?: boolean }) {
   const qc = useQueryClient();
   const { title, detail, busy } = describeCloudProblem(problem);
-  const left = useCountdown(problem.retry_after);
+  // Each answer to a retry starts the countdown again, even with the same wait.
+  const [round, setRound] = useState(0);
+  const left = useCountdown(problem.retry_after, round);
   const retry = useMutation({
     mutationFn: () => backupsApi.get(true),
     onSuccess: (s) => qc.setQueryData(["backups"], s),
+    onSettled: () => setRound((r) => r + 1),
   });
   // Ask again by itself once Airframes' wait is over.
   useEffect(() => {
@@ -174,6 +180,11 @@ function CloudProblemNotice({ problem, stale }: { problem: CloudProblem; stale?:
           {stale ? " The list below is the last one this device got." : ""}
           {waiting ? ` Trying again in ${left} s.` : ""}
         </p>
+        {retry.isError && (
+          <p className="text-destructive" data-testid="cloud-retry-error">
+            Retry failed: {retry.error instanceof Error ? retry.error.message : String(retry.error)}
+          </p>
+        )}
       </div>
       <Button
         size="sm"
