@@ -356,7 +356,7 @@ export default function Devices() {
                       <span className="text-muted-foreground italic">Unassigned</span>
                     )}
                   </div>
-                  {!device.isDemo && device.deviceType === "rtl_sdr" && (
+                  {!device.isDemo && (device.deviceType === "rtl_sdr" || !!signalChecks?.[device.id]) && (
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-muted-foreground">Antenna</span>
                       <SignalCheckControl

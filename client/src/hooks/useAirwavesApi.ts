@@ -220,7 +220,9 @@ export function useSignalChecks(enabled = true) {
     },
     enabled,
     retry: false,
-    staleTime: 60_000,
+    staleTime: 20_000,
+    // Radios xng runs report live numbers.
+    refetchInterval: 30_000,
   });
 }
 
