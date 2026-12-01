@@ -25,6 +25,7 @@ import {
   Monitor,
   DownloadCloud,
   Wand2,
+  Stethoscope,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -152,6 +153,7 @@ export default function AppLayout({ children }: SidebarProps) {
       items: [
         { label: "Guided setup", icon: Wand2, href: "/setup" },
         { label: "Radios", icon: Radio, href: "/devices" },
+        { label: "SDR diagnostics", icon: Stethoscope, href: "/diagnostics" },
         { label: "Monitor", icon: Monitor, href: "/monitor" },
         { label: "Fleet", icon: Server, href: "/systems" },
         { label: "Updates", icon: DownloadCloud, href: "/updates" },

@@ -458,9 +458,105 @@ export interface UsbBus {
   radios: string[];
 }
 
+/** One radio's health as xng 0.32+ reports it. */
+export interface SdrRadioHealth {
+  sdr: string;
+  serial?: string | null;
+  driver: string;
+  sample_rate: number;
+  achieved_rate?: number | null;
+  dropped_samples: number;
+  dropped_samples_recent: number;
+  overflows: number;
+  overflows_recent: number;
+  timeouts: number;
+  errors: number;
+  errors_recent: number;
+  recent_seconds: number;
+  last_error?: string | null;
+  last_error_at?: string | null;
+  cpu_percent?: number | null;
+  signal?: {
+    noise_floor_dbfs: number;
+    peak_dbfs: number;
+    signal_margin_db: number;
+    wide_signals: number;
+    bursts_per_s: number;
+    clipped_percent: number;
+    seconds: number;
+    updated_at?: string | null;
+  } | null;
+}
+
+export interface DiagIssue {
+  level: "bad" | "warn" | "info";
+  text: string;
+}
+
+export interface DiagBus extends UsbBus {
+  load_mbps: number;
+  load_percent: number;
+  status: "ok" | "busy" | "over" | "empty";
+  overflows_recent: number;
+  issues: DiagIssue[];
+  suggestions: string[];
+}
+
+export interface DiagRadio {
+  id: string;
+  name: string;
+  key: string;
+  device_type: string;
+  model: string;
+  model_name: string;
+  serial?: string;
+  usb_port?: string;
+  bus?: number;
+  /** free | xng | in_use | reclaimable | conflict | ambiguous | unsupported */
+  used_by: string;
+  app_name?: string;
+  modes: { mode: string; channels: string[]; cpu_percent?: number; behind_samples: number }[];
+  sample_rate_msps: number;
+  /** The rate comes from xng (else it is the planned rate). */
+  rate_live: boolean;
+  max_rate_msps: number;
+  usb_mbps: number;
+  usable_mhz: number;
+  span_mhz?: number;
+  capture_used_percent?: number;
+  cpu_percent?: number;
+  health?: SdrRadioHealth;
+  capacity: "over" | "ok" | "under" | "unused" | "unknown";
+  status: "good" | "warn" | "bad" | "idle" | "unknown";
+  issues: DiagIssue[];
+  suggestions: string[];
+}
+
+/** GET /hardware/sdr/diagnostics */
+export interface SdrDiagnostics {
+  generated_at: string;
+  summary: { radios: number; over: number; under: number; unused: number; with_issues: number; buses_over: number };
+  xng: {
+    installed: boolean;
+    running: boolean;
+    health: "radios" | "unsupported" | "unreachable";
+    container_status?: string;
+    cpu_percent?: number;
+    restarts_last_hour: number;
+    last_restart?: string;
+  };
+  host: { cpus: number; cpu_percent: number; load_average: [number, number, number]; usbfs_memory_mb?: number };
+  buses: DiagBus[];
+  radios: DiagRadio[];
+  issues: DiagIssue[];
+  suggestions: string[];
+}
+
 export const hardwareApi = {
   /** Older managers answer 404. */
   usbBuses: () => apiFetch<{ buses: UsbBus[] }>("/hardware/usb/buses"),
+  /** Older managers answer 404. */
+  sdrDiagnostics: () => apiFetch<SdrDiagnostics>("/hardware/sdr/diagnostics"),
   listDevices: () => apiFetch<UsbDevice[]>("/hardware/devices"),
   listSdr: () => apiFetch<SdrDevice[]>("/hardware/sdr"),
   updateSdr: (
