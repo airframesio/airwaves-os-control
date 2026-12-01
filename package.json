@@ -1,6 +1,6 @@
 {
   "name": "airwaves-os-control",
-  "version": "1.0.53",
+  "version": "1.0.54",
   "type": "module",
   "license": "MIT",
   "scripts": {
