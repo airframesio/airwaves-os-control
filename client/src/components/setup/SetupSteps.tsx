@@ -28,6 +28,7 @@ import { radioCapture } from "@/lib/sdrCapabilities";
 import { portLabel } from "@/components/radios/serialModel";
 import { SignalStatus } from "@/components/radios/SignalCheck";
 import { useRunSignalCheck, useSignalChecks } from "@/hooks/useAirwavesApi";
+import ModelPicker from "@/components/radios/ModelPicker";
 import type { XngRadio } from "@/lib/api";
 import { CPU_HEADROOM, WIZARD_MODES, busOf, canReceive, comfortableRadios } from "./setupPlan";
 import type { GuidedSetup } from "./useGuidedSetup";
@@ -242,6 +243,15 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
                               </span>
                             ) : (
                               signalChecks[r.id] && <SignalStatus check={signalChecks[r.id]} />
+                            )}
+                            {!setup.demo && (
+                              <ModelPicker
+                                choiceOnly
+                                radioId={r.id}
+                                vendorId={r.vendor_id}
+                                productId={r.product_id}
+                                model={r.capture?.model}
+                              />
                             )}
                             <span
                               className={cn(

@@ -26,6 +26,7 @@ import { mockDevices } from "@/lib/mockData";
 import type { SdrDevice } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import SerialWizard from "@/components/radios/SerialWizard";
+import ModelPicker from "@/components/radios/ModelPicker";
 import type { SerialRadio } from "@/components/radios/serialModel";
 import { radioOrder, sharedSerials } from "@/lib/radioOrder";
 
@@ -41,6 +42,9 @@ type DeviceRow = {
   usbPort?: string;
   /** Raw device type (`rtl_sdr`, ...). */
   deviceType?: string;
+  vendorId?: number;
+  productId?: number;
+  model?: string;
   isDemo?: boolean;
 };
 
@@ -66,6 +70,9 @@ function mapLiveDevice(device: SdrDevice): DeviceRow {
       .padStart(4, "0")}`,
     usbPort: device.usb_port ?? undefined,
     deviceType: device.device_type,
+    vendorId: device.vendor_id,
+    productId: device.product_id,
+    model: device.model ?? undefined,
   };
 }
 
@@ -318,6 +325,17 @@ export default function Devices() {
                     <span className="text-muted-foreground">Type</span>
                     <span className="font-medium">{device.type}</span>
                   </div>
+                  {device.vendorId !== undefined && device.productId !== undefined && device.model && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">Model</span>
+                      <ModelPicker
+                        radioId={device.id}
+                        vendorId={device.vendorId}
+                        productId={device.productId}
+                        model={device.model}
+                      />
+                    </div>
+                  )}
                   {device.usbPort && (
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-muted-foreground">USB port</span>
@@ -387,7 +405,21 @@ export default function Devices() {
                       {device.usbPort ? `USB port ${device.usbPort}` : device.id}
                     </div>
                   </TableCell>
-                  <TableCell>{device.type}</TableCell>
+                  <TableCell>
+                    {device.vendorId !== undefined && device.productId !== undefined && device.model ? (
+                      <div className="space-y-1">
+                        <ModelPicker
+                          radioId={device.id}
+                          vendorId={device.vendorId}
+                          productId={device.productId}
+                          model={device.model}
+                        />
+                        <div className="text-xs text-muted-foreground">{device.type}</div>
+                      </div>
+                    ) : (
+                      device.type
+                    )}
+                  </TableCell>
                   <TableCell>
                     <div className="font-mono text-xs">{device.serial}</div>
                     {device.serial !== device.physicalSerial && (

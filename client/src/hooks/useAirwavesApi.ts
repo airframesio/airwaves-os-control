@@ -238,6 +238,30 @@ export function useRunSignalCheck() {
   });
 }
 
+/** The manager's SDR catalog. Changes only with the manager. */
+export function useSdrModels(enabled = true) {
+  return useQuery({
+    queryKey: ["hardware", "sdr-models"],
+    queryFn: () => hardwareApi.sdrModels(),
+    staleTime: Infinity,
+    enabled,
+    retry: false,
+  });
+}
+
+/** Pick a radio's model where USB can't tell models apart. */
+export function useSetSdrModel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, model }: { id: string; model: string | null }) => hardwareApi.setSdrModel(id, model),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
+      queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
+      queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
+  });
+}
+
 // ---------- Network ----------
 
 export function useNetworkInterfaces() {
