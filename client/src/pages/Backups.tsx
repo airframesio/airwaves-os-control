@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import {
   Archive,
   CheckCircle2,
   Cloud,
+  CloudOff,
   Download,
   ExternalLink,
   FileArchive,
@@ -38,6 +39,7 @@ import {
   type BackupsState,
   type CloudBackup,
   type CloudBackups,
+  type CloudProblem,
   type StagedRestore,
 } from "@/lib/api";
 
@@ -102,6 +104,100 @@ const STAGE_LABEL: Record<string, string> = {
 function cloudOf(s: BackupsState | undefined): CloudBackups | null {
   const c = s?.cloud;
   return c && "backups" in c ? c : null;
+}
+
+/**
+ * What went wrong reaching Airframes, in words for people. Older managers
+ * (1.0.53 and before) pass Airframes' raw text, such as "Bad request:
+ * ThrottlerException: Too Many Requests", so that is recognised here too.
+ */
+function describeCloudProblem(p: CloudProblem): { title: string; detail: string; busy: boolean } {
+  const raw = p.message.replace(/^(Bad request|Internal error):\s*/i, "");
+  const busy = p.code === "rate_limited" || /too many requests|throttl|rate limit/i.test(raw);
+  if (busy) {
+    return {
+      title: "Airframes is busy right now",
+      detail:
+        "This device asked Airframes for its backups too often. Your backups are safe, and nightly backups are not affected.",
+      busy,
+    };
+  }
+  if (p.code === "unreachable" || /unreachable|timed out|dns|connect/i.test(raw)) {
+    return {
+      title: "Airframes could not be reached",
+      detail: "Check this device's internet connection. Your backups are safe.",
+      busy,
+    };
+  }
+  return { title: "Airframes could not list your backups", detail: raw, busy };
+}
+
+/**
+ * Seconds left of `start`, counting down once a second; null when none.
+ * A new `round` starts it again even when `start` is the same as before.
+ */
+function useCountdown(start: number | null | undefined, round: number): number | null {
+  const [left, setLeft] = useState<number | null>(start ?? null);
+  useEffect(() => {
+    setLeft(start ?? null);
+    if (!start) return;
+    const t = setInterval(() => setLeft((s) => (s && s > 1 ? s - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, [start, round]);
+  return left;
+}
+
+/** A plain-words problem reaching Airframes, with a Retry button. */
+function CloudProblemNotice({ problem, stale }: { problem: CloudProblem; stale?: boolean }) {
+  const qc = useQueryClient();
+  const { title, detail, busy } = describeCloudProblem(problem);
+  // Each answer to a retry starts the countdown again, even with the same wait.
+  const [round, setRound] = useState(0);
+  const left = useCountdown(problem.retry_after, round);
+  const retry = useMutation({
+    mutationFn: () => backupsApi.get(true),
+    onSuccess: (s) => qc.setQueryData(["backups"], s),
+    onSettled: () => setRound((r) => r + 1),
+  });
+  // Ask again by itself once Airframes' wait is over.
+  useEffect(() => {
+    if (left === 0 && !retry.isPending) retry.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left]);
+  const waiting = !!left && left > 0;
+  return (
+    <div
+      className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-md border p-3 text-sm ${
+        busy ? "border-amber-500/30 bg-amber-500/5" : "border-border/60 bg-muted/30"
+      }`}
+      data-testid="cloud-problem"
+    >
+      <CloudOff className={`h-4 w-4 shrink-0 ${busy ? "text-amber-500" : "text-muted-foreground"}`} />
+      <div className="flex-1 space-y-0.5">
+        <p className="font-medium">{title}</p>
+        <p className="text-muted-foreground">
+          {detail}
+          {stale ? " The list below is the last one this device got." : ""}
+          {waiting ? ` Trying again in ${left} s.` : ""}
+        </p>
+        {retry.isError && (
+          <p className="text-destructive" data-testid="cloud-retry-error">
+            Retry failed: {retry.error instanceof Error ? retry.error.message : String(retry.error)}
+          </p>
+        )}
+      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        className="self-start sm:self-center"
+        onClick={() => retry.mutate()}
+        disabled={retry.isPending || waiting}
+      >
+        {retry.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="mr-2 h-3.5 w-3.5" />}
+        Retry
+      </Button>
+    </div>
+  );
 }
 
 /** Ask for a passphrase (create one, or enter one to open a backup). */
@@ -343,15 +439,22 @@ function CloudCard({
   }
 
   if (!cloud) {
-    const err = state.cloud && "error" in state.cloud ? state.cloud.error : null;
+    const err = state.cloud && !("backups" in state.cloud) ? state.cloud : null;
     return (
       <Card className="bg-card/50 backdrop-blur-sm border-border/50">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Cloud className="h-4 w-4" /> Cloud backups
           </CardTitle>
-          <CardDescription>{err ? `Airframes could not be reached: ${err}` : "Loading."}</CardDescription>
+          {!err && <CardDescription>Loading.</CardDescription>}
         </CardHeader>
+        {err && (
+          <CardContent>
+            <CloudProblemNotice
+              problem={{ message: err.error, code: err.code, retry_after: err.retry_after }}
+            />
+          </CardContent>
+        )}
       </Card>
     );
   }
@@ -426,6 +529,7 @@ function CloudCard({
         </Button>
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
+        {cloud.stale && <CloudProblemNotice problem={cloud.stale} stale />}
         {cloud.grace && <GraceNotice grace={cloud.grace} included />}
         {job.running && (
           <div className="space-y-1" data-testid="backup-job">
@@ -643,7 +747,7 @@ export default function Backups() {
   const { toast } = useToast();
   const query = useQuery({
     queryKey: ["backups"],
-    queryFn: backupsApi.get,
+    queryFn: () => backupsApi.get(),
     refetchInterval: (q) => (q.state.data?.job.running ? 2000 : 30_000),
   });
   const [done, setDone] = useState<{ apps: string[]; errors: string[] } | null>(null);
