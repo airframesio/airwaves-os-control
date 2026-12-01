@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   Wifi, WifiOff, Radio, MapPin, Globe, Check, ChevronRight, ChevronLeft,
-  Loader2, Signal, Usb, CheckCircle2, XCircle, ArrowRight, Gauge
+  Loader2, Signal, Usb, CheckCircle2, XCircle, ArrowRight, Gauge,
+  Wand2,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -181,7 +182,8 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     }
   };
 
-  const finishSetup = async () => {
+  /** `next`: the page to open once setup is saved (guided radio setup). */
+  const finishSetup = async (next?: string) => {
     if (!apiAvailable) {
       if (demoModeEnabled) onComplete();
       return;
@@ -209,6 +211,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
     setProfileError(null);
     await saveSetup();
     setLoading(false);
+    if (next) window.history.replaceState(null, "", next);
     onComplete();
   };
 
@@ -558,7 +561,7 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
                       The hardware profiling choice could not be confirmed on the device: {profileError}. It may or may not have been applied, so check it under Hardware profiling after setup. The rest of setup has not been saved yet.
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      <Button size="sm" onClick={finishSetup} disabled={loading}>Try again</Button>
+                      <Button size="sm" onClick={() => finishSetup()} disabled={loading}>Try again</Button>
                       <Button size="sm" variant="ghost" onClick={finishWithoutProfiling} disabled={loading}>
                         Continue without profiling
                       </Button>
@@ -589,10 +592,17 @@ export default function SetupWizard({ onComplete }: { onComplete: () => void }) 
               {stepIndex === 0 ? "Get Started" : "Next"} <ChevronRight className="w-4 h-4 ml-1" />
             </Button>
           ) : (
-            <Button onClick={finishSetup} disabled={loading}>
-              {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-              Open Dashboard <ArrowRight className="w-4 h-4 ml-1" />
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {sdrDevices.length > 0 && apiAvailable && (
+                <Button variant="outline" onClick={() => finishSetup("/setup")} disabled={loading}>
+                  <Wand2 className="w-4 h-4 mr-2" /> Set up my radios
+                </Button>
+              )}
+              <Button onClick={() => finishSetup()} disabled={loading}>
+                {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Open Dashboard <ArrowRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
           )}
         </div>
       </div>

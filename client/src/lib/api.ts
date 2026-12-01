@@ -418,7 +418,25 @@ export interface XngRadiosResponse {
   shared_radios?: boolean;
 }
 
+/** GET /hardware/usb/buses: one USB root hub and the radios below it. */
+export interface UsbBus {
+  bus: number;
+  /** Root hub speed, Mbit/s (480 = USB 2.0). */
+  speed_mbps: number;
+  version: string;
+  /** Host controller's sysfs name; two buses with the same one are halves of one xHCI. */
+  controller: string;
+  controller_name: string;
+  ports: number;
+  /** What the bus moves in practice (MB/s). */
+  budget_mbps: number;
+  /** Radio ids, as /hardware/sdr lists them. */
+  radios: string[];
+}
+
 export const hardwareApi = {
+  /** Older managers answer 404. */
+  usbBuses: () => apiFetch<{ buses: UsbBus[] }>("/hardware/usb/buses"),
   listDevices: () => apiFetch<UsbDevice[]>("/hardware/devices"),
   listSdr: () => apiFetch<SdrDevice[]>("/hardware/sdr"),
   updateSdr: (
