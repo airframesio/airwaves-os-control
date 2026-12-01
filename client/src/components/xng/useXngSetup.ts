@@ -1,4 +1,4 @@
-import { type AirbandRoom, airbandSpanMhz } from "@/components/feed/airbandAllocation";
+import { type AirbandRoom, MAX_SPAN_MHZ, airbandSpanMhz } from "@/components/feed/airbandAllocation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConfig, useXngRadios } from "@/hooks/useAirwavesApi";
@@ -33,9 +33,15 @@ import {
  * span, and on a radio that also runs other modes, only channels that fit
  * one capture beside them, placed the way the manager checks it.
  */
-function airbandRoom(radio: XngRadio, plan: RadioPlan): { span: number; fits?: (lo: number, hi: number) => boolean } {
+function airbandRoom(
+  radio: XngRadio,
+  plan: RadioPlan,
+  wide: boolean,
+): { span: number; fits?: (lo: number, hi: number) => boolean } {
   const others = planModes(plan).filter((m) => m.mode !== "airband");
-  const span = airbandSpanMhz(radio);
+  // xng before 0.31.0 captures airband at its plan rate and exits on a
+  // channel outside it: 2 MHz per radio there (manager WIDE_AIRBAND_XNG).
+  const span = wide ? airbandSpanMhz(radio) : Math.min(airbandSpanMhz(radio), MAX_SPAN_MHZ);
   if (others.length === 0) return { span };
   // radioFit's usable already leaves xng's 25 kHz DC offset spare.
   const room = (fit: { usable: number }) => fit.usable;
@@ -256,11 +262,11 @@ export function useXngSetup(enabled = true) {
   const airbandRoomList = useMemo(
     () =>
       airbandRadios.map((r) => {
-        const room = airbandRoom(r, plans[r.id]);
+        const room = airbandRoom(r, plans[r.id], sharedRadios);
         return { id: r.id, name: r.name, spanMhz: room.span, fits: room.fits };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [airbandRadios.map((r) => `${r.id}:${radioCapture(r).usable_mhz}:${JSON.stringify(planModes(plans[r.id]))}`).join("|")],
+    [airbandRadios.map((r) => `${r.id}:${radioCapture(r).usable_mhz}:${JSON.stringify(planModes(plans[r.id]))}`).join("|"), sharedRadios],
   );
   const airbandAllocation = useMemo(
     () =>
