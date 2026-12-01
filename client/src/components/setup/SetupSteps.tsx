@@ -25,6 +25,7 @@ import { listJoin } from "@/components/xng/XngSteps";
 import { MODE_GROUPS, SDR_TYPE_LABELS, modeInfo, planModes, type ModeId } from "@/components/xng/xngModel";
 import { radioCapture } from "@/lib/sdrCapabilities";
 import { portLabel } from "@/components/radios/serialModel";
+import ModelPicker from "@/components/radios/ModelPicker";
 import type { XngRadio } from "@/lib/api";
 import { CPU_HEADROOM, WIZARD_MODES, busOf, canReceive, comfortableRadios } from "./setupPlan";
 import type { GuidedSetup } from "./useGuidedSetup";
@@ -200,18 +201,29 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
                               {portLabel(r) ? ` · ${portLabel(r)}` : ""}
                             </div>
                           </div>
-                          <span
-                            className={cn(
-                              "rounded-full px-2.5 py-0.5 text-xs",
-                              r.usage.state === "free" || r.usage.state === "xng"
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                : r.usage.state === "reclaimable"
-                                  ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                                  : "bg-muted text-muted-foreground",
+                          <div className="flex items-center gap-2">
+                            {!setup.demo && (
+                              <ModelPicker
+                                choiceOnly
+                                radioId={r.id}
+                                vendorId={r.vendor_id}
+                                productId={r.product_id}
+                                model={r.capture?.model}
+                              />
                             )}
-                          >
-                            {usageLabel(r)}
-                          </span>
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-xs",
+                                r.usage.state === "free" || r.usage.state === "xng"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : r.usage.state === "reclaimable"
+                                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                                    : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {usageLabel(r)}
+                            </span>
+                          </div>
                         </li>
                       );
                     })}

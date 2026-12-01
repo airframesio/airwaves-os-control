@@ -323,6 +323,8 @@ export interface SdrDevice {
   configured_serial?: string | null;
   /** Physical USB port (`1-1.4`); stays put across replugs. */
   usb_port?: string | null;
+  /** Model id from the manager's SDR catalog (`airspy-mini`, `rtlsdr-v4`, ...). */
+  model?: string | null;
 }
 
 /** POST /hardware/sdr/serials: write serials to RTL-SDR EEPROMs. */
@@ -446,6 +448,12 @@ export const hardwareApi = {
     apiFetch<SdrDevice>(`/hardware/sdr/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: JSON.stringify(config),
+    }),
+  /** Pick the model of a radio USB can't tell apart (Airspy Mini or R2); null = automatic. */
+  setSdrModel: (id: string, model: string | null) =>
+    apiFetch<SdrDevice>(`/hardware/sdr/${encodeURIComponent(id)}/model`, {
+      method: "PUT",
+      body: JSON.stringify({ model }),
     }),
   sdrModels: () =>
     apiFetch<{ version: number; models: SdrModel[]; fallbacks: Record<string, string> }>("/hardware/sdr/models"),
