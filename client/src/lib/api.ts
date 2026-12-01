@@ -1179,6 +1179,26 @@ export interface CloudBackups {
   grace?: { overLimitSince: string; removeAfter: string } | null;
   backups: CloudBackup[];
   error?: string;
+  /**
+   * Set (manager 1.0.54+) when Airframes could not be asked just now and this
+   * is the last list the device got: why, and when it tries again.
+   */
+  stale?: CloudProblem | null;
+}
+
+export type CloudProblemCode = "rate_limited" | "refused" | "unreachable";
+
+export interface CloudProblem {
+  message: string;
+  code?: CloudProblemCode;
+  /** Seconds until the device asks Airframes again (rate limited only). */
+  retry_after?: number | null;
+}
+
+export interface CloudError {
+  error: string;
+  code?: CloudProblemCode;
+  retry_after?: number | null;
 }
 
 export interface BackupJob {
@@ -1206,7 +1226,7 @@ export interface BackupsState {
   settings: { encryption: BackupEncryption; schedule: boolean };
   passphrase_set: boolean;
   job: BackupJob;
-  cloud: CloudBackups | { error: string } | null;
+  cloud: CloudBackups | CloudError | null;
   staged: StagedRestore | null;
 }
 
@@ -1219,7 +1239,8 @@ export interface RestoreResult {
 }
 
 export const backupsApi = {
-  get: () => apiFetch<BackupsState>("/backups"),
+  /** `refresh` asks Airframes now instead of the list the device reuses for a minute. */
+  get: (refresh = false) => apiFetch<BackupsState>(refresh ? "/backups?refresh=true" : "/backups"),
   setSettings: (s: { encryption?: BackupEncryption; passphrase?: string; schedule?: boolean }) =>
     apiFetch<{ settings: BackupsState["settings"] }>("/backups/settings", {
       method: "PUT",
