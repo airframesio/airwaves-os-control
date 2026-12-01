@@ -64,6 +64,8 @@ export default function FeedAirframes() {
           <span className="text-sm text-muted-foreground">
             {problem ??
               `${setup.active.length} radio${setup.active.length === 1 ? "" : "s"} ready${
+                setup.airbandRadios.length ? `, ${setup.airbandRadios.length} on airband` : ""
+              }${
                 setup.reclaim.length ? `, ${setup.reclaim.length} taken from other apps` : ""
               }.`}
           </span>
