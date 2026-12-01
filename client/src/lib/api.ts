@@ -373,6 +373,28 @@ export interface XngRadioCapture {
   usb_mbps: number;
 }
 
+/** One band of a signal check (manager signal_check.rs). */
+export interface SignalBand {
+  band: string;
+  center_mhz: number;
+  noise_floor_dbfs: number;
+  peak_dbfs: number;
+  signal_margin_db: number;
+  /** Signals 50 kHz or wider standing 10 dB over the floor. */
+  wide_signals: number;
+  bursts_per_s: number;
+  heard: boolean;
+}
+
+/** Does a radio hear anything? A quick antenna check. */
+export interface SignalCheck {
+  radio_id: string;
+  status: "heard" | "quiet" | "unavailable";
+  reason?: string;
+  bands: SignalBand[];
+  checked_at: string;
+}
+
 /** GET /hardware/sdr/models: one known SDR model. */
 export interface SdrModel {
   id: string;
@@ -449,6 +471,10 @@ export const hardwareApi = {
       method: "PUT",
       body: JSON.stringify(config),
     }),
+  /** Sample a free radio for a few seconds: does it hear anything? */
+  signalCheck: (id: string) =>
+    apiFetch<SignalCheck>(`/hardware/sdr/${encodeURIComponent(id)}/signal-check`, { method: "POST" }),
+  signalChecks: () => apiFetch<{ checks: SignalCheck[] }>("/hardware/sdr/signal-checks"),
   /** Pick the model of a radio USB can't tell apart (Airspy Mini or R2); null = automatic. */
   setSdrModel: (id: string, model: string | null) =>
     apiFetch<SdrDevice>(`/hardware/sdr/${encodeURIComponent(id)}/model`, {

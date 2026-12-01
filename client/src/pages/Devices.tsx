@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApiStatus } from "@/hooks/useApiStatus";
-import { useSdrDevices, useXngRadios } from "@/hooks/useAirwavesApi";
+import { useRunSignalCheck, useSdrDevices, useSignalChecks, useXngRadios } from "@/hooks/useAirwavesApi";
+import { SignalCheckControl } from "@/components/radios/SignalCheck";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { mockDevices } from "@/lib/mockData";
 import type { SdrDevice } from "@/lib/api";
@@ -39,6 +40,8 @@ type DeviceRow = {
   assignedApp?: string;
   vendorProduct?: string;
   usbPort?: string;
+  /** Raw device type (`rtl_sdr`, ...). */
+  deviceType?: string;
   vendorId?: number;
   productId?: number;
   model?: string;
@@ -66,6 +69,7 @@ function mapLiveDevice(device: SdrDevice): DeviceRow {
       .toString(16)
       .padStart(4, "0")}`,
     usbPort: device.usb_port ?? undefined,
+    deviceType: device.device_type,
     vendorId: device.vendor_id,
     productId: device.product_id,
     model: device.model ?? undefined,
@@ -143,6 +147,9 @@ export default function Devices() {
   const [serialsOpen, setSerialsOpen] = useState(false);
   // What xng runs on each radio, to suggest serials by function.
   const { data: xngRadios } = useXngRadios(apiAvailable);
+  const { data: signalChecks } = useSignalChecks(apiAvailable);
+  const runSignalCheck = useRunSignalCheck();
+  const checking = runSignalCheck.isPending ? runSignalCheck.variables : null;
   const xngModes = useMemo(
     () => Object.fromEntries((xngRadios?.radios ?? []).map((r) => [r.id, r.current?.mode ?? r.suggested_mode])),
     [xngRadios],
@@ -349,6 +356,17 @@ export default function Devices() {
                       <span className="text-muted-foreground italic">Unassigned</span>
                     )}
                   </div>
+                  {!device.isDemo && device.deviceType === "rtl_sdr" && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">Antenna</span>
+                      <SignalCheckControl
+                        check={signalChecks?.[device.id]}
+                        running={checking === device.id}
+                        disabled={!!checking}
+                        onCheck={() => runSignalCheck.mutate(device.id)}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <Button
