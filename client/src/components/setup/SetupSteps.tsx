@@ -13,6 +13,7 @@ import {
   Hash,
   Info,
   Loader2,
+  Radar,
   MapPin,
   MemoryStick,
   Radio as RadioIcon,
@@ -25,6 +26,8 @@ import { listJoin } from "@/components/xng/XngSteps";
 import { MODE_GROUPS, SDR_TYPE_LABELS, modeInfo, planModes, type ModeId } from "@/components/xng/xngModel";
 import { radioCapture } from "@/lib/sdrCapabilities";
 import { portLabel } from "@/components/radios/serialModel";
+import { SignalStatus } from "@/components/radios/SignalCheck";
+import { useRunSignalCheck, useSignalChecks } from "@/hooks/useAirwavesApi";
 import type { XngRadio } from "@/lib/api";
 import { CPU_HEADROOM, WIZARD_MODES, busOf, canReceive, comfortableRadios } from "./setupPlan";
 import type { GuidedSetup } from "./useGuidedSetup";
@@ -139,6 +142,30 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
   }
   const busKeys = Array.from(byBus.keys()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
+  // Antenna check: the manager can sample RTL-SDRs no app holds.
+  const signalChecks = useSignalChecks(!setup.demo).data ?? {};
+  const runSignalCheck = useRunSignalCheck();
+  const [checkingAll, setCheckingAll] = useState(false);
+  const checking = runSignalCheck.isPending ? runSignalCheck.variables : null;
+  const checkable = radios.filter(
+    (r) =>
+      r.device_type === "rtl_sdr" &&
+      (r.usage.state === "free" || (r.usage.state === "reclaimable" && r.usage.reason !== "idle")),
+  );
+  const checkAll = async () => {
+    setCheckingAll(true);
+    for (const r of checkable) {
+      try {
+        await runSignalCheck.mutateAsync(r.id);
+      } catch {
+        // The radio went away or the manager is too old: leave it unchecked.
+      }
+    }
+    setCheckingAll(false);
+  };
+  const quiet = radios.filter((r) => signalChecks[r.id]?.status === "quiet");
+  const heard = radios.filter((r) => signalChecks[r.id]?.status === "heard");
+
   return (
     <div className="space-y-8">
       <StepIntro title="Your device">
@@ -164,7 +191,15 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold">Radios by USB bus</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">Radios by USB bus</h3>
+            {!setup.demo && checkable.length > 0 && (
+              <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={checkAll} disabled={checkingAll || !!checking}>
+                {checkingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Radar className="h-3.5 w-3.5" />}
+                {checkingAll ? "Listening…" : `Check antenna${checkable.length === 1 ? "" : "s"}`}
+              </Button>
+            )}
+          </div>
           {loading ? (
             <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
               <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" /> Looking for radios…
@@ -200,18 +235,27 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
                               {portLabel(r) ? ` · ${portLabel(r)}` : ""}
                             </div>
                           </div>
-                          <span
-                            className={cn(
-                              "rounded-full px-2.5 py-0.5 text-xs",
-                              r.usage.state === "free" || r.usage.state === "xng"
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                : r.usage.state === "reclaimable"
-                                  ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                                  : "bg-muted text-muted-foreground",
+                          <div className="flex items-center gap-2">
+                            {checking === r.id ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Listening…
+                              </span>
+                            ) : (
+                              signalChecks[r.id] && <SignalStatus check={signalChecks[r.id]} />
                             )}
-                          >
-                            {usageLabel(r)}
-                          </span>
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-xs",
+                                r.usage.state === "free" || r.usage.state === "xng"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : r.usage.state === "reclaimable"
+                                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                                    : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              {usageLabel(r)}
+                            </span>
+                          </div>
                         </li>
                       );
                     })}
@@ -247,6 +291,16 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
                 </>
               )}
             </CheckRow>
+            {quiet.length > 0 && (
+              <CheckRow state="warn" title={`${quiet.length} radio${quiet.length === 1 ? " hears" : "s hear"} nothing`}>
+                {listJoin(quiet.map((r) => r.name))}: only noise on FM, aviation data and ADS-B. Check the antenna and its cable.
+              </CheckRow>
+            )}
+            {quiet.length === 0 && heard.length > 0 && (
+              <CheckRow state="ok" title="Antennas are picking up signals">
+                {heard.length} radio{heard.length === 1 ? "" : "s"} checked.
+              </CheckRow>
+            )}
             {shared && (
               <CheckRow state="warn" title="Some radios share a serial">
                 The wizard can give each its own, so modes stay on the right radio after a reboot.

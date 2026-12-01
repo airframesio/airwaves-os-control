@@ -40,6 +40,7 @@ import {
   type AutoUpdateStatus,
   type XngRadiosResponse,
   type WriteSerialsRequest,
+  type SignalCheck,
 } from "@/lib/api";
 import { useManagerSocketState } from "./useManagerEvents";
 
@@ -205,6 +206,34 @@ export function useUpdateSdrDevice() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
       queryClient.invalidateQueries({ queryKey: ["config"] });
+    },
+  });
+}
+
+/** Latest signal (antenna) checks, by radio id. */
+export function useSignalChecks(enabled = true) {
+  return useQuery({
+    queryKey: ["hardware", "signal-checks"],
+    queryFn: async () => {
+      const { checks } = await hardwareApi.signalChecks();
+      return Object.fromEntries(checks.map((c) => [c.radio_id, c])) as Record<string, SignalCheck>;
+    },
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+/** Run a signal check on one radio; the result lands in useSignalChecks. */
+export function useRunSignalCheck() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => hardwareApi.signalCheck(id),
+    onSuccess: (check) => {
+      queryClient.setQueryData<Record<string, SignalCheck>>(["hardware", "signal-checks"], (prev) => ({
+        ...(prev ?? {}),
+        [check.radio_id]: check,
+      }));
     },
   });
 }
