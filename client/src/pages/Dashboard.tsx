@@ -21,6 +21,7 @@ import {
 import { useApiStatus } from "@/hooks/useApiStatus";
 import { useManagerEvents } from "@/hooks/useManagerEvents";
 import DemoBadge from "@/components/DemoBadge";
+import GuidedSetupCard from "@/components/setup/GuidedSetupCard";
 import { PageHeader, StatTile } from "@/components/PageHeader";
 
 type NodeRow = { id: string; name: string; ip: string; online: boolean; primary: boolean; lastSeen: string };
@@ -131,6 +132,8 @@ export default function Dashboard() {
           </>
         }
       />
+
+      <GuidedSetupCard enabled={apiAvailable && !demo} />
 
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTile

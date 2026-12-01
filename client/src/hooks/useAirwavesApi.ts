@@ -165,6 +165,17 @@ function sortXngRadios(data: XngRadiosResponse): XngRadiosResponse {
 }
 
 /** Write serials to RTL-SDRs (or, with dry_run, check them). */
+/** USB buses and their radios, for the setup wizard (newer managers). */
+export function useUsbBuses(enabled = true) {
+  return useQuery({
+    queryKey: ["hardware", "usb-buses"],
+    queryFn: hardwareApi.usbBuses,
+    enabled,
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
 export function useWriteSerials() {
   const queryClient = useQueryClient();
   return useMutation({
