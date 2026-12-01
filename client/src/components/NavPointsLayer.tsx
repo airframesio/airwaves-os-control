@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import { divIcon, type DivIcon } from "leaflet";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries } from "@tanstack/react-query";
 import {
   NAV_LABEL_MIN_ZOOM,
   NAV_POINTS_CREDIT,
   fetchNavPoints,
   formatLatLon,
   navFrequency,
-  navPointsQuery,
+  FIX_MIN_ZOOM,
+  navPointsQueries,
+  nearestLon,
   navSourcesLabel,
   navSymbolOf,
   navSymbolSvg,
@@ -115,29 +117,48 @@ export default function NavPointsLayer({ dark, onStatus }: { dark: boolean; onSt
     };
   }, [map]);
 
-  const url = navPointsQuery(view, view.zoom);
-  const query = useQuery({
-    queryKey: ["nav-points", url],
-    queryFn: ({ signal }) => fetchNavPoints(url!, signal),
-    enabled: !!url,
-    staleTime: 60 * 60_000,
-    gcTime: 30 * 60_000,
-    retry: 1,
-    placeholderData: keepPreviousData,
+  const urls = navPointsQueries(view, view.zoom);
+  const queries = useQueries({
+    queries: urls.map((url) => ({
+      queryKey: ["nav-points", url],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchNavPoints(url, signal),
+      staleTime: 60 * 60_000,
+      gcTime: 30 * 60_000,
+      retry: 1,
+      placeholderData: keepPreviousData,
+    })),
   });
 
-  const points = url ? (query.data?.points ?? []) : [];
+  const fixesShown = view.zoom >= FIX_MIN_ZOOM;
+  const centerLon = (view.west + view.east) / 2;
+  // While a new area loads, the last answer stands in: drop its fixes when
+  // zoomed out past where fixes show, so the map matches the panel.
+  const points = useMemo(() => {
+    const seen = new Set<string>();
+    const out: NavPoint[] = [];
+    for (const q of queries) {
+      for (const p of q.data?.points ?? []) {
+        if ((!fixesShown && p.kind !== "navaid") || seen.has(p.key)) continue;
+        seen.add(p.key);
+        out.push({ ...p, lon: nearestLon(p.lon, centerLon) });
+      }
+    }
+    return out;
+  }, [queries.map((q) => q.dataUpdatedAt).join(","), urls.join(" "), fixesShown, Math.round(centerLon / 360)]);
   const showLabels = view.zoom >= NAV_LABEL_MIN_ZOOM;
+  const fetching = queries.some((q) => q.isFetching);
+  const error = queries.some((q) => q.isError);
+  const truncated = queries.some((q) => q.data?.truncated);
 
   useEffect(() => {
     onStatus({
-      hint: !url ? "zoom" : !url.includes("kind=fix") ? "fixes" : null,
-      loading: query.isFetching,
-      error: query.isError,
-      truncated: !!url && !!query.data?.truncated,
+      hint: urls.length === 0 ? "zoom" : !fixesShown ? "fixes" : null,
+      loading: fetching,
+      error,
+      truncated: urls.length > 0 && truncated,
       count: points.length,
     });
-  }, [url, query.isFetching, query.isError, query.data, points.length, onStatus]);
+  }, [urls.length, fixesShown, fetching, error, truncated, points.length, onStatus]);
 
   // Navaids above fixes, so a VOR on top of a fix stays clickable.
   const ordered = useMemo(() => [...points].sort((a, b) => (a.kind === "navaid" ? 1 : 0) - (b.kind === "navaid" ? 1 : 0)), [points]);
@@ -150,7 +171,6 @@ export default function NavPointsLayer({ dark, onStatus }: { dark: boolean; onSt
           position={[p.lat, p.lon]}
           icon={navIcon(navSymbolOf(p), dark, showLabels ? p.ident : null)}
           zIndexOffset={-2000 + (p.kind === "navaid" ? 100 : 0)}
-          keyboard={false}
           title={`${p.ident} ${navTypeLabel(p)}${p.name ? `, ${p.name}` : ""}`}
         >
           <Popup closeButton={false} offset={[0, -6]} className="airwaves-nav-popup">

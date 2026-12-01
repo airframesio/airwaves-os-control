@@ -53,30 +53,47 @@ export interface NavPointsResponse {
 /** Types hidden even with the overlay on: test VORs, marker beacons, localizers. */
 const HIDDEN_TYPES = new Set(["vot", "marker", "localizer"]);
 
-/** What a map view asks for, or null when it is zoomed out too far for anything. */
-export function navPointsQuery(bounds: { west: number; south: number; east: number; north: number }, zoom: number): string | null {
-  if (zoom < NAVAID_MIN_ZOOM) return null;
+/**
+ * What a map view asks for: one request, or two when the view crosses the
+ * antimeridian. Empty when it is zoomed out too far for anything. Leaflet's
+ * bounds are not wrapped after panning around the world, so they are brought
+ * back into -180..180 first.
+ */
+export function navPointsQueries(bounds: { west: number; south: number; east: number; north: number }, zoom: number): string[] {
+  if (zoom < NAVAID_MIN_ZOOM) return [];
   // Pad the view and snap it to a grid, so small pans reuse the last answer.
   const step = zoom >= 10 ? 0.25 : zoom >= FIX_MIN_ZOOM ? 0.5 : 2;
   const padX = (bounds.east - bounds.west) * 0.15;
   const padY = (bounds.north - bounds.south) * 0.15;
   const snapDown = (v: number) => Math.floor(v / step) * step;
   const snapUp = (v: number) => Math.ceil(v / step) * step;
-  const west = Math.max(-180, snapDown(bounds.west - padX));
-  const east = Math.min(180, snapUp(bounds.east + padX));
+  const shift = 360 * Math.round((bounds.west + bounds.east) / 2 / 360);
+  let west = snapDown(bounds.west - shift - padX);
+  let east = snapUp(bounds.east - shift + padX);
+  if (east - west >= 360) {
+    west = -180;
+    east = 180;
+  }
   const south = Math.max(-90, snapDown(bounds.south - padY));
   const north = Math.min(90, snapUp(bounds.north + padY));
-  const params = new URLSearchParams({
-    bbox: [west, south, east, north].map((v) => +v.toFixed(2)).join(","),
-    kind: zoom >= FIX_MIN_ZOOM ? "fix,navaid" : "navaid",
-    limit: String(LIMIT),
+  const ranges: [number, number][] =
+    west < -180 ? [[west + 360, 180], [-180, east]] : east > 180 ? [[west, 180], [-180, east - 360]] : [[west, east]];
+  return ranges.map(([w, e]) => {
+    const params = new URLSearchParams({
+      bbox: [w, south, e, north].map((v) => +v.toFixed(2)).join(","),
+      kind: zoom >= FIX_MIN_ZOOM ? "fix,navaid" : "navaid",
+      limit: String(LIMIT),
+    });
+    if (zoom >= FIX_MIN_ZOOM) {
+      params.set("learned", "true");
+      params.set("min_seen", "2");
+    }
+    return `${NAV_POINTS_API}/fixes?${params}`;
   });
-  if (zoom >= FIX_MIN_ZOOM) {
-    params.set("learned", "true");
-    params.set("min_seen", "2");
-  }
-  return `${NAV_POINTS_API}/fixes?${params}`;
 }
+
+/** The longitude of the world copy nearest the map's center, so points draw where the user is looking. */
+export const nearestLon = (lon: number, centerLon: number) => lon + 360 * Math.round((centerLon - lon) / 360);
 
 export async function fetchNavPoints(url: string, signal?: AbortSignal): Promise<NavPointsResponse> {
   const res = await fetch(url, { signal, headers: { Accept: "application/json" } });
@@ -133,9 +150,10 @@ export function navFrequency(p: NavPoint): string | null {
 
 export function formatLatLon(lat: number, lon: number): string {
   const part = (v: number, pos: string, neg: string) => {
-    const a = Math.abs(v);
-    const d = Math.floor(a);
-    const m = (a - d) * 60;
+    // Round the total minutes first, so 37.999999 reads 38°00.00′, not 37°60.00′.
+    const total = Math.round(Math.abs(v) * 6000);
+    const d = Math.floor(total / 6000);
+    const m = (total % 6000) / 100;
     return `${d}°${m.toFixed(2).padStart(5, "0")}′${v >= 0 ? pos : neg}`;
   };
   return `${part(lat, "N", "S")} ${part(lon, "E", "W")}`;

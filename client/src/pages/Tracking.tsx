@@ -429,24 +429,20 @@ const isStatic = (v: any) => ["mesh", "iridium", "beacon"].includes(v.type) || A
 
 /** Under the Fixes and navaids switch: what is shown at this zoom, and a legend. */
 function NavPointsNote({ status, dark }: { status: NavPointsStatus | null; dark: boolean }) {
-  const message = !status
-    ? null
-    : status.error
-      ? "Couldn't load fixes and navaids. Check the device's internet connection."
-      : status.hint === "zoom"
-        ? `Zoom in to see navaids (zoom ${NAVAID_MIN_ZOOM} and closer).`
-        : status.hint === "fixes"
-          ? `Showing navaids. Zoom in for waypoints (zoom ${FIX_MIN_ZOOM} and closer).`
-          : status.truncated
-            ? "Showing the most important points here. Zoom in for all of them."
-            : null;
+  const messages: string[] = [];
+  if (status?.error) messages.push("Couldn't load fixes and navaids. Check the device's internet connection.");
+  else if (status?.hint === "zoom") messages.push(`Zoom in to see navaids (zoom ${NAVAID_MIN_ZOOM} and closer).`);
+  else {
+    if (status?.truncated) messages.push("Showing the most important points here. Zoom in for all of them.");
+    if (status?.hint === "fixes") messages.push(`Showing navaids. Zoom in for waypoints (zoom ${FIX_MIN_ZOOM} and closer).`);
+  }
   return (
     <div className="mx-1.5 mt-1 space-y-1.5 rounded-lg bg-muted/40 px-2 py-1.5 text-[11px] text-muted-foreground">
-      {message && (
-        <p className="flex gap-1.5">
-          <Info className="mt-px h-3 w-3 shrink-0" /> {message}
+      {messages.map((m) => (
+        <p key={m} className="flex gap-1.5">
+          <Info className="mt-px h-3 w-3 shrink-0" /> {m}
         </p>
-      )}
+      ))}
       <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
         {NAV_LEGEND.map((l) => (
           <span key={l.symbol} className="flex items-center gap-1">
