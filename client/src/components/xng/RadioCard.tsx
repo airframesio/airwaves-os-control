@@ -16,18 +16,27 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { ChevronDown, Info, Lock, Plus, Radio as RadioIcon, RotateCcw, X } from "lucide-react";
+import { ChevronDown, Info, Layers, Lock, Plus, Radio as RadioIcon, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { XngRadio } from "@/lib/api";
+import { radioCapture } from "@/lib/sdrCapabilities";
 import {
+  MAX_MODES_PER_RADIO,
   MODES,
   MODE_GROUPS,
   SDR_TYPE_LABELS,
+  canShare,
   channelProblem,
+  companionOptions,
   maxGain,
   modeInfo,
   normalizeMhz,
+  planModes,
+  radioFit,
+  type ExtraMode,
   type ModeId,
+  type ModeInfo,
+  type RadioFit,
   type RadioPlan,
 } from "./xngModel";
 
@@ -99,6 +108,255 @@ function Blocked({ radio }: { radio: XngRadio }) {
   );
 }
 
+/** A mode's channel presets and custom list. */
+function ChannelPicker({
+  info,
+  preset,
+  channels,
+  onChange,
+  compact,
+}: {
+  info: ModeInfo;
+  preset: string;
+  channels: string[];
+  onChange: (patch: { preset?: string; channels?: string[] }) => void;
+  compact?: boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  if (!((info.presets?.length ?? 0) > 0 || info.channelsRequired)) return null;
+  const problem = preset === "custom" ? channelProblem(info.id, channels) : null;
+  const pickPreset = (id: string) => {
+    if (id === "custom") {
+      onChange({ preset: "custom" });
+      return;
+    }
+    const p = info.presets?.find((x) => x.id === id);
+    onChange({ preset: id, channels: p?.channels ?? [] });
+  };
+  const addChannel = () => {
+    const mhz = normalizeMhz(draft);
+    if (!mhz || channels.includes(mhz)) return;
+    onChange({ preset: "custom", channels: [...channels, mhz].sort((a, b) => Number(a) - Number(b)) });
+    setDraft("");
+  };
+  const chip = (id: string, label: string) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => pickPreset(id)}
+      className={cn(
+        "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
+        compact && "px-3 py-1 text-xs",
+        preset === id ? "border-primary bg-primary/10 text-primary" : "border-border/70 text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="space-y-3">
+      {!compact && <div className="text-sm font-medium">Channels</div>}
+      {info.channelHint && <p className="text-sm text-muted-foreground">{info.channelHint}</p>}
+      <div className={cn("flex flex-wrap gap-2", info.channelsRequired && !info.presets?.length && "hidden")}>
+        {(info.presets ?? []).map((p) => chip(p.id, p.label))}
+        {info.custom && chip("custom", "Custom")}
+      </div>
+      {preset !== "custom" ? (
+        <p className={cn("text-sm text-muted-foreground", compact && "text-xs")}>
+          {info.presets?.find((p) => p.id === preset)?.hint ?? ""}
+          {channels.length > 0 && <span className="mt-1 block font-mono text-xs">{channels.join("  ")}</span>}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {channels.map((c) => (
+              <span
+                key={c}
+                className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/30 py-1 pl-2.5 pr-1 font-mono text-sm"
+              >
+                {c}
+                <button
+                  type="button"
+                  aria-label={`Remove ${c}`}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => onChange({ channels: channels.filter((x) => x !== c) })}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
+            {channels.length === 0 && (
+              <span className="text-sm text-muted-foreground">
+                {info.channelsRequired ? "No channels yet." : "No channels yet: xng uses its plan until you add some."}
+              </span>
+            )}
+          </div>
+          <div className="flex max-w-sm gap-2">
+            <Input
+              value={draft}
+              inputMode="decimal"
+              placeholder="Frequency in MHz"
+              aria-label={`Add a ${info.short} channel in MHz`}
+              onChange={(e) => setDraft(e.target.value.replace(/[^0-9.]/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addChannel();
+                }
+              }}
+            />
+            <Button type="button" variant="outline" onClick={addChannel} disabled={!normalizeMhz(draft)}>
+              <Plus className="mr-1 h-4 w-4" /> Add
+            </Button>
+          </div>
+          <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
+            {problem ?? `One radio hears ${info.short} channels within ${info.span ?? 1.9} MHz of each other.`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How much of the radio's capture its modes take. */
+function CaptureMeter({ fit, modelName }: { fit: RadioFit; modelName: string }) {
+  const pct = fit.usable > 0 ? Math.min(100, (fit.span / fit.usable) * 100) : 0;
+  return (
+    <div className="space-y-1.5" data-capture>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>
+          {fit.fits
+            ? `Uses ${fit.span.toFixed(1)} of ${fit.usable.toFixed(1)} MHz this ${modelName} captures at once`
+            : `Needs ${fit.span.toFixed(1)} MHz; one ${modelName} capture holds ${fit.usable.toFixed(1)} MHz`}
+        </span>
+        <span className="font-mono">
+          {fit.lo.toFixed(3)} to {fit.hi.toFixed(3)} MHz
+        </span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn("h-full rounded-full", fit.fits ? (pct > 85 ? "bg-amber-500" : "bg-primary") : "bg-destructive")}
+          style={{ width: `${fit.fits ? Math.max(pct, 4) : 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Other modes on the same radio: what's added and what would fit. */
+function SharedModes({
+  radio,
+  plan,
+  onChange,
+  sharedRadios,
+}: {
+  radio: XngRadio;
+  plan: RadioPlan;
+  onChange: (patch: Partial<RadioPlan>) => void;
+  sharedRadios: boolean;
+}) {
+  const capture = radioCapture(radio);
+  const fit = radioFit(radio, planModes(plan));
+  const options = companionOptions(radio, plan);
+  const full = plan.extra.length + 1 >= MAX_MODES_PER_RADIO;
+  const setExtra = (i: number, patch: Partial<ExtraMode>) =>
+    onChange({ extra: plan.extra.map((e, k) => (k === i ? { ...e, ...patch } : e)) });
+  const add = (mode: ModeId) =>
+    onChange({ extra: [...plan.extra, { mode, preset: "auto", channels: [] }] });
+  if (!canShare(plan.mode)) {
+    return (
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        {modeInfo(plan.mode)?.short} decodes this radio's whole capture, so it can't share the radio with another mode.
+      </p>
+    );
+  }
+  if (plan.extra.length === 0 && options.length === 0) return null;
+  return (
+    <div className="space-y-3 rounded-lg border border-dashed border-border/80 p-4" data-shared-modes>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <Layers className="h-4 w-4 text-muted-foreground" /> Also on this radio
+          </div>
+          <p className="mt-0.5 max-w-xl text-xs text-muted-foreground">
+            Modes whose channels sit close together can share one capture. Each extra mode costs some CPU.
+          </p>
+        </div>
+      </div>
+      {!sharedRadios && (
+        <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          This device's xng can only run one mode per radio. Update xng to share a radio.
+        </p>
+      )}
+      {plan.extra.map((e, i) => {
+        const m = modeInfo(e.mode);
+        if (!m) return null;
+        return (
+          <div key={e.mode} className="space-y-3 rounded-md bg-muted/30 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="whitespace-nowrap rounded-md bg-primary/10 px-2 py-0.5 font-medium text-primary">{m.label}</span>
+                <span className="whitespace-nowrap text-xs text-muted-foreground">{m.band}</span>
+                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", DESTINATION_TONE[m.destination])}>
+                  {DESTINATION_LABEL[m.destination]}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onChange({ extra: plan.extra.filter((_, k) => k !== i) })}
+                aria-label={`Remove ${m.label}`}
+              >
+                <X className="mr-1 h-3.5 w-3.5" /> Remove
+              </Button>
+            </div>
+            {e.mode === "airband" ? (
+              <p className="text-xs text-muted-foreground">You'll pick the ATC channels near you in a later step.</p>
+            ) : (
+              <ChannelPicker info={m} preset={e.preset} channels={e.channels} onChange={(patch) => setExtra(i, patch)} compact />
+            )}
+          </div>
+        );
+      })}
+      {plan.extra.length > 0 && <CaptureMeter fit={fit} modelName={capture.model_name} />}
+      {options.length > 0 && !full && (
+        <div className="flex flex-wrap gap-2">
+          {options.map((o) => {
+            const m = modeInfo(o.mode)!;
+            return (
+              <button
+                key={o.mode}
+                type="button"
+                disabled={!o.fit.fits}
+                onClick={() => add(o.mode)}
+                title={
+                  o.fit.fits
+                    ? undefined
+                    : `${m.short} needs ${o.fit.span.toFixed(1)} MHz with the other modes; this radio holds ${o.fit.usable.toFixed(1)} MHz`
+                }
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors",
+                  o.fit.fits
+                    ? o.suggested
+                      ? "border-primary/50 bg-primary/5 text-foreground hover:bg-primary/10"
+                      : "border-border/70 text-muted-foreground hover:text-foreground"
+                    : "cursor-not-allowed border-border/50 text-muted-foreground/60",
+                )}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {m.short}
+                {o.suggested && <span className="text-[11px] font-medium text-primary">Fits</span>}
+                {!o.fit.fits && <span className="text-[11px]">needs {o.fit.span.toFixed(1)} MHz</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export interface RadioCardProps {
   radio: XngRadio;
   plan: RadioPlan;
@@ -109,11 +367,21 @@ export interface RadioCardProps {
   /** Settings open; otherwise a one-line summary. */
   expanded: boolean;
   onExpand: (open: boolean) => void;
+  /** The device's xng can run several modes on one radio. */
+  sharedRadios?: boolean;
 }
 
-export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim, expanded, onExpand }: RadioCardProps) {
+export default function RadioCard({
+  radio,
+  plan,
+  onChange,
+  reclaimed,
+  onReclaim,
+  expanded,
+  onExpand,
+  sharedRadios = false,
+}: RadioCardProps) {
   const [confirming, setConfirming] = useState(false);
-  const [draft, setDraft] = useState("");
   const usable = radio.usage.state === "free" || radio.usage.state === "xng" || (radio.usage.state === "reclaimable" && reclaimed);
   const reclaimable = radio.usage.state === "reclaimable";
   const app = radio.usage.app_name || radio.usage.app_id || "the other app";
@@ -125,25 +393,16 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
   const [moreOpen, setShowMore] = useState(false);
   // The current mode stays in view even when it is one of the less common ones.
   const showMore = moreOpen || (!!info && moreGroups.has(info.group));
-  const problem = plan.preset === "custom" ? channelProblem(plan.mode, plan.channels) : null;
   const active = usable && plan.use;
 
   const pickMode = (mode: ModeId) =>
-    onChange({ mode, preset: modeInfo(mode)?.channelsRequired ? "custom" : "auto", channels: [] });
-  const pickPreset = (id: string) => {
-    if (id === "custom") {
-      onChange({ preset: "custom" });
-      return;
-    }
-    const p = info?.presets?.find((x) => x.id === id);
-    onChange({ preset: id, channels: p?.channels ?? [] });
-  };
-  const addChannel = () => {
-    const mhz = normalizeMhz(draft);
-    if (!mhz || plan.channels.includes(mhz)) return;
-    onChange({ preset: "custom", channels: [...plan.channels, mhz].sort((a, b) => Number(a) - Number(b)) });
-    setDraft("");
-  };
+    onChange({
+      mode,
+      preset: modeInfo(mode)?.channelsRequired ? "custom" : "auto",
+      channels: [],
+      // Extra modes stay unless the new mode can't share, or is one of them.
+      extra: canShare(mode) ? plan.extra.filter((e) => e.mode !== mode) : [],
+    });
 
   return (
     <div
@@ -223,7 +482,9 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
       {active && !expanded && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-md bg-primary/10 px-2.5 py-1 font-medium text-primary">{info?.label ?? plan.mode}</span>
+            <span className="rounded-md bg-primary/10 px-2.5 py-1 font-medium text-primary">
+              {[info?.label ?? plan.mode, ...plan.extra.map((e) => modeInfo(e.mode)?.short ?? e.mode)].join(" + ")}
+            </span>
             <span className="text-muted-foreground">
               {plan.mode === "airband"
                 ? "ATC channels in a later step"
@@ -332,103 +593,20 @@ export default function RadioCard({ radio, plan, onChange, reclaimed, onReclaim,
             )}
           </div>
 
-          {info && ((info.presets?.length ?? 0) > 0 || info.channelsRequired) && (
-            <div className="space-y-3">
-              <div className="text-sm font-medium">Channels</div>
-              {info.channelHint && <p className="text-sm text-muted-foreground">{info.channelHint}</p>}
-              <div className={cn("flex flex-wrap gap-2", info.channelsRequired && !info.presets?.length && "hidden")}>
-                {(info.presets ?? []).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => pickPreset(p.id)}
-                    className={cn(
-                      "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-                      plan.preset === p.id
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border/70 text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-                {info.custom && (
-                  <button
-                    type="button"
-                    onClick={() => pickPreset("custom")}
-                    className={cn(
-                      "rounded-full border px-3.5 py-1.5 text-sm transition-colors",
-                      plan.preset === "custom"
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-border/70 text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    Custom
-                  </button>
-                )}
-              </div>
-              {plan.preset !== "custom" ? (
-                <p className="text-sm text-muted-foreground">
-                  {info.presets?.find((p) => p.id === plan.preset)?.hint ?? ""}
-                  {plan.channels.length > 0 && (
-                    <span className="mt-1 block font-mono text-xs">{plan.channels.join("  ")}</span>
-                  )}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap gap-2">
-                    {plan.channels.map((c) => (
-                      <span
-                        key={c}
-                        className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/30 py-1 pl-2.5 pr-1 font-mono text-sm"
-                      >
-                        {c}
-                        <button
-                          type="button"
-                          aria-label={`Remove ${c}`}
-                          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          onClick={() => onChange({ channels: plan.channels.filter((x) => x !== c) })}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </span>
-                    ))}
-                    {plan.channels.length === 0 && (
-                      <span className="text-sm text-muted-foreground">
-                        {info.channelsRequired ? "No channels yet." : "No channels yet: xng uses its plan until you add some."}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex max-w-sm gap-2">
-                    <Input
-                      value={draft}
-                      inputMode="decimal"
-                      placeholder="Frequency in MHz"
-                      aria-label="Add a channel in MHz"
-                      onChange={(e) => setDraft(e.target.value.replace(/[^0-9.]/g, ""))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addChannel();
-                        }
-                      }}
-                    />
-                    <Button type="button" variant="outline" onClick={addChannel} disabled={!normalizeMhz(draft)}>
-                      <Plus className="mr-1 h-4 w-4" /> Add
-                    </Button>
-                  </div>
-                  <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-                    {problem ??
-                      `One radio hears channels within ${info.span ?? 1.9} MHz of each other.`}
-                  </p>
-                </div>
-              )}
-            </div>
+          {info && (
+            <ChannelPicker
+              info={info}
+              preset={plan.preset}
+              channels={plan.channels}
+              onChange={(patch) => onChange(patch)}
+            />
           )}
 
           {plan.mode === "airband" && (
             <p className="text-sm text-muted-foreground">You'll pick the ATC channels near you in a later step.</p>
           )}
+
+          <SharedModes radio={radio} plan={plan} onChange={onChange} sharedRadios={sharedRadios} />
 
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
