@@ -303,7 +303,7 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
             </CheckRow>
             {quiet.length > 0 && (
               <CheckRow state="warn" title={`${quiet.length} radio${quiet.length === 1 ? " hears" : "s hear"} nothing`}>
-                {listJoin(quiet.map((r) => r.name))}: only noise on FM, aviation data and ADS-B. Check the antenna and its cable.
+                {listJoin(quiet.map((r) => r.name))}: nothing but noise where they were checked. Check the antenna and its cable.
               </CheckRow>
             )}
             {quiet.length === 0 && heard.length > 0 && (
