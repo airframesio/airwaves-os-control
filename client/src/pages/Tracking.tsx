@@ -62,6 +62,8 @@ import { useTracking } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
 import BasemapLayer from "@/components/BasemapLayer";
+import NavPointsLayer, { type NavPointsStatus } from "@/components/NavPointsLayer";
+import { FIX_MIN_ZOOM, NAV_LEGEND, NAVAID_MIN_ZOOM, navSymbolSvg } from "@/lib/navPoints";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { demoExtraVehicles } from "@/lib/demoTracking";
 import { loadExternalFeeds, parseAircraftJson } from "@/lib/externalFeeds";
@@ -277,6 +279,7 @@ const OVERLAY_ROWS: { overlay: Overlay; label: string; hint: string }[] = [
   { overlay: "outline", label: "Range outline", hint: "The farthest position heard in each direction" },
   { overlay: "daynight", label: "Day and night", hint: "Shades the side of the earth in darkness" },
   { overlay: "seamarks", label: "Sea marks", hint: "Buoys, lights and harbors from OpenSeaMap" },
+  { overlay: "navpoints", label: "Fixes and navaids", hint: "VORs, NDBs and waypoints from FAA NASR and OurAirports. Not for navigation" },
 ];
 
 // ── Map helpers ──────────────────────────────────────────────────────────────
@@ -424,6 +427,39 @@ const DETAIL_LABELS: Record<string, string> = {
 /** True for things that don't move, which have no speed or heading worth showing. */
 const isStatic = (v: any) => ["mesh", "iridium", "beacon"].includes(v.type) || AIDS.includes(v.type === "ship" ? marineKeyOf(v) : "unknown");
 
+/** Under the Fixes and navaids switch: what is shown at this zoom, and a legend. */
+function NavPointsNote({ status, dark }: { status: NavPointsStatus | null; dark: boolean }) {
+  const message = !status
+    ? null
+    : status.error
+      ? "Couldn't load fixes and navaids. Check the device's internet connection."
+      : status.hint === "zoom"
+        ? `Zoom in to see navaids (zoom ${NAVAID_MIN_ZOOM} and closer).`
+        : status.hint === "fixes"
+          ? `Showing navaids. Zoom in for waypoints (zoom ${FIX_MIN_ZOOM} and closer).`
+          : status.truncated
+            ? "Showing the most important points here. Zoom in for all of them."
+            : null;
+  return (
+    <div className="mx-1.5 mt-1 space-y-1.5 rounded-lg bg-muted/40 px-2 py-1.5 text-[11px] text-muted-foreground">
+      {message && (
+        <p className="flex gap-1.5">
+          <Info className="mt-px h-3 w-3 shrink-0" /> {message}
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+        {NAV_LEGEND.map((l) => (
+          <span key={l.symbol} className="flex items-center gap-1">
+            <img src={`data:image/svg+xml;utf8,${encodeURIComponent(navSymbolSvg(l.symbol, dark))}`} width={14} height={14} alt="" />
+            <span className="truncate">{l.label}</span>
+          </span>
+        ))}
+      </div>
+      <p className="text-[10px]">FAA NASR and OurAirports. Not for navigation.</p>
+    </div>
+  );
+}
+
 // ── The page ─────────────────────────────────────────────────────────────────
 
 export default function Tracking() {
@@ -456,6 +492,7 @@ export default function Tracking() {
   const setData = (layer: DataLayer, on: boolean) => setLayers((l) => ({ ...l, data: { ...l.data, [layer]: on } }));
   const setOverlay = (overlay: Overlay, on: boolean) => setLayers((l) => ({ ...l, overlays: { ...l.overlays, [overlay]: on } }));
   const setBasemap = (basemap: BasemapId) => setLayers((l) => ({ ...l, basemap }));
+  const [navStatus, setNavStatus] = useState<NavPointsStatus | null>(null);
 
   // The day and night shading moves slowly: once a minute is plenty.
   useEffect(() => {
@@ -762,6 +799,16 @@ export default function Tracking() {
         }
         .airwaves-map-icon, .airwaves-map-label { background: transparent; border: none; }
         .airwaves-map-label { pointer-events: none; }
+        .airwaves-nav-icon { background: transparent; border: none; }
+        .airwaves-nav-popup .leaflet-popup-content-wrapper {
+          background: hsl(var(--popover));
+          color: hsl(var(--popover-foreground));
+          border: 1px solid hsl(var(--border) / 0.6);
+          border-radius: 0.6rem;
+          box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+        }
+        .airwaves-nav-popup .leaflet-popup-content { margin: 10px 12px; }
+        .airwaves-nav-popup .leaflet-popup-tip { background: hsl(var(--popover)); }
       `}</style>
 
       {/* Layers panel */}
@@ -843,6 +890,7 @@ export default function Tracking() {
                   </label>
                 ))}
               </div>
+              {layers.overlays.navpoints && <NavPointsNote status={navStatus} dark={isDark} />}
               {!station && (
                 <p className="mt-1 flex gap-1.5 px-1.5 text-[11px] text-muted-foreground">
                   <Info className="mt-px h-3 w-3 shrink-0" /> Set the station location in Settings for the station, range rings and range outline.
@@ -891,6 +939,8 @@ export default function Tracking() {
           />
           <BasemapLayer basemap={basemap} />
           {layers.overlays.seamarks && <TileLayer url={SEAMARKS.url} attribution={SEAMARKS.attribution} maxZoom={20} maxNativeZoom={18} />}
+
+          {layers.overlays.navpoints && <NavPointsLayer dark={basemap.dark} onStatus={setNavStatus} />}
 
           {layers.overlays.daynight && (
             <Polygon positions={night} interactive={false} pathOptions={{ stroke: false, fillColor: "#020617", fillOpacity: basemap.dark ? 0.35 : 0.18 }} />

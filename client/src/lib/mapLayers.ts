@@ -127,7 +127,7 @@ export function basemapFor(id: BasemapId, darkTheme: boolean): Basemap {
 /** A kind of thing on the map, with its own row in the layers panel. */
 export type DataLayer = "aircraft" | "vessels" | "aids" | "sondes" | "beacons" | "mesh" | "iridium" | "external";
 
-export type Overlay = "trails" | "labels" | "station" | "rings" | "outline" | "daynight" | "seamarks";
+export type Overlay = "trails" | "labels" | "station" | "rings" | "outline" | "daynight" | "seamarks" | "navpoints";
 
 export interface MapLayerSettings {
   basemap: BasemapId;
@@ -138,7 +138,7 @@ export interface MapLayerSettings {
 export const DEFAULT_LAYERS: MapLayerSettings = {
   basemap: "auto",
   data: { aircraft: true, vessels: true, aids: true, sondes: true, beacons: true, mesh: true, iridium: true, external: true },
-  overlays: { trails: false, labels: false, station: true, rings: true, outline: false, daynight: false, seamarks: false },
+  overlays: { trails: false, labels: false, station: true, rings: true, outline: false, daynight: false, seamarks: false, navpoints: false },
 };
 
 const LAYERS_KEY = "airwaves.map.layers";
