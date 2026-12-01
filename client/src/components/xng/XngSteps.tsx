@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type React from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,8 @@ import RadioCard from "./RadioCard";
 import SerialWizard from "@/components/radios/SerialWizard";
 import { sharedSerials } from "@/lib/radioOrder";
 import type { XngSetup } from "./useXngSetup";
-import { SDR_TYPE_LABELS, isUsable, modeInfo } from "./xngModel";
+import { SDR_TYPE_LABELS, isUsable, modeInfo, planModes, radioFit } from "./xngModel";
+import { USABLE_FRACTION, USB2_BUDGET_MBPS, radioCapture, usbMBps } from "@/lib/sdrCapabilities";
 
 function Section({
   title,
@@ -73,12 +74,78 @@ function ToggleRow({
   );
 }
 
+/**
+ * What the chosen radios ask of the USB buses and the CPU, with a note when
+ * it is more than the host is likely to keep up with.
+ */
+function ResourceNotes({ setup }: { setup: XngSetup }) {
+  const load = useMemo(() => {
+    const buses = new Map<string, { mbps: number; radios: string[] }>();
+    let channels = 0;
+    let modes = 0;
+    for (const r of setup.active) {
+      const p = setup.plans[r.id];
+      if (!p) continue;
+      const all = planModes(p);
+      modes += all.length;
+      // Plan modes on automatic: about four channels each.
+      channels += all.reduce(
+        (n, m) => n + (m.channels.length || (m.mode === "airband" ? 0 : modeInfo(m.mode)?.wideband ? 1 : 4)),
+        0,
+      );
+      const fit = all.length > 1 ? radioFit(r, all) : null;
+      const cap = radioCapture(r);
+      // One mode runs near 2.4 MS/s (an RTL-SDR's usual rate); shared
+      // captures as wide as their span needs.
+      const rate = Math.min(cap.max_rate_msps, Math.max(fit ? fit.span / USABLE_FRACTION : 0, Math.min(2.4, cap.max_rate_msps)));
+      const bus = (r.usb_port ?? r.usb ?? "?").split(/[-/ ]/)[0] || "?";
+      const b = buses.get(bus) ?? { mbps: 0, radios: [] };
+      b.mbps += usbMBps(r, rate);
+      b.radios.push(r.name);
+      buses.set(bus, b);
+    }
+    return { buses: Array.from(buses.entries()), channels, modes };
+  }, [setup.active, setup.plans]);
+  const host = setup.host;
+  const notes: string[] = [];
+  for (const [bus, b] of load.buses) {
+    if (b.mbps > USB2_BUDGET_MBPS)
+      notes.push(
+        `USB bus ${bus} would carry about ${Math.round(b.mbps)} MB/s from ${b.radios.length} radios; a USB 2.0 controller moves about ${USB2_BUDGET_MBPS} MB/s. Move a radio to another port or controller, or run fewer wide captures.`,
+      );
+  }
+  // xng plans about four channels per core per radio; past six per core
+  // across the whole box, decoders start to fall behind.
+  if (host && load.channels > host.cpus * 6)
+    notes.push(
+      `About ${load.channels} channels across ${load.modes} modes is a lot for ${host.cpus} CPU cores; decoders that fall behind miss messages. Drop a mode or use fewer channels.`,
+    );
+  if (host && host.memory_mb > 0 && host.memory_mb < 1024 && load.modes > 4)
+    notes.push(`This device has ${host.memory_mb} MB of memory; ${load.modes} modes may not fit.`);
+  if (host?.usbfs_memory_mb && host.usbfs_memory_mb < 64 && setup.active.length > 3)
+    notes.push(
+      `The kernel's USB buffer limit is ${host.usbfs_memory_mb} MB, which ${setup.active.length} radios outgrow. Restart the device to apply Airwaves OS's higher limit.`,
+    );
+  if (notes.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm" data-resource-notes>
+      {notes.map((n) => (
+        <div key={n} className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <span className="text-muted-foreground">{n}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Step 1: every radio, who has it, and what xng should do with it. */
 export function RadiosStep({ setup }: { setup: XngSetup }) {
   const { radios } = setup;
-  // One radio's settings open at a time; the first selected one to start.
+  // One radio's settings open at a time. The first setup opens the first
+  // selected radio; once xng is set up they all start closed.
   const [open, setOpen] = useState<string | null | undefined>(undefined);
-  const expandedId = open === undefined ? setup.active[0]?.id ?? null : open;
+  const expandedId = open === undefined ? (setup.installed ? null : setup.active[0]?.id ?? null) : open;
   const ready = radios.filter(isUsable);
   const others = radios.filter((r) => !isUsable(r));
   const reclaimable = radios.filter((r) => r.usage.state === "reclaimable").length;
@@ -98,6 +165,7 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
         onReclaim={(take) => setup.setReclaim(r.id, take)}
         expanded={expandedId === r.id}
         onExpand={(v) => setOpen(v ? r.id : null)}
+        sharedRadios={setup.sharedRadios}
       />
     );
 
@@ -114,8 +182,9 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
       }
       description={
         <>
-          xng runs one decoder per radio, all in one app. Each radio gets a suggested mode that suits its hardware;
-          change it to whatever your antenna is best at.
+          xng decodes every radio in one app. Each radio gets a suggested mode that suits its hardware; change it to
+          whatever your antenna is best at. A wide radio can also run modes whose channels sit close together, like
+          ACARS and VDL2 on an Airspy R2.
           {reclaimable > 0 &&
             ` ${reclaimable === 1 ? "One radio belongs" : `${reclaimable} radios belong`} to an app that isn't using it; xng can take it over.`}
         </>
@@ -153,6 +222,7 @@ export function RadiosStep({ setup }: { setup: XngSetup }) {
               </Button>
             </div>
           )}
+          <ResourceNotes setup={setup} />
           {ready.map(card)}
           {setup.absent.length > 0 && (
             <div className="space-y-2 rounded-xl border border-dashed border-border/70 p-4">
@@ -320,8 +390,8 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
         title="Pick ATC channels"
         description={
           setup.airbandRadios.length > 1
-            ? `Choose the tower, approach and other channels near you. They are shared out across your ${setup.airbandRadios.length} airband radios; each hears channels within 2 MHz of each other.`
-            : "Choose the tower, approach and other channels near you. One radio hears channels within 2 MHz of each other; set more radios to airband to cover more of the band."
+            ? `Choose the tower, approach and other channels near you. They are shared out across your ${setup.airbandRadios.length} airband radios; each hears a slice of the band (${setup.airbandRadios.map((r) => `${r.name} ${r.spanMhz.toFixed(1)} MHz`).join(", ")}).`
+            : `Choose the tower, approach and other channels near you. ${setup.airbandRadios[0]?.name ?? "This radio"} hears channels within ${(setup.airbandRadios[0]?.spanMhz ?? 2).toFixed(1)} MHz of each other; set more radios to airband to cover more of the band.`
         }
       >
         <AirbandChannels
@@ -395,7 +465,9 @@ export function ReviewStep({ setup }: { setup: XngSetup }) {
                   </div>
                 </div>
                 <div className="text-right text-sm">
-                  <div className="font-medium">{m?.label ?? p.mode}</div>
+                  <div className="font-medium">
+                    {[m?.label ?? p.mode, ...p.extra.map((e) => modeInfo(e.mode)?.short ?? e.mode)].join(" + ")}
+                  </div>
                   <div className="text-muted-foreground">
                     {p.mode === "airband"
                       ? airbandSummary(setup.airbandShares[r.id] ?? [])
