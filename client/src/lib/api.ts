@@ -404,7 +404,7 @@ export interface XngRadio {
   /** The radio's model and capture width (manager SDR catalog). */
   capture?: XngRadioCapture;
   suggested_mode?: string;
-  current?: { mode: string; gain?: number; channels: string[] };
+  current?: { mode: string; gain?: number; channels: string[]; extra?: { mode: string; channels: string[] }[] };
   usage: XngRadioUsage;
 }
 
@@ -412,6 +412,10 @@ export interface XngRadiosResponse {
   radios: XngRadio[];
   installed: boolean;
   counting_minutes: number;
+  /** The host's resources (newer managers). */
+  host?: { cpus: number; memory_mb: number; usbfs_memory_mb?: number };
+  /** The xng image can run several modes on one radio (newer managers). */
+  shared_radios?: boolean;
 }
 
 export const hardwareApi = {

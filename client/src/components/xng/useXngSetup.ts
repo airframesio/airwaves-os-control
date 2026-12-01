@@ -19,6 +19,9 @@ import {
   initialPlan,
   isTrue,
   isUsable,
+  modeInfo,
+  radioFit,
+  planModes,
   recordedXngEnv,
   type RadioPlan,
 } from "./xngModel";
@@ -48,11 +51,15 @@ export function useXngSetup(enabled = true) {
   });
 
   // Sample radios only in demo builds, and only when no manager answers.
+  // (sharedRadios / host are read from the response below.)
   const demo = demoOnly || (demoModeEnabled && radiosQuery.isError);
   const response = demo ? DEMO_XNG_RADIOS : radiosQuery.data;
   const radios: XngRadio[] = useMemo(() => sortRadios(response?.radios ?? []), [response]);
   const recorded = useMemo(() => recordedXngEnv(config?.apps), [config?.apps]);
   const installed = !!response?.installed || Object.keys(recorded).length > 0;
+  // Older managers say nothing: they predate shared radios.
+  const sharedRadios = response?.shared_radios ?? false;
+  const host = response?.host ?? null;
 
   const [plans, setPlans] = useState<Record<string, RadioPlan>>({});
   const [reclaimed, setReclaimed] = useState<Record<string, boolean>>({});
@@ -146,7 +153,7 @@ export function useXngSetup(enabled = true) {
   // In the manager's order for sharing out channels: by key, byte order
   // (xng::assign_airband).
   const airbandRadios = active
-    .filter((r) => plans[r.id]?.mode === "airband")
+    .filter((r) => planModes(plans[r.id]).some((m) => m.mode === "airband"))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const location = useMemo(() => {
     const st = config?.station;
@@ -200,6 +207,20 @@ export function useXngSetup(enabled = true) {
         const why = channelProblem(p.mode, p.channels);
         if (why) return `${r.name}: ${why}`;
       }
+      for (const e of p.extra) {
+        if (e.preset === "custom") {
+          const why = channelProblem(e.mode, e.channels);
+          if (why) return `${r.name}: ${why}`;
+        }
+      }
+      if (p.extra.length) {
+        const fit = radioFit(r, planModes(p));
+        if (!fit.fits)
+          return `${r.name}: ${planModes(p)
+            .map((m) => modeInfo(m.mode)?.short ?? m.mode)
+            .join(" + ")} need ${fit.span.toFixed(1)} MHz; this radio holds ${fit.usable.toFixed(1)} MHz.`;
+        if (!sharedRadios) return `${r.name}: several modes on one radio needs a newer xng. Update xng first.`;
+      }
     }
     return null;
   })();
@@ -222,6 +243,8 @@ export function useXngSetup(enabled = true) {
     radios,
     radiosQuery,
     installed,
+    sharedRadios,
+    host,
     absent,
     forget,
     configFailed,

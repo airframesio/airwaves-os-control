@@ -5,6 +5,7 @@
  * (airwaves-manager src/xng.rs).
  */
 import type { XngRadio } from "@/lib/api";
+import { radioCapture } from "@/lib/sdrCapabilities";
 
 export type ModeId =
   | "acars"
@@ -484,6 +485,14 @@ export const MODES: ModeInfo[] = [
 export const modeInfo = (id: string | null | undefined): ModeInfo | undefined =>
   MODES.find((m) => m.id === id);
 
+/** Another mode sharing a radio's capture. */
+export interface ExtraMode {
+  mode: ModeId;
+  /** "auto", a preset id, or "custom". */
+  preset: string;
+  channels: string[];
+}
+
 /** What the user chose for one radio. */
 export interface RadioPlan {
   use: boolean;
@@ -493,6 +502,158 @@ export interface RadioPlan {
   channels: string[];
   /** dB, or null for automatic gain. */
   gain: number | null;
+  /** More modes on the same radio, when they fit its capture. */
+  extra: ExtraMode[];
+}
+
+/** Most modes one radio runs at once (the manager's MAX_MODES_PER_RADIO). */
+export const MAX_MODES_PER_RADIO = 4;
+
+/**
+ * Where each mode's channels sit (MHz), as the manager plans them
+ * (airwaves-manager xng.rs mode_band_mhz). Narrower than ModeInfo.range,
+ * which is where custom channels may go.
+ */
+export const MODE_BAND: Partial<Record<ModeId, [number, number]>> = {
+  airband: [118, 137],
+  acars: [129, 132],
+  vdl2: [136.6, 137],
+  hfdl: [2.9, 22],
+  ais: [161.9, 162.1],
+  iridium: [1616, 1627],
+  "std-c": [1537, 1542],
+  sonde: [400, 406],
+  aero: [1525, 1559],
+  "ads-l": [868, 868.6],
+  vdes: [161.9, 162.1],
+  dsc: [2.1, 16.9],
+  navtex: [0.49, 0.52],
+  sarsat: [406, 406.1],
+  vor: [108, 118],
+  ils: [108.1, 335.4],
+  dme: [962, 1213],
+  aprs: [144.3, 146],
+  meshtastic: [863, 928],
+  meshcore: [863, 928],
+  pocsag: [138, 932],
+  flex: [929, 932],
+  eot: [452.9, 458],
+  atcs: [896, 936],
+  time: [2.5, 20],
+};
+
+/**
+ * Pairs that often share a radio, best first: suggested on the radio when
+ * they fit its capture.
+ */
+export const GOOD_COMPANIONS: Partial<Record<ModeId, ModeId[]>> = {
+  acars: ["vdl2", "airband"],
+  vdl2: ["acars", "airband"],
+  airband: ["acars", "vdl2"],
+  ais: ["vdes"],
+  vdes: ["ais"],
+  sonde: ["sarsat"],
+  sarsat: ["sonde"],
+  "ads-l": ["meshtastic", "meshcore"],
+  meshtastic: ["meshcore", "ads-l"],
+  meshcore: ["meshtastic", "ads-l"],
+  aero: ["std-c"],
+  "std-c": ["aero"],
+  pocsag: ["flex"],
+  flex: ["pocsag"],
+  hfdl: ["dsc", "time"],
+};
+
+/** Modes that can share a capture: not whole-capture ones. */
+export const canShare = (mode: ModeId) => !modeInfo(mode)?.wideband;
+
+export interface RadioFit {
+  /** Lowest and highest frequency the radio needs (MHz). */
+  lo: number;
+  hi: number;
+  span: number;
+  usable: number;
+  fits: boolean;
+}
+
+type ModeChannels = { mode: ModeId; channels: string[] };
+
+/**
+ * Where a mode's channels will sit: its own, else (plan modes) the part of
+ * its band nearest `near`, as xng picks them. Airband before its channels
+ * are picked takes no room yet.
+ */
+function extent(
+  m: ModeChannels,
+  near: number | null,
+  airband: string[] = [],
+  room: { lo: number; hi: number; usable: number } | null = null,
+): [number, number] | null {
+  const listed = (m.mode === "airband" ? airband : m.channels).map(Number).filter(Number.isFinite);
+  if (listed.length) return [Math.min(...listed), Math.max(...listed)];
+  // Airband before its channels are picked: it needs about 1 MHz of ATC
+  // channels beside the other modes, and only inside the airband.
+  if (m.mode === "airband") {
+    if (!room) return null;
+    if (room.hi < 118 || room.lo > 137) return [Math.min(room.lo, 136), Math.max(room.hi, 119)];
+    return [room.lo, room.hi + 1];
+  }
+  const band = MODE_BAND[m.mode];
+  if (!band) return null;
+  const [lo, hi] = band;
+  const own = Math.min(hi - lo, modeInfo(m.mode)?.span ?? 1.9);
+  if (near != null && room) {
+    // xng takes every plan channel that fits: the whole band when it does.
+    if (Math.max(room.hi, hi) - Math.min(room.lo, lo) <= room.usable + 1e-9) return [lo, hi];
+    const p = Math.min(hi, Math.max(lo, near));
+    return [p, p];
+  }
+  return [lo, lo + own];
+}
+
+/**
+ * How much of the radio's capture the plan's modes take (mirrors the
+ * manager's check_shared_fit). `airband` is this radio's airband share.
+ */
+export function radioFit(radio: XngRadio, modes: ModeChannels[], airband: string[] = []): RadioFit {
+  const usable = radioCapture(radio).usable_mhz;
+  const hasOwn = (m: ModeChannels) => (m.mode === "airband" ? airband.length > 0 : m.channels.length > 0);
+  const ordered = [...modes.filter(hasOwn), ...modes.filter((m) => !hasOwn(m))];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const m of ordered) {
+    const placed = Number.isFinite(lo);
+    const e = extent(m, placed ? (lo + hi) / 2 : null, airband, placed ? { lo, hi, usable } : null);
+    if (!e) continue;
+    lo = Math.min(lo, e[0]);
+    hi = Math.max(hi, e[1]);
+  }
+  if (!Number.isFinite(lo)) return { lo: 0, hi: 0, span: 0, usable, fits: true };
+  const span = hi - lo;
+  return { lo, hi, span, usable, fits: span <= usable + 1e-9 };
+}
+
+/** Every mode a plan runs on its radio, first mode first. */
+export const planModes = (p: RadioPlan): ModeChannels[] => [
+  { mode: p.mode, channels: p.channels },
+  ...p.extra.map((e) => ({ mode: e.mode, channels: e.channels })),
+];
+
+/**
+ * Modes that could join the plan on this radio, with whether they fit:
+ * supported, able to share, not already there. Good companions first.
+ */
+export function companionOptions(radio: XngRadio, p: RadioPlan): { mode: ModeId; fit: RadioFit; suggested: boolean }[] {
+  const have = new Set(planModes(p).map((m) => m.mode));
+  if (!canShare(p.mode)) return [];
+  const good = new Set(planModes(p).flatMap((m) => GOOD_COMPANIONS[m.mode] ?? []));
+  return MODES.filter((m) => radio.modes.includes(m.id) && canShare(m.id) && !have.has(m.id) && !m.channelsRequired)
+    .map((m) => {
+      const fit = radioFit(radio, [...planModes(p), { mode: m.id, channels: [] }]);
+      return { mode: m.id, fit, suggested: good.has(m.id) && fit.fits };
+    })
+    .filter((o) => o.fit.fits || good.has(o.mode))
+    .sort((a, b) => Number(b.suggested) - Number(a.suggested) || Number(b.fit.fits) - Number(a.fit.fits));
 }
 
 export const SDR_TYPE_LABELS: Record<string, string> = {
@@ -534,6 +695,11 @@ export function initialPlan(r: XngRadio): RadioPlan {
     preset: presetFor(mode, channels),
     channels,
     gain: current?.gain ?? null,
+    extra: (current?.extra ?? []).map((e) => ({
+      mode: e.mode as ModeId,
+      preset: presetFor(e.mode as ModeId, e.channels),
+      channels: e.channels,
+    })),
   };
 }
 
@@ -598,9 +764,14 @@ export function buildRadioEnv(
       if (r.usage.state !== "reclaimable") modes.push(`${r.key}=off`);
       continue;
     }
-    modes.push(`${r.key}=${p.mode}${p.gain != null ? `@${Number(p.gain.toFixed(1))}` : ""}`);
+    const extra = canShare(p.mode) ? p.extra.filter((e) => e.mode !== p.mode) : [];
+    const joined = [p.mode, ...extra.map((e) => e.mode)].join("+");
+    modes.push(`${r.key}=${joined}${p.gain != null ? `@${Number(p.gain.toFixed(1))}` : ""}`);
     if (p.channels.length && p.mode !== "airband" && !modeInfo(p.mode)?.wideband) {
       lists.push(`${r.key}=${p.channels.join("/")}`);
+    }
+    for (const e of extra) {
+      if (e.channels.length && e.mode !== "airband") lists.push(`${r.key}+${e.mode}=${e.channels.join("/")}`);
     }
   }
   const keep = (raw: string | undefined) =>
@@ -608,7 +779,7 @@ export function buildRadioEnv(
       .split(/[,\n]/)
       .map((s) => s.trim())
       .filter((s) => {
-        const key = s.split("=")[0].trim();
+        const key = s.split("=")[0].trim().split("+")[0];
         return s && !present.has(key) && !forgotten.includes(key);
       });
   return {
