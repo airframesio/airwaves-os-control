@@ -367,12 +367,15 @@ function MapEvents({ setZoom }: { setZoom: (z: number) => void }) {
   return null;
 }
 
-const labelIcon = (text: string, dark: boolean) =>
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A text label starting `gap` pixels right of its point (beside an icon of twice that width). */
+const labelIcon = (text: string, dark: boolean, gap = 4) =>
   divIcon({
-    html: `<span style="font:600 10px/1 var(--font-mono, ui-monospace, monospace);color:${dark ? "#e2e8f0" : "#334155"};text-shadow:0 0 3px ${dark ? "#0f172a" : "#fff"},0 0 3px ${dark ? "#0f172a" : "#fff"};white-space:nowrap">${text}</span>`,
+    html: `<span style="font:600 10px/1 var(--font-mono, ui-monospace, monospace);color:${dark ? "#e2e8f0" : "#334155"};text-shadow:0 0 3px ${dark ? "#0f172a" : "#fff"},0 0 3px ${dark ? "#0f172a" : "#fff"};white-space:nowrap">${escapeHtml(text)}</span>`,
     className: "airwaves-map-label",
     iconSize: [60, 12],
-    iconAnchor: [-4, 6],
+    iconAnchor: [-gap, 6],
   });
 
 const stationIcon = divIcon({
@@ -847,14 +850,14 @@ export default function Tracking() {
               )}
 
               <h2 className="px-1 pb-1.5 pt-3 text-[11px] font-medium text-muted-foreground">Basemap</h2>
-              <div className="grid grid-cols-3 gap-1">
-                {([{ id: "auto", label: "Auto" }, ...BASEMAPS] as { id: BasemapId; label: string }[]).map((b) => (
+              <div className="grid grid-cols-4 gap-1">
+                {([{ id: "auto", label: "Auto", hint: "Dark or light, following the theme" }, ...BASEMAPS] as { id: BasemapId; label: string; hint: string }[]).map((b) => (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => setBasemap(b.id)}
                     aria-pressed={layers.basemap === b.id}
-                    title={b.id === "auto" ? "Dark or light, following the theme" : undefined}
+                    title={b.hint}
                     className={cn(
                       "rounded-md border px-1.5 py-1 text-[11px] transition-colors",
                       layers.basemap === b.id
@@ -943,7 +946,7 @@ export default function Tracking() {
           {layers.overlays.labels &&
             zoom >= 7 &&
             visibleVehicles.map((v) => (
-              <Marker key={`label-${v.id}`} position={[v.lat, v.lng]} icon={labelIcon(String(v.callsign ?? v.id).trim(), basemap.dark)} interactive={false} />
+              <Marker key={`label-${v.id}`} position={[v.lat, v.lng]} icon={labelIcon(String(v.callsign ?? v.id).trim(), basemap.dark, Math.round(iconPx(iconSpecOf(v, false), zoom, v.lat) / 2) + 2)} interactive={false} />
             ))}
 
           {visibleVehicles.map((v) => {

@@ -4,76 +4,111 @@
 
 // ── Basemaps ─────────────────────────────────────────────────────────────────
 
-export type BasemapId = "auto" | "dark" | "light" | "streets" | "satellite" | "terrain";
+export type BasemapId = "auto" | "dark" | "light" | "streets" | "satellite" | "terrain" | "radar";
+
+/** Raster tiles drawn instead of the vector style when MapLibre can't run or the style fails. */
+export interface RasterTiles {
+  url: string;
+  attribution: string;
+  subdomains?: string;
+  maxNativeZoom?: number;
+  /** CSS filter on the tiles, so the fallback keeps the basemap's look. */
+  filter?: string;
+}
 
 export interface Basemap {
   id: Exclude<BasemapId, "auto">;
   label: string;
-  /** Raster tile URL template, for raster basemaps. */
-  url?: string;
-  /** MapLibre style URL, for vector basemaps (drawn by maplibre-gl). */
-  style?: string;
-  attribution: string;
-  subdomains?: string;
-  maxNativeZoom?: number;
-  /** Map background behind the tiles while they load. */
+  hint: string;
+  /** Map background behind the tiles while they load (any CSS background). */
   background: string;
   /** True when the tiles are dark, so labels and rings use light colors. */
   dark: boolean;
+  /** Used when the vector basemap can't be drawn on this browser. */
+  fallback: RasterTiles;
 }
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-const OPENFREEMAP = `<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from ${OSM}`;
+const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const EOX_CREDIT =
+  '<a href="https://s2maps.eu">Sentinel-2 cloudless 2016</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2016, CC BY 4.0)';
 
+/** The dot-matrix board under the Radar basemap (drawn in CSS, the style has no background). */
+const RADAR_BOARD = "radial-gradient(circle, rgba(88,248,96,0.16) 1px, transparent 1.4px) 0 0 / 14px 14px, #010703";
+
+// All keyless. The vector styles (mapStyles.ts) are the same ones the other
+// Airframes maps use: OpenFreeMap, EOX Sentinel-2 cloudless 2016 and AWS
+// Terrain Tiles. (CARTO's basemaps showed "API key required" tiles on
+// devices, so they are not used.)
 export const BASEMAPS: Basemap[] = [
-  // OpenFreeMap: free vector tiles from OpenStreetMap, no key and no
-  // usage limits, also used by the other Airframes maps. (CARTO's
-  // basemaps showed "API key required" tiles on devices.)
-  {
-    id: "dark",
-    label: "Dark",
-    style: "https://tiles.openfreemap.org/styles/dark",
-    attribution: OPENFREEMAP,
-    background: "#0f172a",
-    dark: true,
-  },
   {
     id: "light",
     label: "Light",
-    style: "https://tiles.openfreemap.org/styles/positron",
-    attribution: OPENFREEMAP,
-    background: "#f8fafc",
+    hint: "Quiet, so traffic stands out",
+    background: "#f2f3f0",
     dark: false,
+    fallback: { url: OSM_TILES, attribution: OSM, maxNativeZoom: 19, filter: "grayscale(1) brightness(1.06) contrast(0.88)" },
+  },
+  {
+    id: "dark",
+    label: "Dark",
+    hint: "For night use",
+    background: "#0f172a",
+    dark: true,
+    fallback: {
+      url: OSM_TILES,
+      attribution: OSM,
+      maxNativeZoom: 19,
+      filter: "invert(1) hue-rotate(180deg) grayscale(0.7) brightness(0.82) contrast(0.9)",
+    },
   },
   {
     id: "streets",
     label: "Streets",
-    style: "https://tiles.openfreemap.org/styles/liberty",
-    attribution: OPENFREEMAP,
+    hint: "Roads, parks and buildings",
     background: "#f2efe9",
     dark: false,
+    fallback: { url: OSM_TILES, attribution: OSM, maxNativeZoom: 19 },
   },
   {
     // EOX Sentinel-2 cloudless 2016 is CC BY 4.0; later years are
     // non-commercial only, so stay on 2016.
     id: "satellite",
     label: "Satellite",
-    url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
-    attribution:
-      '<a href="https://s2maps.eu">Sentinel-2 cloudless 2016</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2016, CC BY 4.0)',
-    maxNativeZoom: 14,
-    background: "#0b1320",
+    hint: "Sentinel-2 imagery with place names",
+    background: "#0b1a2a",
     dark: true,
+    fallback: {
+      url: "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",
+      attribution: EOX_CREDIT,
+      maxNativeZoom: 14,
+    },
   },
   {
     id: "terrain",
     label: "Terrain",
-    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    attribution: `${OSM}, SRTM | style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)`,
-    subdomains: "abc",
-    maxNativeZoom: 17,
-    background: "#dfe7d5",
+    hint: "Streets with shaded relief",
+    background: "#f2efe9",
     dark: false,
+    fallback: {
+      url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      attribution: `${OSM}, SRTM | style &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)`,
+      subdomains: "abc",
+      maxNativeZoom: 17,
+    },
+  },
+  {
+    id: "radar",
+    label: "Radar",
+    hint: "Green outlines on black, like a plotting scope",
+    background: RADAR_BOARD,
+    dark: true,
+    fallback: {
+      url: OSM_TILES,
+      attribution: OSM,
+      maxNativeZoom: 19,
+      filter: "invert(1) grayscale(1) sepia(1) hue-rotate(70deg) saturate(3.5) brightness(0.55) contrast(1.3)",
+    },
   },
 ];
 
