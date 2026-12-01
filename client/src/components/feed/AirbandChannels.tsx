@@ -120,6 +120,39 @@ function rejectReason(mhz: number, channels: AirbandChannel[], radios: number): 
   return null;
 }
 
+const pickScore = (f: AtcFrequency) =>
+  (SERVICE_WEIGHT[f.service] ?? 0.5) * Math.exp(-(f.distanceKm ?? 0) / 120);
+
+/** Channels Pick for me can use: streamable VHF, one entry per frequency. */
+function pickable(freqs: AtcFrequency[]): AtcFrequency[] {
+  const best = new Map<string, AtcFrequency>();
+  for (const f of freqs) {
+    if (!f.streamable || f.band !== "VHF") continue;
+    const k = f.frequencyMhz.toFixed(3);
+    const had = best.get(k);
+    if (!had || pickScore(f) > pickScore(had)) best.set(k, f);
+  }
+  return Array.from(best.values()).sort((a, b) => a.frequencyMhz - b.frequencyMhz);
+}
+
+/**
+ * Every window one radio can hear (channels within MAX_SPAN_MHZ, filled up
+ * to MAX_CHANNELS_PER_RADIO with the most useful), best first: tower and
+ * approach before the rest, closer before farther.
+ */
+function windows(pool: AtcFrequency[]): AtcFrequency[][] {
+  const out: { chosen: AtcFrequency[]; total: number }[] = [];
+  for (let i = 0; i < pool.length; i++) {
+    const lo = pool[i].frequencyMhz;
+    const chosen = pool
+      .filter((f) => f.frequencyMhz >= lo && f.frequencyMhz - lo <= MAX_SPAN_MHZ + 1e-9)
+      .sort((a, b) => pickScore(b) - pickScore(a))
+      .slice(0, MAX_CHANNELS_PER_RADIO);
+    out.push({ chosen, total: chosen.reduce((sum, f) => sum + pickScore(f), 0) });
+  }
+  return out.sort((a, b) => b.total - a.total).map((w) => w.chosen);
+}
+
 /**
  * The best set of channels one radio can hear: the 2 MHz window with the
  * most useful nearby services (tower and approach first, closer is better).
@@ -129,56 +162,41 @@ export function pickBest(freqs: AtcFrequency[]): AtcFrequency[] {
 }
 
 /**
- * The best channels for `radios` radios: the best window, then the best of
- * what is left, once per radio (like xng's `atc setup`), so no channel
- * repeats and each radio gets a window of its own.
+ * The best channels for `radios` radios: the best window, then the best
+ * window of what is left that still fits, once per radio (like xng's
+ * `atc setup`), so no channel repeats and every radio is filled. A window
+ * that would no longer fit beside the earlier ones is skipped, not the end.
  */
 export function pickMany(freqs: AtcFrequency[], radios: number): AtcFrequency[] {
-  let pool = freqs;
+  const n = Math.max(1, radios);
+  let pool = pickable(freqs);
   let chosen: AtcFrequency[] = [];
-  for (let i = 0; i < Math.max(1, radios); i++) {
-    const best = pickWindow(pool);
-    if (!best.length) break;
-    const next = [...chosen, ...best];
-    // Windows that overlap may regroup; keep only picks the radios can hear.
-    const fits = allocateAirband(next, Math.max(1, radios), (f) => f.frequencyMhz).needed <= Math.max(1, radios);
-    if (!fits) break;
-    chosen = next;
-    const taken = new Set(best.map((f) => f.frequencyMhz.toFixed(3)));
+  for (let i = 0; i < n && pool.length; i++) {
+    const fit = windows(pool).find(
+      (w) => allocateAirband([...chosen, ...w], n, (f) => f.frequencyMhz).needed <= n,
+    );
+    if (!fit) break;
+    chosen = [...chosen, ...fit];
+    const taken = new Set(fit.map((f) => f.frequencyMhz.toFixed(3)));
     pool = pool.filter((f) => !taken.has(f.frequencyMhz.toFixed(3)));
   }
   return chosen.sort((a, b) => a.frequencyMhz - b.frequencyMhz);
 }
 
-function pickWindow(freqs: AtcFrequency[]): AtcFrequency[] {
-  const score = (f: AtcFrequency) =>
-    (SERVICE_WEIGHT[f.service] ?? 0.5) * Math.exp(-(f.distanceKm ?? 0) / 120);
-  const pool = freqs
-    .filter((f) => f.streamable && f.band === "VHF")
-    .sort((a, b) => a.frequencyMhz - b.frequencyMhz);
-  let best: AtcFrequency[] = [];
-  let bestScore = 0;
-  for (let i = 0; i < pool.length; i++) {
-    const window = pool.filter(
-      (f) => f.frequencyMhz >= pool[i].frequencyMhz && f.frequencyMhz - pool[i].frequencyMhz <= MAX_SPAN_MHZ,
-    );
-    const seen = new Set<string>();
-    const chosen = window
-      .sort((a, b) => score(b) - score(a))
-      .filter((f) => {
-        const k = f.frequencyMhz.toFixed(3);
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      })
-      .slice(0, 8);
-    const total = chosen.reduce((sum, f) => sum + score(f), 0);
-    if (total > bestScore) {
-      best = chosen;
-      bestScore = total;
-    }
-  }
-  return best.sort((a, b) => a.frequencyMhz - b.frequencyMhz);
+/**
+ * What Pick for me left out because the airband radios are full: the
+ * channels not picked, best first, and how many more airband radios would
+ * hear them all.
+ */
+export function leftOver(freqs: AtcFrequency[], picked: AtcFrequency[], radios: number) {
+  const taken = new Set(picked.map((f) => f.frequencyMhz.toFixed(3)));
+  const rest = pickable(freqs).filter((f) => !taken.has(f.frequencyMhz.toFixed(3)));
+  const all = [...picked, ...rest];
+  const needed = allocateAirband(all, 0, (f) => f.frequencyMhz).needed;
+  return {
+    channels: rest.sort((a, b) => pickScore(b) - pickScore(a)),
+    moreRadios: Math.max(0, needed - Math.max(1, radios)),
+  };
 }
 
 interface Props {
@@ -297,6 +315,18 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   }, [nearby.data]);
 
   const selected = new Set(value.map((c) => Number(c.mhz).toFixed(3)));
+  // The listed airports' channels the airband radios can't also hear.
+  const missing = useMemo(() => {
+    if (!value.length) return null;
+    const listed = groups.flat();
+    const picked = listed.filter((f) => selected.has(f.frequencyMhz.toFixed(3)));
+    const extra = value
+      .filter((c) => !picked.some((f) => f.frequencyMhz.toFixed(3) === Number(c.mhz).toFixed(3)))
+      .map((c) => ({ frequencyMhz: Number(c.mhz), streamable: true, band: "VHF", service: "", distanceKm: 0 }) as AtcFrequency);
+    const left = leftOver(listed, [...picked, ...extra], radioCount);
+    return left.moreRadios > 0 ? left : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, value, radioCount]);
   const allocation = useMemo(() => allocateChannels(value, radioCount), [value, radioCount]);
 
   const add = (mhz: number, label: string) => {
@@ -505,6 +535,19 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
           </div>
         </div>
 
+        {missing && (
+          <p className="text-sm text-muted-foreground" data-testid="pick-more-radios">
+            Hearing every channel listed here takes{" "}
+            {missing.moreRadios === 1 ? "1 more airband radio" : `${missing.moreRadios} more airband radios`}: each
+            radio hears channels within {MAX_SPAN_MHZ.toFixed(1)} MHz of each other. Not picked:{" "}
+            {missing.channels
+              .slice(0, 3)
+              .map((f) => `${labelFor(f)} ${f.frequencyMhz.toFixed(3)}`)
+              .join(", ")}
+            {missing.channels.length > 3 ? ` and ${missing.channels.length - 3} more` : ""}. Set more radios to airband
+            above, then Pick for me again.
+          </p>
+        )}
         {locationSource === "approx" && !airportQuery && (
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
             <span>
