@@ -19,6 +19,13 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { MAX_CHANNELS_PER_RADIO, MAX_SPAN_MHZ, allocateAirband, spanOf } from "./airbandAllocation";
 
+/** An airband radio as this page needs it: its span in MHz (airbandSpanMhz). */
+export interface AirbandRadio {
+  id: string;
+  name: string;
+  spanMhz: number;
+}
+
 /** One airband channel as xng gets it: MHz with three decimals, and a label. */
 export interface AirbandChannel {
   mhz: string;
@@ -91,33 +98,43 @@ function labelFor(f: AtcFrequency): string {
 
 const chMhz = (c: AirbandChannel) => Number(c.mhz);
 
-/** Share the channels out across `radios` airband radios (manager rule). */
-export function allocateChannels(channels: AirbandChannel[], radios: number) {
-  return allocateAirband(channels, Math.max(1, radios), chMhz);
+/** Share the channels out across radios hearing `spans` MHz each (manager rule). */
+export function allocateChannels(channels: AirbandChannel[], spans: number[]) {
+  return allocateAirband(channels, spans.length ? spans : [MAX_SPAN_MHZ], chMhz);
 }
 
-/** Why `mhz` cannot join `channels` on `radios` radios, or null when it can. */
-function rejectReason(mhz: number, channels: AirbandChannel[], radios: number): string | null {
+const fmtMhz = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+
+/** Why `mhz` cannot join `channels` on radios hearing `spans` MHz, or null when it can. */
+function rejectReason(mhz: number, channels: AirbandChannel[], spans: number[]): string | null {
   if (!Number.isFinite(mhz)) return "Enter the frequency in MHz, like 120.500.";
   if (mhz < 108 || mhz > 400) return "Airband is 108 to 400 MHz.";
   if (channels.some((c) => Number(c.mhz) === Number(mhz.toFixed(3)))) return "Already in the list.";
-  const n = Math.max(1, radios);
+  const n = Math.max(1, spans.length);
   if (channels.length >= MAX_CHANNELS_PER_RADIO * n)
     return n === 1
       ? `One radio handles up to ${MAX_CHANNELS_PER_RADIO} channels.`
       : `${n} radios handle up to ${MAX_CHANNELS_PER_RADIO * n} channels.`;
-  const next = allocateChannels([...channels, { mhz: mhz.toFixed(3), label: "" }], n);
+  const next = allocateChannels([...channels, { mhz: mhz.toFixed(3), label: "" }], spans);
   // Only refuse when the channels no longer fit; too few channels for the
   // radios is fine while the list is being built.
   if (next.needed > n) {
     if (n === 1) {
       const lo = Math.min(...channels.map(chMhz));
       const hi = Math.max(...channels.map(chMhz));
-      return `Out of range for this radio: the list covers ${lo.toFixed(3)} to ${hi.toFixed(3)} MHz and one radio hears ${MAX_SPAN_MHZ} MHz. Set another radio to airband to add it.`;
+      return `Out of range for this radio: the list covers ${lo.toFixed(3)} to ${hi.toFixed(3)} MHz and this radio hears ${fmtMhz(spans[0] ?? MAX_SPAN_MHZ)} MHz. Set another radio to airband to add it.`;
     }
     return `Needs another radio: these channels would need ${next.needed} radios and ${n} are set to airband.`;
   }
   return null;
+}
+
+/**
+ * The best set of channels one radio can hear: the window with the most
+ * useful nearby services (tower and approach first, closer is better).
+ */
+export function pickBest(freqs: AtcFrequency[], spanMhz = MAX_SPAN_MHZ): AtcFrequency[] {
+  return pickMany(freqs, [spanMhz]);
 }
 
 const pickScore = (f: AtcFrequency) =>
@@ -136,16 +153,16 @@ function pickable(freqs: AtcFrequency[]): AtcFrequency[] {
 }
 
 /**
- * Every window one radio can hear (channels within MAX_SPAN_MHZ, filled up
- * to MAX_CHANNELS_PER_RADIO with the most useful), best first: tower and
+ * Every window a radio of `span` MHz can hear (filled up to
+ * MAX_CHANNELS_PER_RADIO with the most useful), best first: tower and
  * approach before the rest, closer before farther.
  */
-function windows(pool: AtcFrequency[]): AtcFrequency[][] {
+function windows(pool: AtcFrequency[], span: number): AtcFrequency[][] {
   const out: { chosen: AtcFrequency[]; total: number }[] = [];
   for (let i = 0; i < pool.length; i++) {
     const lo = pool[i].frequencyMhz;
     const chosen = pool
-      .filter((f) => f.frequencyMhz >= lo && f.frequencyMhz - lo <= MAX_SPAN_MHZ + 1e-9)
+      .filter((f) => f.frequencyMhz >= lo && f.frequencyMhz - lo <= span + 1e-9)
       .sort((a, b) => pickScore(b) - pickScore(a))
       .slice(0, MAX_CHANNELS_PER_RADIO);
     out.push({ chosen, total: chosen.reduce((sum, f) => sum + pickScore(f), 0) });
@@ -154,48 +171,48 @@ function windows(pool: AtcFrequency[]): AtcFrequency[][] {
 }
 
 /**
- * The best set of channels one radio can hear: the 2 MHz window with the
- * most useful nearby services (tower and approach first, closer is better).
+ * The best channels for radios hearing `spans` MHz each: the widest radio
+ * takes the best window it can hear, then the next radio the best window of
+ * what is left that still fits (like xng's `atc setup`), so no channel
+ * repeats and every radio is filled. A window that would no longer fit
+ * beside the earlier ones is skipped, not the end.
  */
-export function pickBest(freqs: AtcFrequency[]): AtcFrequency[] {
-  return pickMany(freqs, 1);
-}
-
-/**
- * The best channels for `radios` radios: the best window, then the best
- * window of what is left that still fits, once per radio (like xng's
- * `atc setup`), so no channel repeats and every radio is filled. A window
- * that would no longer fit beside the earlier ones is skipped, not the end.
- */
-export function pickMany(freqs: AtcFrequency[], radios: number): AtcFrequency[] {
-  const n = Math.max(1, radios);
+export function pickMany(freqs: AtcFrequency[], spans: number[]): AtcFrequency[] {
+  const all = spans.length ? spans : [MAX_SPAN_MHZ];
+  const n = all.length;
+  const order = [...all].sort((a, b) => b - a);
   let pool = pickable(freqs);
   let chosen: AtcFrequency[] = [];
-  for (let i = 0; i < n && pool.length; i++) {
-    const fit = windows(pool).find(
-      (w) => allocateAirband([...chosen, ...w], n, (f) => f.frequencyMhz).needed <= n,
+  for (const span of order) {
+    if (!pool.length) break;
+    const fit = windows(pool, span).find(
+      (w) => allocateAirband([...chosen, ...w], all, (f) => f.frequencyMhz).needed <= n,
     );
-    if (!fit) break;
+    if (!fit) continue;
     chosen = [...chosen, ...fit];
     const taken = new Set(fit.map((f) => f.frequencyMhz.toFixed(3)));
     pool = pool.filter((f) => !taken.has(f.frequencyMhz.toFixed(3)));
+  }
+  // Then top up: any channel left that still fits once the radios regroup.
+  for (const f of [...pool].sort((a, b) => pickScore(b) - pickScore(a))) {
+    if (allocateAirband([...chosen, f], all, (c) => c.frequencyMhz).needed <= n) chosen = [...chosen, f];
   }
   return chosen.sort((a, b) => a.frequencyMhz - b.frequencyMhz);
 }
 
 /**
  * What Pick for me left out because the airband radios are full: the
- * channels not picked, best first, and how many more airband radios would
- * hear them all.
+ * channels not picked, best first, and how many more airband radios (of
+ * RTL-SDR width) would hear them all.
  */
-export function leftOver(freqs: AtcFrequency[], picked: AtcFrequency[], radios: number) {
+export function leftOver(freqs: AtcFrequency[], picked: AtcFrequency[], spans: number[]) {
+  const all = spans.length ? spans : [MAX_SPAN_MHZ];
   const taken = new Set(picked.map((f) => f.frequencyMhz.toFixed(3)));
   const rest = pickable(freqs).filter((f) => !taken.has(f.frequencyMhz.toFixed(3)));
-  const all = [...picked, ...rest];
-  const needed = allocateAirband(all, 0, (f) => f.frequencyMhz).needed;
+  const needed = allocateAirband([...picked, ...rest], all, (f) => f.frequencyMhz).needed;
   return {
     channels: rest.sort((a, b) => pickScore(b) - pickScore(a)),
-    moreRadios: Math.max(0, needed - Math.max(1, radios)),
+    moreRadios: Math.max(0, needed - all.length),
   };
 }
 
@@ -205,7 +222,7 @@ interface Props {
   /** The station position from Settings, when set. */
   location: { lat: number; lon: number } | null;
   /** The radios set to airband, in the order the channels are shared out. */
-  radios?: { id: string; name: string }[];
+  radios?: AirbandRadio[];
 }
 
 type GeoState = "idle" | "asking" | "denied" | "failed";
@@ -275,6 +292,8 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   const locationSource = deviceLocation ? "device" : browser.position ? "browser" : approx ? "approx" : null;
   const approxPlace = [detected.data?.city, detected.data?.region].filter(Boolean).join(", ");
   const radioCount = Math.max(1, radios.length);
+  const spans = useMemo(() => (radios.length ? radios.map((r) => r.spanMhz) : [MAX_SPAN_MHZ]), [radios]);
+  const sameSpan = spans.every((x) => x === spans[0]);
   const { toast } = useToast();
   const [manualOpen, setManualOpen] = useState(false);
   const [freqInput, setFreqInput] = useState("");
@@ -319,18 +338,18 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   const missing = useMemo(() => {
     if (!value.length) return null;
     const listed = groups.flat();
-    const picked = listed.filter((f) => selected.has(f.frequencyMhz.toFixed(3)));
+    const picked = pickable(listed).filter((f) => selected.has(f.frequencyMhz.toFixed(3)));
     const extra = value
       .filter((c) => !picked.some((f) => f.frequencyMhz.toFixed(3) === Number(c.mhz).toFixed(3)))
       .map((c) => ({ frequencyMhz: Number(c.mhz), streamable: true, band: "VHF", service: "", distanceKm: 0 }) as AtcFrequency);
-    const left = leftOver(listed, [...picked, ...extra], radioCount);
+    const left = leftOver(listed, [...picked, ...extra], spans);
     return left.moreRadios > 0 ? left : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, value, radioCount]);
-  const allocation = useMemo(() => allocateChannels(value, radioCount), [value, radioCount]);
+  }, [groups, value, spans]);
+  const allocation = useMemo(() => allocateChannels(value, spans), [value, spans]);
 
   const add = (mhz: number, label: string) => {
-    if (rejectReason(mhz, value, radioCount)) return;
+    if (rejectReason(mhz, value, spans)) return;
     onChange(
       [...value, { mhz: mhz.toFixed(3), label: cleanLabel(label) }].sort((a, b) => Number(a.mhz) - Number(b.mhz)),
     );
@@ -346,7 +365,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   // be updated. A channel the directory already has nearby is added from the
   // directory instead.
   const manualMhz = Number(freqInput.trim());
-  const manualProblem = freqInput.trim() ? rejectReason(manualMhz, value, radioCount) : null;
+  const manualProblem = freqInput.trim() ? rejectReason(manualMhz, value, spans) : null;
   const facility = facilityInput.trim().toUpperCase();
   const manualReady = !!freqInput.trim() && !manualProblem && !!serviceInput && /^[A-Z0-9]{3,4}$/.test(facility);
   const addManual = async () => {
@@ -385,7 +404,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   };
 
   const autoPick = () => {
-    const best = pickMany(nearby.data?.data ?? [], radioCount);
+    const best = pickMany(nearby.data?.data ?? [], spans);
     if (best.length) onChange(best.map((f) => ({ mhz: f.frequencyMhz.toFixed(3), label: labelFor(f) })));
   };
 
@@ -398,8 +417,10 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
             <Label>{radioCount > 1 ? `Channels for ${radioCount} radios` : "Channels this radio listens to"}</Label>
             <span className="text-xs text-muted-foreground" data-testid="span-label">
               {radioCount > 1
-                ? `Each radio hears channels within ${MAX_SPAN_MHZ.toFixed(1)} MHz of each other`
-                : `Pick channels within ${MAX_SPAN_MHZ.toFixed(1)} MHz of each other`}
+                ? sameSpan
+                  ? `Each radio hears channels within ${fmtMhz(spans[0])} MHz of each other`
+                  : `Each radio hears channels within its own span (${spans.map(fmtMhz).join(", ")} MHz)`
+                : `Pick channels within ${fmtMhz(spans[0])} MHz of each other`}
             </span>
           </div>
           <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">
@@ -415,6 +436,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
             const mhz = group.map(chMhz);
             const used = spanOf(mhz);
             const over = i >= radioCount;
+            const span = over ? MAX_SPAN_MHZ : spans[i] ?? MAX_SPAN_MHZ;
             return (
               <div key={radio?.id ?? `extra-${i}`} className="space-y-2" data-testid="radio-channels">
                 <div className="flex flex-wrap items-end justify-between gap-2">
@@ -424,11 +446,11 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
                   </Label>
                   <span className={cn("text-xs", over ? "text-destructive" : "text-muted-foreground")} data-testid="span-label">
                     {group.length
-                      ? `${Math.min(...mhz).toFixed(3)} to ${Math.max(...mhz).toFixed(3)} MHz · ${used.toFixed(2)} of ${MAX_SPAN_MHZ.toFixed(1)} MHz used`
+                      ? `${Math.min(...mhz).toFixed(3)} to ${Math.max(...mhz).toFixed(3)} MHz · ${used.toFixed(2)} of ${fmtMhz(span)} MHz used`
                       : "No channels"}
                   </span>
                 </div>
-                <Progress value={(used / MAX_SPAN_MHZ) * 100} className={cn("h-1.5", over && "[&>div]:bg-destructive")} />
+                <Progress value={Math.min(100, (used / span) * 100)} className={cn("h-1.5", over && "[&>div]:bg-destructive")} />
                 {group.length === 0 ? (
                   <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">
                     Nothing left for this radio. Add channels, or use it for another mode.
@@ -539,7 +561,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
           <p className="text-sm text-muted-foreground" data-testid="pick-more-radios">
             Hearing every channel listed here takes{" "}
             {missing.moreRadios === 1 ? "1 more airband radio" : `${missing.moreRadios} more airband radios`}: each
-            radio hears channels within {MAX_SPAN_MHZ.toFixed(1)} MHz of each other. Not picked:{" "}
+            radio hears only a slice of the band ({sameSpan ? `${fmtMhz(spans[0])} MHz` : `${spans.map(fmtMhz).join(", ")} MHz`}). Not picked:{" "}
             {missing.channels
               .slice(0, 3)
               .map((f) => `${labelFor(f)} ${f.frequencyMhz.toFixed(3)}`)
@@ -625,7 +647,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
                       ? f.streamPolicyReason || "Not streamed in this area"
                       : on
                         ? null
-                        : rejectReason(f.frequencyMhz, value, radioCount);
+                        : rejectReason(f.frequencyMhz, value, spans);
                     const disabled = !on && !!reason;
                     return (
                       <button

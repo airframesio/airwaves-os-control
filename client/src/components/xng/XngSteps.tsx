@@ -390,8 +390,8 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
         title="Pick ATC channels"
         description={
           setup.airbandRadios.length > 1
-            ? `Choose the tower, approach and other channels near you. They are shared out across your ${setup.airbandRadios.length} airband radios; each hears channels within 2 MHz of each other.`
-            : "Choose the tower, approach and other channels near you. One radio hears channels within 2 MHz of each other; set more radios to airband to cover more of the band."
+            ? `Choose the tower, approach and other channels near you. They are shared out across your ${setup.airbandRadios.length} airband radios; each hears a slice of the band (${setup.airbandRadios.map((r) => `${r.name} ${r.spanMhz.toFixed(1)} MHz`).join(", ")}).`
+            : `Choose the tower, approach and other channels near you. ${setup.airbandRadios[0]?.name ?? "This radio"} hears channels within ${(setup.airbandRadios[0]?.spanMhz ?? 2).toFixed(1)} MHz of each other; set more radios to airband to cover more of the band.`
         }
       >
         <AirbandChannels

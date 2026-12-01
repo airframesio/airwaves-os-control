@@ -1,3 +1,4 @@
+import { airbandSpanMhz } from "@/components/feed/airbandAllocation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConfig, useXngRadios } from "@/hooks/useAirwavesApi";
@@ -228,8 +229,8 @@ export function useXngSetup(enabled = true) {
     ? "Enter a station ID: letters, digits, - and _."
     : null;
   const airbandAllocation = useMemo(
-    () => allocateChannels(channels, airbandRadios.length),
-    [channels, airbandRadios.length],
+    () => allocateChannels(channels, airbandRadios.map(airbandSpanMhz)),
+    [channels, airbandRadios],
   );
   const atcProblem =
     airbandRadios.length === 0
@@ -256,7 +257,7 @@ export function useXngSetup(enabled = true) {
     active,
     reclaim,
     airband: airbandRadios.length > 0,
-    airbandRadios: airbandRadios.map((r) => ({ id: r.id, name: r.name })),
+    airbandRadios: airbandRadios.map((r) => ({ id: r.id, name: r.name, spanMhz: airbandSpanMhz(r) })),
     /** Each airband radio's share of the channels, as the manager splits them. */
     airbandShares: Object.fromEntries(
       airbandRadios.map((r, i) => [r.id, airbandAllocation.groups[i] ?? []]),
