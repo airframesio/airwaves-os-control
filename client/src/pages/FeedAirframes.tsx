@@ -59,9 +59,20 @@ export default function FeedAirframes() {
 
       {setup.airband && <AtcStep setup={setup} />}
 
-      <Card className="sticky bottom-4 z-10 border-border/70 bg-background/95 py-0 shadow-lg backdrop-blur">
+      {/* The save bar floats over the radio cards, so it gets its own band:
+          a fade above, a tinted surface and a border the cards don't use. */}
+      <div className="sticky bottom-0 z-10 -mx-1 pb-4 pt-6" data-save-bar>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-2 bottom-0 bg-gradient-to-t from-background via-background/90 to-transparent"
+        />
+        <Card className="relative border-primary/30 bg-muted/90 py-0 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.35)] ring-1 ring-black/5 backdrop-blur dark:bg-zinc-900/95 dark:ring-white/10">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <span className="text-sm text-muted-foreground">
+          <span className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${problem ? "bg-amber-500" : "bg-emerald-500"}`}
+              aria-hidden
+            />
             {problem ??
               `${setup.active.length} radio${setup.active.length === 1 ? "" : "s"} ready${
                 setup.airbandRadios.length ? `, ${setup.airbandRadios.length} on airband` : ""
@@ -74,7 +85,8 @@ export default function FeedAirframes() {
             {setup.installed ? "Save and restart xng" : "Start feeding"}
           </Button>
         </CardContent>
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 }
