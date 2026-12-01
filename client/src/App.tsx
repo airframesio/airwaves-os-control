@@ -29,6 +29,7 @@ import LiveMessages from "./pages/LiveMessages";
 import RtlAirband from "./pages/RtlAirband";
 import SetupWizard from "./pages/SetupWizard";
 import GuidedSetup from "./pages/GuidedSetup";
+import SdrDiagnostics from "./pages/SdrDiagnostics";
 import AppLayout from "./components/layout/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ApiStatusBanner from "./components/ApiStatusBanner";
@@ -59,6 +60,7 @@ function Router() {
         <Route path="/updates" component={SystemUpdate} />
         <Route path="/settings" component={Settings} />
         <Route path="/setup" component={GuidedSetup} />
+        <Route path="/diagnostics" component={SdrDiagnostics} />
         <Route component={NotFound} />
       </Switch>
       </ErrorBoundary>
