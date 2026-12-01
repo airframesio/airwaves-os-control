@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import {
   Card,
   CardContent,
@@ -51,6 +52,7 @@ import { demoModeEnabled } from "@/lib/demoMode";
 import { cn } from "@/lib/utils";
 import {
   useAppCatalog,
+  useConfig,
   useContainers,
   useFeeds,
   useMessageStats,
@@ -63,6 +65,7 @@ import { LiveDataErrorNotice, EmptyState } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { useToast } from "@/hooks/use-toast";
 import { StatTile } from "@/components/PageHeader";
+import { isTrue, recordedXngEnv } from "@/components/xng/xngModel";
 
 /** A TCP/UDP port: digits only, 1 to 65535. */
 function parsePort(value: string): number | null {
@@ -217,6 +220,29 @@ export default function Feeds() {
       c.name.replace(/^airwaves-/, "").replace(/^\//, ""),
     ),
   );
+
+  // xng feeds Airframes itself (Feed Airframes page), so that feed is not in
+  // the manager's feed list; show it here so the page matches what is sent.
+  const { data: config } = useConfig();
+  const xngEnv = recordedXngEnv(config?.apps);
+  const xngContainer = (containers ?? []).find(
+    (c) => c.name.replace(/^\//, "") === "airwaves-xng",
+  );
+  const xngFeed =
+    xngContainer && isTrue(xngEnv.XNG_FEED_AIRFRAMES, true)
+      ? {
+          stationId: xngEnv.XNG_STATION_ID ?? "",
+          state: xngContainer.state,
+          status: xngContainer.status,
+          rate: Math.round(sourceRate("xng")),
+        }
+      : null;
+  // A container that keeps restarting shows "Up 15 seconds" while running.
+  const xngRestarting =
+    !!xngFeed &&
+    (xngFeed.state === "restarting" ||
+      /^up (less than a|\d+) seconds?/i.test(xngFeed.status));
+  const xngSending = !!xngFeed && xngFeed.state === "running" && !xngRestarting;
   const liveSourceApps = (catalogApps ?? [])
     .filter(
       (app) =>
@@ -368,9 +394,11 @@ export default function Feeds() {
   };
 
   // Stats calculation
-  const totalFeeds = feeds.length;
-  const activeFeeds = feeds.filter((f) => f.status === "connected").length;
-  const totalRate = feeds.reduce((acc, f) => acc + (f.messageRate || 0), 0);
+  const totalFeeds = feeds.length + (xngFeed ? 1 : 0);
+  const activeFeeds =
+    feeds.filter((f) => f.status === "connected").length + (xngSending ? 1 : 0);
+  const totalRate =
+    feeds.reduce((acc, f) => acc + (f.messageRate || 0), 0) + (xngSending ? xngFeed.rate : 0);
   const totalBandwidth = feeds.reduce(
     (acc, f) => acc + ((f as any).bandwidth || 0),
     0,
@@ -584,7 +612,12 @@ export default function Feeds() {
           <StatTile
             label="Sending apps"
             icon={Activity}
-            value={new Set(feeds.filter((f) => f.status === "connected").map((f) => f.appId)).size}
+            value={
+              new Set([
+                ...feeds.filter((f) => f.status === "connected").map((f) => f.appId),
+                ...(xngSending ? ["xng"] : []),
+              ]).size
+            }
           />
         ) : (
           <StatTile label="Bandwidth" icon={Activity} value={totalBandwidth.toFixed(1)} unit="kbps" />
@@ -621,7 +654,66 @@ export default function Feeds() {
           </div>
         )}
 
-        {!feedsLoading && feeds.length === 0 && (
+        {xngFeed && (
+          <Card
+            className="flex flex-col md:flex-row items-stretch p-0 overflow-hidden border-border/60 bg-secondary/10"
+            data-testid="xng-airframes-feed"
+          >
+            <div
+              className={cn(
+                "w-1.5 md:h-auto h-1.5 shrink-0",
+                xngSending ? "bg-green-500" : "bg-destructive",
+              )}
+            />
+            <div className="flex-1 p-5 flex flex-col md:flex-row items-start md:items-center gap-5">
+              <div className="w-12 h-12 rounded-xl bg-background border border-border flex items-center justify-center shrink-0 shadow-sm">
+                <Radio className="w-6 h-6 text-foreground" />
+              </div>
+              <div className="flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="font-semibold text-lg">xng to Airframes.io</h3>
+                  <Badge
+                    variant={xngSending ? "default" : "destructive"}
+                    className={cn(
+                      "shadow-none",
+                      xngSending &&
+                        "bg-green-500/15 text-green-600 hover:bg-green-500/25 border-green-500/20",
+                    )}
+                  >
+                    {xngSending ? "sending" : xngRestarting ? "xng keeps restarting" : "xng stopped"}
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className="gap-1 pl-1.5 font-normal bg-background/50 border-border/50"
+                  >
+                    <Radio className="w-3 h-3" />
+                    Built in
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {xngSending
+                    ? `Every mode shared with Airframes${xngFeed.stationId ? ` as ${xngFeed.stationId}` : ""}.`
+                    : "Nothing is sent while xng isn't running. Its logs on My apps say why."}
+                </p>
+              </div>
+            </div>
+            <div className="p-4 md:p-5 flex items-center justify-between md:justify-end gap-6 border-t md:border-t-0 md:border-l border-border/50 bg-background/30">
+              <div className="text-center min-w-[70px]">
+                <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold mb-1">
+                  Rate
+                </div>
+                <div className="font-medium font-mono text-sm">
+                  {xngSending ? xngFeed.rate : 0}/min
+                </div>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/airframes">Manage</Link>
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {!feedsLoading && feeds.length === 0 && !xngFeed && (
           <EmptyState
             icon={ArrowUpRight}
             title="No feeds configured"
