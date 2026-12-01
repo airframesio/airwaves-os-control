@@ -35,15 +35,30 @@ export interface Allocation<T> {
 
 const fmt = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
-/** End (exclusive) of the run a radio of `span` MHz takes from index `i`. */
-function run(f: number[], i: number, span: number): number {
+/**
+ * Room for airband channels on one radio: a span in MHz, or (a radio that
+ * also runs other modes) its span plus a test that channels from `lo` to
+ * `hi` MHz still fit one capture beside those modes (manager
+ * `xng::AirbandRoom`).
+ */
+export type AirbandRoom = number | { span: number; fits: (lo: number, hi: number) => boolean };
+
+export const roomSpan = (r: AirbandRoom) => (typeof r === "number" ? r : r.span);
+
+export function roomFits(r: AirbandRoom, lo: number, hi: number): boolean {
+  if (hi - lo > roomSpan(r) + 1e-9) return false;
+  return typeof r === "number" || r.fits(lo, hi);
+}
+
+/** End (exclusive) of the run a radio with `room` takes from index `i`; `i` when channel `i` doesn't fit it. */
+function run(f: number[], i: number, room: AirbandRoom): number {
   let j = i;
-  while (j < f.length && j - i < MAX_CHANNELS_PER_RADIO && f[j] - f[i] <= span + 1e-9) j++;
+  while (j < f.length && j - i < MAX_CHANNELS_PER_RADIO && roomFits(room, f[i], f[j])) j++;
   return j;
 }
 
 /** Fewest radios covering `f` (sorted MHz); per radio its [start, end) or null. */
-function cover(f: number[], spans: number[]): ([number, number] | null)[] | null {
+function cover(f: number[], spans: AirbandRoom[]): ([number, number] | null)[] | null {
   const n = Math.min(spans.length, 20);
   const memo = new Map<string, [number, number] | null>();
   const best = (i: number, used: number): [number, number] | null => {
@@ -54,7 +69,9 @@ function cover(f: number[], spans: number[]): ([number, number] | null)[] | null
     let out: [number, number] | null = null;
     for (let r = 0; r < n; r++) {
       if (used & (1 << r)) continue;
-      const rest = best(run(f, i, spans[r]), used | (1 << r));
+      const j = run(f, i, spans[r]);
+      if (j === i) continue;
+      const rest = best(j, used | (1 << r));
       if (rest && (!out || rest[0] + 1 < out[0])) out = [rest[0] + 1, r];
     }
     memo.set(key, out);
@@ -76,17 +93,17 @@ function cover(f: number[], spans: number[]): ([number, number] | null)[] | null
 }
 
 /** Radios needed: the given ones first (widest run each time), then RTL-SDR-wide ones. */
-function neededRadios(f: number[], spans: number[]): number {
+function neededRadios(f: number[], spans: AirbandRoom[]): number {
   const left = [...spans];
-  const extra = Math.min(MAX_SPAN_MHZ, ...spans);
+  const extra = Math.min(MAX_SPAN_MHZ, ...spans.map(roomSpan));
   let i = 0;
   let n = 0;
   while (i < f.length) {
     let k = -1;
-    let j = run(f, i, extra);
+    let j = Math.max(i + 1, run(f, i, extra));
     left.forEach((s, idx) => {
       const e = run(f, i, s);
-      if (k < 0 || e > j) {
+      if (e > i && (k < 0 || e > j)) {
         k = idx;
         j = e;
       }
@@ -99,21 +116,23 @@ function neededRadios(f: number[], spans: number[]): number {
 }
 
 /**
- * Share `channels` out across airband radios hearing `spans[i]` MHz each
+ * Share `channels` out across airband radios with room `spans[i]` each
  * (in the manager's radio order): each radio a run of neighbouring channels
  * within its span, at most MAX_CHANNELS_PER_RADIO, on as few radios as
  * possible; spare radios then take the upper part of the largest share that
  * fits them. When they don't fit, `groups` holds the radios' shares plus
  * extra groups for the radios still needed.
  */
-export function allocateAirband<T>(channels: T[], spans: number[], mhzOf: (c: T) => number): Allocation<T> {
+export function allocateAirband<T>(channels: T[], spans: AirbandRoom[], mhzOf: (c: T) => number): Allocation<T> {
   const sorted = [...channels].sort((a, b) => mhzOf(a) - mhzOf(b));
   const f = sorted.map(mhzOf);
   const radios = spans.length;
   if (radios === 0) return { groups: [], problem: null, needed: neededRadios(f, [MAX_SPAN_MHZ]) };
   const ranges = cover(f, spans);
   if (!ranges) {
-    const needed = neededRadios(f, spans);
+    // The radios can't cover them, so at least one more (a radio whose
+    // other modes leave no room counts for nothing).
+    const needed = Math.max(radios + 1, neededRadios(f, spans));
     // Show the radios' best effort, then what is left in RTL-SDR-sized groups.
     const groups: T[][] = [];
     let i = 0;
@@ -129,6 +148,7 @@ export function allocateAirband<T>(channels: T[], spans: number[], mhzOf: (c: T)
           j = e;
         }
       });
+      if (j === i) break;
       shares[left[k].idx] = sorted.slice(i, j);
       left.splice(k, 1);
       i = j;
@@ -144,7 +164,7 @@ export function allocateAirband<T>(channels: T[], spans: number[], mhzOf: (c: T)
       needed,
       problem:
         radios === 1
-          ? `These channels need ${needed} radios. This radio hears channels within ${fmt(spans[0])} MHz of each other, up to ${MAX_CHANNELS_PER_RADIO}.`
+          ? `These channels need ${needed} radios. This radio hears channels within ${fmt(roomSpan(spans[0]))} MHz of each other${typeof spans[0] === "number" ? "" : ", beside its other modes"}, up to ${MAX_CHANNELS_PER_RADIO}.`
           : `These channels need ${needed} radios and ${radios} are set to airband.`,
     };
   }
@@ -162,8 +182,8 @@ export function allocateAirband<T>(channels: T[], spans: number[], mhzOf: (c: T)
     for (const { g, j } of order) {
       const top = mhzOf(g[g.length - 1]);
       let k = Math.floor(g.length / 2);
-      while (k > 1 && top - mhzOf(g[g.length - k]) > spans[i] + 1e-9) k--;
-      if (k >= 1) {
+      while (k > 1 && !roomFits(spans[i], mhzOf(g[g.length - k]), top)) k--;
+      if (k >= 1 && roomFits(spans[i], mhzOf(g[g.length - k]), top)) {
         groups[i] = groups[j].splice(groups[j].length - k);
         break;
       }

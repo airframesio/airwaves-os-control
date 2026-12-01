@@ -1,4 +1,4 @@
-import { airbandSpanMhz } from "@/components/feed/airbandAllocation";
+import { type AirbandRoom, airbandSpanMhz } from "@/components/feed/airbandAllocation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useConfig, useXngRadios } from "@/hooks/useAirwavesApi";
@@ -6,6 +6,7 @@ import { airframesApi, type XngRadio } from "@/lib/api";
 import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
 import { DEMO_XNG_RADIOS } from "@/lib/demoXng";
 import { sortRadios } from "@/lib/radioOrder";
+import { radioCapture } from "@/lib/sdrCapabilities";
 import {
   allocateChannels,
   parseChannels,
@@ -26,6 +27,30 @@ import {
   recordedXngEnv,
   type RadioPlan,
 } from "./xngModel";
+
+/** Room spare in a shared capture for xng's 25 kHz DC offset (manager SHARED_DC_SLACK_MHZ). */
+const SHARED_DC_SLACK_MHZ = 0.05;
+
+/**
+ * An airband radio's room for channels (manager `xng::AirbandRoom`): its
+ * span, and on a radio that also runs other modes, only channels that fit
+ * one capture beside them, placed the way the manager checks it.
+ */
+function airbandRoom(radio: XngRadio, plan: RadioPlan): { span: number; fits?: (lo: number, hi: number) => boolean } {
+  const others = planModes(plan).filter((m) => m.mode !== "airband");
+  const span = airbandSpanMhz(radio);
+  if (others.length === 0) return { span };
+  const room = (fit: { usable: number }) => fit.usable - SHARED_DC_SLACK_MHZ;
+  const airband = { mode: "airband" as const, channels: [] };
+  const usable = room(radioFit(radio, [airband]));
+  return {
+    span: Math.min(span, usable),
+    fits: (lo, hi) => {
+      const fit = radioFit(radio, [airband, ...others], [lo.toFixed(3), hi.toFixed(3)]);
+      return fit.span <= room(fit) + 1e-9;
+    },
+  };
+}
 
 /**
  * All of the xng setup's state: radios and what each should do, the station,
@@ -228,9 +253,24 @@ export function useXngSetup(enabled = true) {
   const stationProblem = !STATION_ID_RE.test(env.XNG_STATION_ID)
     ? "Enter a station ID: letters, digits, - and _."
     : null;
+  // Each airband radio with its room; kept stable so the channel picker
+  // doesn't recompute on every render.
+  const airbandRoomList = useMemo(
+    () =>
+      airbandRadios.map((r) => {
+        const room = airbandRoom(r, plans[r.id]);
+        return { id: r.id, name: r.name, spanMhz: room.span, fits: room.fits };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [airbandRadios.map((r) => `${r.id}:${radioCapture(r).usable_mhz}:${JSON.stringify(planModes(plans[r.id]))}`).join("|")],
+  );
   const airbandAllocation = useMemo(
-    () => allocateChannels(channels, airbandRadios.map(airbandSpanMhz)),
-    [channels, airbandRadios],
+    () =>
+      allocateChannels(
+        channels,
+        airbandRoomList.map((r): AirbandRoom => (r.fits ? { span: r.spanMhz, fits: r.fits } : r.spanMhz)),
+      ),
+    [channels, airbandRoomList],
   );
   const atcProblem =
     airbandRadios.length === 0
@@ -257,7 +297,7 @@ export function useXngSetup(enabled = true) {
     active,
     reclaim,
     airband: airbandRadios.length > 0,
-    airbandRadios: airbandRadios.map((r) => ({ id: r.id, name: r.name, spanMhz: airbandSpanMhz(r) })),
+    airbandRadios: airbandRoomList,
     /** Each airband radio's share of the channels, as the manager splits them. */
     airbandShares: Object.fromEntries(
       airbandRadios.map((r, i) => [r.id, airbandAllocation.groups[i] ?? []]),
