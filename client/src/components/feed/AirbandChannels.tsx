@@ -319,7 +319,7 @@ export default function AirbandChannels({ value, onChange, location: deviceLocat
   const missing = useMemo(() => {
     if (!value.length) return null;
     const listed = groups.flat();
-    const picked = listed.filter((f) => selected.has(f.frequencyMhz.toFixed(3)));
+    const picked = pickable(listed).filter((f) => selected.has(f.frequencyMhz.toFixed(3)));
     const extra = value
       .filter((c) => !picked.some((f) => f.frequencyMhz.toFixed(3) === Number(c.mhz).toFixed(3)))
       .map((c) => ({ frequencyMhz: Number(c.mhz), streamable: true, band: "VHF", service: "", distanceKm: 0 }) as AtcFrequency);
