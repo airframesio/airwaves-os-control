@@ -129,7 +129,7 @@ function layerOf(v: any): DataLayer {
 }
 
 function aircraftKeyOf(v: any): AircraftIconKey {
-  const key = aircraftIconKey({ type: v.aircraftType, category: v.category });
+  const key = aircraftIconKey({ type: v.aircraftType, category: v.category, hex: v.icao });
   // ADS-L is flown by light aircraft, gliders and paragliders.
   return key === "unknown" && v.subtype === "ads-l" ? "light" : key;
 }
@@ -162,13 +162,15 @@ function iconSpecOf(v: any, selected: boolean): IconSpec {
   }
   const key = aircraftKeyOf(v);
   const icon = AIRCRAFT_ICONS[key];
+  // Balloons and other fixed-color icons can't be recolored, so they get a ring instead.
+  const recolors = !icon.balloon && icon.template.includes("{{fill}}");
   return {
     id: `a:${key}:${selected ? "sel" : ""}`,
-    svg: selected && !icon.balloon ? aircraftIconSvg(key, SELECTED_FILL) : icon.svg,
+    svg: selected && recolors ? aircraftIconSvg(key, SELECTED_FILL) : icon.svg,
     rotate: icon.rotate,
     scale: aircraftIconScale(key, v.aircraftType),
     meters: aircraftSizeMeters(key, v.aircraftType),
-    ringWhenSelected: icon.balloon,
+    ringWhenSelected: !recolors,
   };
 }
 
