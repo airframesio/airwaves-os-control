@@ -129,7 +129,7 @@ function layerOf(v: any): DataLayer {
 }
 
 function aircraftKeyOf(v: any): AircraftIconKey {
-  const key = aircraftIconKey({ type: v.aircraftType, category: v.category });
+  const key = aircraftIconKey({ type: v.aircraftType, category: v.category, hex: v.icao });
   // ADS-L is flown by light aircraft, gliders and paragliders.
   return key === "unknown" && v.subtype === "ads-l" ? "light" : key;
 }
