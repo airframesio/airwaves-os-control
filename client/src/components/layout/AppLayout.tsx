@@ -37,6 +37,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import logoIcon from "@/assets/airwaves-logo.png";
+import { installAsciiEggTrigger } from "@/lib/asciiEggs";
 import {
   Tooltip,
   TooltipContent,
@@ -61,6 +62,16 @@ interface SidebarProps {
 }
 
 export default function AppLayout({ children }: SidebarProps) {
+  // A small surprise: the shared ASCII pieces (airframesio/assets ascii/),
+  // without the Airframes symbol, since Airwaves OS isn't Airframes branded.
+  useEffect(
+    () =>
+      installAsciiEggTrigger({
+        logo: "[data-app-logo]",
+        show: { pieces: ["plane", "ship", "spaceship", "ufo", "satellite", "tower"] },
+      }),
+    [],
+  );
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -260,6 +271,7 @@ export default function AppLayout({ children }: SidebarProps) {
               <img
                 src={logoIcon}
                 alt="Airwaves OS Logo"
+                data-app-logo=""
                 className="w-full h-full object-contain"
               />
             </div>
@@ -486,6 +498,7 @@ export default function AppLayout({ children }: SidebarProps) {
               <img
                 src={logoIcon}
                 alt="Airwaves OS Logo"
+                data-app-logo=""
                 className="w-full h-full object-contain"
               />
             </div>
