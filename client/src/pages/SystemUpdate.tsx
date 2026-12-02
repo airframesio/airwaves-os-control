@@ -20,6 +20,7 @@ import {
   type UpdateStatus, type UpdateProgress, type Severity, type ComponentUpdate,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { ComponentWhatsNew, WhatsNewSheet } from "@/components/updates/ReleaseNotes";
 
 const COMPONENT_LABELS: Record<string, { label: string; icon: typeof Server }> = {
   manager: { label: "System manager", icon: Server },
@@ -321,7 +322,10 @@ export default function SystemUpdate() {
           </div>
           <div className="divide-y divide-border/60">
             {pending.map((c) => (
-              <ComponentRow key={c.name} c={c} applying={applying} onUpdate={guard(() => apply([c.name]))} />
+              <div key={c.name}>
+                <ComponentRow c={c} applying={applying} onUpdate={guard(() => apply([c.name]))} />
+                <ComponentWhatsNew status={view} c={c} />
+              </div>
             ))}
             {osPackages > 0 && (
               <UpdateRow
@@ -652,7 +656,8 @@ function UpdateHero({
             </div>
           </div>
         </div>
-        <div className="shrink-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          {state === "available" && <WhatsNewSheet status={status} />}
           {state === "available" && (
             <Button size="lg" onClick={onUpdateAll} className="gap-2 shadow-lg shadow-primary/20">
               <DownloadCloud className="h-4 w-4" /> {pendingCount === 1 ? "Install update" : "Install all"}
@@ -706,6 +711,24 @@ const DEMO_STATUS: UpdateStatus = {
   os_packages_upgradable: 7,
   major_upgrade: null,
   last_checked: new Date(Date.now() - 4 * 60000).toISOString(),
+  release_notes: [
+    {
+      version: "1.0.45",
+      released: "2026-11-29",
+      title: "Airframes sign-in and cloud backups",
+      summary: "Optional Airframes sign-in, encrypted cloud backups with restore, live xng data and a refreshed design.",
+      changes: [
+        { area: "control", text: "Optional Airframes sign-in that links the device to your account." },
+        { area: "manager", text: "Encrypted cloud backups with one-step restore, and a backup before each update." },
+        { area: "catalog", text: "xng 0.29: Iridium and Inmarsat Aero decoding." },
+        { area: "control", text: "Live xng messages, map and message stats, and a refreshed design." },
+      ],
+    },
+  ],
+  catalog_changes: [
+    { id: "xng", name: "xng: Feed Airframes", change: "updated", from: "0.28.0", to: "0.29.0", installed: true },
+    { id: "readsb", name: "readsb", change: "updated", from: "3.14.1640", to: "3.14.1650", installed: false },
+  ],
 };
 
 export { severityBadge };
