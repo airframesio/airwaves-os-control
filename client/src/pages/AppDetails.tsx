@@ -18,6 +18,7 @@ import {
   Cable,
   ListChecks,
   MessageSquareText,
+  AppWindow,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -35,6 +36,7 @@ import {
 import AppInstallWizard from "@/components/AppInstallWizard";
 import type { CatalogApp, FeedConfig } from "@/lib/api";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
+import { AppScreenshots } from "@/components/AppScreenshots";
 
 function normalizeAppId(id: string) {
   return id
@@ -109,7 +111,10 @@ export default function AppDetails() {
     bundledFeatures: catalogApp?.bundled_features ?? mockApp?.bundledFeatures ?? [],
     configFields: catalogApp?.config_fields ?? mockApp?.configFields ?? [],
     env: catalogApp?.env ?? mockApp?.env ?? {},
+    screenshots: catalogApp?.screenshots ?? [],
   };
+  const screens = app.bundledFeatures.filter((f: any) => f.kind !== "web_app");
+  const webApps = app.bundledFeatures.filter((f: any) => f.kind === "web_app");
 
   const container = containers?.find(
     (c) => normalizeAppId(c.name) === normalizeAppId(app.id),
@@ -307,7 +312,15 @@ export default function AppDetails() {
         </div>
       </div>
 
-      <Separator />
+      {app.screenshots.length > 0 ? (
+        <AppScreenshots
+          appName={app.name}
+          screenshots={app.screenshots}
+          features={app.bundledFeatures}
+        />
+      ) : (
+        <Separator />
+      )}
 
       {/* Details */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -344,15 +357,24 @@ export default function AppDetails() {
                 ))}
               </div>
             )}
-            {app.bundledFeatures.length > 0 && (
+            {screens.length > 0 && (
               <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
                 <div className="text-sm font-semibold text-primary">
-                  Bundled Airwaves OS features
+                  Airwaves OS screens
                 </div>
                 <div className="mt-2 grid gap-2">
-                  {app.bundledFeatures.map((feature) => (
+                  {screens.map((feature: any) => (
                     <div key={feature.id} className="text-sm">
                       <span className="font-medium">{feature.label}</span>
+                      {installed && feature.path && (
+                        <button
+                          type="button"
+                          onClick={() => setLocation(feature.path)}
+                          className="ml-2 text-xs text-primary"
+                        >
+                          Open
+                        </button>
+                      )}
                       {feature.description && (
                         <p className="text-xs text-muted-foreground">
                           {feature.description}
@@ -360,6 +382,46 @@ export default function AppDetails() {
                       )}
                     </div>
                   ))}
+                </div>
+              </div>
+            )}
+            {webApps.length > 0 && (
+              <div className="rounded-md border border-border/60 bg-background/35 p-3">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <AppWindow className="h-4 w-4 text-primary" />
+                  Built-in web app
+                </div>
+                <div className="mt-2 grid gap-2">
+                  {webApps.map((feature: any) => {
+                    const url = feature.port
+                      ? `${window.location.protocol}//${window.location.hostname}:${feature.port}${feature.path ?? ""}`
+                      : null;
+                    return (
+                      <div key={feature.id} className="text-sm">
+                        <span className="font-medium">{feature.label}</span>
+                        {feature.port && (
+                          <span className="ml-2 font-mono text-xs text-muted-foreground">
+                            port {feature.port}
+                          </span>
+                        )}
+                        {installed && url && (
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="ml-2 inline-flex items-center gap-1 text-xs text-primary"
+                          >
+                            Open <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {feature.description && (
+                          <p className="text-xs text-muted-foreground">
+                            {feature.description}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

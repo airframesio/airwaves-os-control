@@ -295,7 +295,7 @@ function GenericInstallWizard({
                 {app?.bundled_features && app.bundled_features.length > 0 && (
                   <div className="mt-4 rounded-md border border-primary/25 bg-primary/5 p-3">
                     <div className="text-sm font-semibold text-primary">
-                      Bundled Airwaves OS feature
+                      Comes with
                     </div>
                     <div className="mt-2 space-y-1">
                       {app.bundled_features.map((feature) => (
