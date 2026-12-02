@@ -181,6 +181,31 @@ export interface UpdateStatus {
   major_upgrade: MajorUpgrade | null;
   last_checked: string | null;
   error?: string;
+  /** Notes for each version between the oldest installed component and the
+   *  newest offered, newest first. Absent from managers before 1.0.57. */
+  release_notes?: ReleaseNote[];
+  /** Apps a pending catalog update adds, removes or changes the version of. */
+  catalog_changes?: CatalogChange[];
+}
+
+export type ReleaseArea = "manager" | "control" | "catalog" | "system";
+
+export interface ReleaseNote {
+  version: string;
+  /** YYYY-MM-DD, empty while unreleased. */
+  released: string;
+  title?: string;
+  summary: string;
+  changes: { area: ReleaseArea | string; text: string }[];
+}
+
+export interface CatalogChange {
+  id: string;
+  name: string;
+  change: "added" | "removed" | "updated";
+  from?: string;
+  to?: string;
+  installed: boolean;
 }
 
 export interface UpdateProgress {
