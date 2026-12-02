@@ -1,0 +1,29 @@
+{
+  "acarshub": [
+    {"file": "live-messages.png", "caption": "Live ACARS and VDL2 messages decoded near Sacramento, with the flight, tail number, airline and decoded position report for each aircraft."},
+    {"file": "database-search.png", "caption": "The message database search, with fields for flight, tail, ICAO hex, airports, frequency and label above a page of stored messages."},
+    {"file": "reception-over-time.png", "caption": "Messages per minute over the last hour, split by ACARS and VDL2."},
+    {"file": "system-status.png", "caption": "System status showing the ACARS and VDL2 decoders connected and running, with message totals for each."}
+  ],
+  "readsb": [
+    {"file": "map-aircraft-list.png", "caption": "The readsb radar map with live ADS-B aircraft around Sacramento and a sortable list of their callsigns, squawks, altitudes and distances."},
+    {"file": "aircraft-details.png", "caption": "Details for a selected aircraft, including operator, altitude, ground speed, track, position, signal strength and ADS-B accuracy."},
+    {"file": "performance-graphs.png", "caption": "Receiver performance graphs for the last hour: message rate, aircraft tracked, tracks seen, range and signal level."}
+  ],
+  "tar1090": [
+    {"file": "map-aircraft-list.png", "caption": "The tar1090 map with live aircraft and their recent tracks around the receiver, beside a table of callsigns, types, altitudes and distances."},
+    {"file": "aircraft-details.png", "caption": "A selected aircraft's registration, type, altitude, speed, position and signal details in the tar1090 side panel."},
+    {"file": "graphs1090.png", "caption": "graphs1090 charts of ADS-B message rate, aircraft tracked and tracks seen over the last two hours."}
+  ],
+  "ultrafeeder": [
+    {"file": "tar1090-map.png", "caption": "Ultrafeeder's built-in tar1090 map showing live aircraft and their tracks around Sacramento with the aircraft table."},
+    {"file": "tar1090-aircraft-details.png", "caption": "Details for a selected business jet in Ultrafeeder's map, including its type, altitude, vertical rate, position and signal."},
+    {"file": "graphs1090.png", "caption": "Ultrafeeder's graphs1090 page charting ADS-B message rate, aircraft tracked and tracks seen over the last two hours."}
+  ],
+  "ais-catcher": [
+    {"file": "map.png", "caption": "The AIS-catcher map of the Sacramento-San Joaquin Delta with the AIS base stations and aid to navigation heard by the receiver."},
+    {"file": "receiver-stats.png", "caption": "Receiver statistics showing the host system, decoder version, message rate and a breakdown of AIS message types for this session."},
+    {"file": "plots.png", "caption": "Charts of AIS messages and stations heard per second, minute, hour and day, plus the receiver's frequency drift."},
+    {"file": "vessel-table.png", "caption": "The searchable AIS target table listing each station's MMSI, type, last-heard time, signal level and position."}
+  ]
+}
