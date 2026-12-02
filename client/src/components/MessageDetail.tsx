@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useAcarsDecode } from "@/hooks/useAcarsDecode";
+import { engineSplit, itemsWithoutSplit, type EngineSplitRow } from "@/lib/engineSplit";
 import { messageTypeLabel } from "@/lib/formatters";
 import type { MessageFields } from "@/lib/messageFields";
 import type { Message } from "@/lib/mockData";
@@ -88,6 +89,36 @@ const levelCopy = {
   none: { label: "Not decoded", className: "border-border bg-muted text-muted-foreground" },
 } as const;
 
+function EngineSplitTable({ rows }: { rows: EngineSplitRow[] }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border/60 bg-background/60">
+      <table className="w-full border-collapse font-mono text-sm">
+        <caption className="px-3 pt-2 text-left font-sans text-xs text-muted-foreground">Left and right engines</caption>
+        <thead>
+          <tr className="text-[11px] uppercase tracking-wider text-muted-foreground">
+            <th scope="col" className="px-3 py-1.5 text-left font-medium">
+              <span className="sr-only">Parameter</span>
+            </th>
+            <th scope="col" className="px-3 py-1.5 text-right font-medium">Left</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-medium">Right</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-medium">Difference</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60 border-t border-border/60">
+          {rows.map((row) => (
+            <tr key={row.name}>
+              <th scope="row" className="whitespace-nowrap px-3 py-1.5 text-left font-normal text-muted-foreground">{row.name}</th>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{row.left}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{row.right}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums">{row.difference}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function AcarsDecoded({ acars }: { acars: NonNullable<MessageFields["acars"]> }) {
   const state = useAcarsDecode(acars);
 
@@ -105,6 +136,9 @@ function AcarsDecoded({ acars }: { acars: NonNullable<MessageFields["acars"]> })
         {state.status === "done" && (() => {
           const r = state.result;
           const level = levelCopy[r.decoder.decodeLevel] ?? levelCopy.none;
+          // Engine trend pages: left/right values side by side.
+          const split = engineSplit(r);
+          const items = itemsWithoutSplit(r.formatted.items, split);
           return (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,9 +149,9 @@ function AcarsDecoded({ acars }: { acars: NonNullable<MessageFields["acars"]> })
                   {level.label}
                 </Badge>
               </div>
-              {r.formatted.items.length > 0 && (
+              {items.length > 0 && (
                 <dl className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60 bg-background/60">
-                  {r.formatted.items.map((item, i) => (
+                  {items.map((item, i) => (
                     <div key={`${item.code}-${i}`} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 px-3 py-2 text-sm">
                       <dt className="text-muted-foreground">{item.label}</dt>
                       <dd className="break-words font-mono">{item.value}</dd>
@@ -125,6 +159,7 @@ function AcarsDecoded({ acars }: { acars: NonNullable<MessageFields["acars"]> })
                   ))}
                 </dl>
               )}
+              {split.length > 0 && <EngineSplitTable rows={split} />}
               {r.remaining?.text && (
                 <div>
                   <div className="mb-1 text-xs text-muted-foreground">Not decoded</div>
