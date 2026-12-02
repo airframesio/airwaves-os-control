@@ -68,8 +68,9 @@ export function sondeProblem(callsign: string, sondehub: boolean, aprs: boolean,
   const call = callsign.trim();
   if (sondehub && !call) return "Set a callsign or station name for SondeHub.";
   if (aprs) {
-    const base = (aprsCallsign.trim() || call).toUpperCase().split("-")[0];
-    if (!/^[A-Z0-9]{3,6}$/.test(base) || !/\d/.test(base) || base === "N0CALL")
+    // CALL or CALL-SSID; APRS-IS takes a one or two character SSID.
+    const m = /^([A-Z0-9]{3,6})(?:-[A-Z0-9]{1,2})?$/.exec((aprsCallsign.trim() || call).toUpperCase());
+    if (!m || !/\d/.test(m[1]) || ["N0CALL", "NOCALL", "MYCALL"].includes(m[1]))
       return "APRS needs an amateur radio callsign, for example KE7ABC-11.";
   }
   return null;
