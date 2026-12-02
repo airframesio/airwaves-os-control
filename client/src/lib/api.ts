@@ -854,17 +854,39 @@ export interface CatalogApp {
   /** Built-in control-app features unlocked/provided by this app. */
   bundled_features?: Array<{
     id: string;
-    kind: "control_page" | "nav_item" | "feed_template";
+    /**
+     * control_page: a native Airwaves OS screen in this control app (adds a
+     * nav item while installed). web_app: the app's own web UI, served by its
+     * container on `port`. See docs/APP-SDK.md in airwaves-os.
+     */
+    kind: "control_page" | "web_app" | "nav_item" | "feed_template";
     label: string;
     path?: string;
     description?: string;
     entrypoint?: string;
+    port?: number;
   }>;
   /** Links surfaced on the app detail page. */
   links?: Array<{
     label: string;
     url: string;
   }>;
+  /** Screenshots shown as a filmstrip and gallery on the app detail page. */
+  screenshots?: AppScreenshot[];
+}
+
+/**
+ * One catalog screenshot. `src` is served by the control app
+ * (`/app-screenshots/<app>/<file>`) or is an https URL.
+ */
+export interface AppScreenshot {
+  src: string;
+  caption: string;
+  alt?: string;
+  /** Id of the bundled feature (screen or web app) this shows. */
+  feature?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface AppUpdateResult {

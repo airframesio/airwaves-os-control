@@ -61,6 +61,18 @@ interface SidebarProps {
   children: React.ReactNode;
 }
 
+/** Paths with a fixed sidebar entry; app-provided pages never duplicate them. */
+const FIXED_NAV_PATHS = new Set([
+  "/",
+  "/map",
+  "/messages",
+  "/airframes",
+  "/feeds",
+  "/account",
+  "/setup",
+  "/devices",
+]);
+
 export default function AppLayout({ children }: SidebarProps) {
   // A small surprise: the shared ASCII pieces (airframesio/assets ascii/),
   // without the Airframes symbol, since Airwaves OS isn't Airframes branded.
@@ -113,7 +125,14 @@ export default function AppLayout({ children }: SidebarProps) {
     ? (catalogApps ?? []).flatMap((app) => {
         if (!installedAppIds.has(app.id)) return [];
         return (app.bundled_features ?? [])
-          .filter((feature) => feature.kind === "control_page" && feature.path)
+          // Screens that already have a fixed nav item (Feed Airframes for
+          // xng) are not added twice.
+          .filter(
+            (feature) =>
+              feature.kind === "control_page" &&
+              feature.path &&
+              !FIXED_NAV_PATHS.has(feature.path),
+          )
           .map((feature) => ({
             label: feature.label,
             icon: feature.path === "/airband" ? Radio : AppWindow,
