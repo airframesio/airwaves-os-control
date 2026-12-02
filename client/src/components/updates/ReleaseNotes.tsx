@@ -39,6 +39,10 @@ function comparePre(a: string, b: string): number {
     const nb = /^\d+$/.test(pb[i]) ? Number(pb[i]) : NaN;
     if (!Number.isNaN(na) && !Number.isNaN(nb)) {
       if (na !== nb) return na < nb ? -1 : 1;
+    } else if (!Number.isNaN(na)) {
+      return -1; // numeric identifiers rank below alphanumeric ones
+    } else if (!Number.isNaN(nb)) {
+      return 1;
     } else if (pa[i] !== pb[i]) {
       return pa[i] < pb[i] ? -1 : 1;
     }
@@ -92,7 +96,7 @@ export function hasWhatsNew(status: UpdateStatus | null): boolean {
 function releasedLabel(n: ReleaseNote): string {
   if (!n.released) return "Not released yet";
   const t = Date.parse(`${n.released}T12:00:00Z`);
-  return Number.isNaN(t) ? n.released : new Date(t).toLocaleDateString("en-US", { dateStyle: "medium" });
+  return Number.isNaN(t) ? n.released : new Date(t).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
 }
 
 function CatalogChangeList({ changes }: { changes: CatalogChange[] }) {
@@ -205,7 +209,13 @@ export function WhatsNewSheet({ status, variant = "outline", size = "lg" }: {
   const notes = status?.release_notes ?? [];
   const apps = status?.catalog_changes ?? [];
   const inst = status?.installed;
-  const from = inst && !/^unknown/i.test(inst.os_version) ? inst.os_version : inst?.manager;
+  // The notes start after the oldest installed component, so say so.
+  const from = inst
+    ? [inst.os_version, inst.manager, inst.control_app]
+        .map((v) => ({ v, p: parseVersion(v) }))
+        .filter((x): x is { v: string; p: Ver } => !!x.p)
+        .sort((a, b) => compareVersions(a.p, b.p))[0]?.v
+    : undefined;
   const to = status?.available_os_version;
   return (
     <>
