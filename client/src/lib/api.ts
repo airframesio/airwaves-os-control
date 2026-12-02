@@ -577,11 +577,47 @@ export interface SdrDiagnostics {
   suggestions: string[];
 }
 
+/** One radio's sonde band scanner (xng `GET /api/sonde/scan`). */
+export interface SondeScanner {
+  watch_lo_hz: number;
+  watch_hi_hz: number;
+  band_lo_hz: number;
+  band_hi_hz: number;
+  noise_floor_db: number;
+  threshold_db: number;
+  uptime_s: number;
+  spectra: number;
+  peaks: { freq_hz: number; snr_db: number; width_hz: number }[];
+  channels: {
+    freq_hz: number;
+    open_s: number;
+    frames: number;
+    /** Seconds since the last frame; null before the first. */
+    last_frame_s: number | null;
+    level_dbfs: number;
+    kind: string | null;
+    serial: string | null;
+  }[];
+  lockout: [number, number][];
+  temp_lockouts: { freq_hz: number; remaining_s: number }[];
+  opened: number;
+  closed: number;
+}
+
+/** GET /hardware/sdr/sonde-scan */
+export interface SondeScanResponse {
+  /** ok, unsupported (xng without band scanning) or unreachable */
+  state: "ok" | "unsupported" | "unreachable";
+  scanners: SondeScanner[];
+}
+
 export const hardwareApi = {
   /** Older managers answer 404. */
   usbBuses: () => apiFetch<{ buses: UsbBus[] }>("/hardware/usb/buses"),
   /** Older managers answer 404. */
   sdrDiagnostics: () => apiFetch<SdrDiagnostics>("/hardware/sdr/diagnostics"),
+  /** Older managers answer 404. */
+  sondeScan: () => apiFetch<SondeScanResponse>("/hardware/sdr/sonde-scan"),
   listDevices: () => apiFetch<UsbDevice[]>("/hardware/devices"),
   listSdr: () => apiFetch<SdrDevice[]>("/hardware/sdr"),
   updateSdr: (
