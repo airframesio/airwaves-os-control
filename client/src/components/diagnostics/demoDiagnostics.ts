@@ -1,4 +1,4 @@
-import type { DiagRadio, SdrDiagnostics, SdrRadioHealth } from "@/lib/api";
+import type { DiagRadio, SdrDiagnostics, SdrRadioHealth, SondeScanResponse } from "@/lib/api";
 
 /** Demo mode only: eight RTL-SDRs and an Airspy Mini on one USB 2.0 bus. */
 function health(serial: string, rate: number, overflows: number, opts: Partial<SdrRadioHealth> = {}): SdrRadioHealth {
@@ -176,5 +176,38 @@ export function demoDiagnostics(): SdrDiagnostics {
     radios,
     issues: [],
     suggestions: [],
+  };
+}
+
+/** Demo mode only: one Airspy watching part of the sonde band, two balloons up. */
+export function demoSondeScan(): SondeScanResponse {
+  return {
+    state: "ok",
+    scanners: [
+      {
+        watch_lo_hz: 400_600_000,
+        watch_hi_hz: 405_400_000,
+        band_lo_hz: 400_000_000,
+        band_hi_hz: 406_000_000,
+        noise_floor_db: -78,
+        threshold_db: 8,
+        uptime_s: 5_400,
+        spectra: 10_800,
+        peaks: [
+          { freq_hz: 402_700_000, snr_db: 24, width_hz: 6_200 },
+          { freq_hz: 403_920_000, snr_db: 17, width_hz: 6_000 },
+          { freq_hz: 404_850_000, snr_db: 9, width_hz: 5_400 },
+        ],
+        channels: [
+          { freq_hz: 402_700_000, open_s: 2_310, frames: 2_284, last_frame_s: 0.6, level_dbfs: -41, kind: "rs41", serial: "W3420817" },
+          { freq_hz: 403_920_000, open_s: 840, frames: 802, last_frame_s: 1.4, level_dbfs: -55, kind: "rs41", serial: "V1150334" },
+          { freq_hz: 404_850_000, open_s: 2, frames: 0, last_frame_s: null, level_dbfs: -63, kind: null, serial: null },
+        ],
+        lockout: [[404_190_000, 404_260_000]],
+        temp_lockouts: [{ freq_hz: 403_150_000, remaining_s: 420 }],
+        opened: 7,
+        closed: 4,
+      },
+    ],
   };
 }

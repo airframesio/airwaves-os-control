@@ -20,7 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PageHeader, StatTile } from "@/components/PageHeader";
-import { demoDiagnostics } from "@/components/diagnostics/demoDiagnostics";
+import { demoDiagnostics, demoSondeScan } from "@/components/diagnostics/demoDiagnostics";
+import { SondeScanSection } from "@/components/diagnostics/SondeScan";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { hardwareApi, type DiagBus, type DiagIssue, type DiagRadio, type SdrDiagnostics as Diagnostics } from "@/lib/api";
@@ -516,6 +517,8 @@ export default function SdrDiagnostics() {
               ))}
             </div>
           </section>
+
+          <SondeScanSection enabled={apiAvailable} demo={demo ? demoSondeScan() : undefined} />
         </>
       )}
     </div>
