@@ -90,5 +90,18 @@ export const DEMO_XNG_RADIOS: XngRadiosResponse = {
       suggested_mode: "ais",
       usage: { state: "in_use", app_id: "readsb", app_name: "readsb" },
     },
+    {
+      id: "usb-1-bus001-dev008",
+      name: "Nooelec NESDR SMArt",
+      device_type: "rtl_sdr",
+      vendor_id: 0x0bda,
+      product_id: 0x2838,
+      serial: "00000403",
+      key: "00000403",
+      usb: "USB 1/8",
+      modes: VHF,
+      suggested_mode: "sonde",
+      usage: { state: "free" },
+    },
   ],
 };
