@@ -11,7 +11,7 @@
     "check": "tsc"
   },
   "dependencies": {
-    "@airframes/acars-decoder": "^1.13.0",
+    "@airframes/acars-decoder": "^1.14.0",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
