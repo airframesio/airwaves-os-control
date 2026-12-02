@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AirbandChannels from "@/components/feed/AirbandChannels";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
-import { AlertTriangle, CheckCircle2, Hash, Headphones, MapPin, Radio as RadioIcon, Send, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CloudUpload, Hash, Headphones, MapPin, Radio as RadioIcon, Send, UserRound, Wind } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RadioCard from "./RadioCard";
 import SerialWizard from "@/components/radios/SerialWizard";
@@ -433,6 +433,98 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
           onChange={setup.setTranscribe}
           description="Text for each transmission from an ATC-tuned speech model. A 137 MB download on first use; 64-bit devices only."
         />
+      </Section>
+    </div>
+  );
+}
+
+/** When a radio decodes radiosondes: SondeHub and APRS uploads, and the
+ * sonde page. Both uploads are off until turned on. */
+export function SondeStep({ setup }: { setup: XngSetup }) {
+  // xng's dashboard is published on port 8090 (catalog `xng-sondes`).
+  const sondePage = setup.installed && !setup.demo ? `${window.location.protocol}//${window.location.hostname}:8090/sondes` : null;
+  return (
+    <div className="space-y-8">
+      <Section
+        title="Radiosondes"
+        description={
+          <>
+            xng keeps every balloon it hears: the track, launch, burst and landing, a landing prediction that works
+            without internet, Skew-T soundings and a history you can export.
+            {sondePage && (
+              <>
+                {" "}
+                <a href={sondePage} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                  Open the radiosonde page
+                </a>
+                .
+              </>
+            )}
+          </>
+        }
+      >
+        <div className="max-w-md space-y-2">
+          <Label htmlFor="xng-sonde-callsign">Callsign or station name</Label>
+          <Input
+            id="xng-sonde-callsign"
+            value={setup.sondeCallsign}
+            onChange={(e) => setup.setSondeCallsign(e.target.value)}
+            placeholder="KE7ABC"
+            className="h-11 font-mono uppercase"
+            autoCapitalize="characters"
+            spellCheck={false}
+          />
+          <p className="text-xs text-muted-foreground">Shown on the SondeHub map next to your uploads.</p>
+        </div>
+        <ToggleRow
+          id="xng-sondehub"
+          icon={CloudUpload}
+          title="Upload to SondeHub"
+          checked={setup.sondehub}
+          onChange={setup.setSondehub}
+          description="Shares decoded sondes and your station (at the precision set for feeder networks) with the SondeHub tracker, and shows SondeHub's landing predictions next to xng's."
+        />
+        {setup.sondehub && (
+          <div className="max-w-md space-y-2 pl-1">
+            <Label htmlFor="xng-sondehub-email">Contact e-mail (optional)</Label>
+            <Input
+              id="xng-sondehub-email"
+              type="email"
+              value={setup.sondehubEmail}
+              onChange={(e) => setup.setSondehubEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="h-11"
+            />
+            <p className="text-xs text-muted-foreground">Only SondeHub admins see it, if your uploads need a fix.</p>
+          </div>
+        )}
+        <ToggleRow
+          id="xng-aprs"
+          icon={Wind}
+          title="Send to APRS-IS"
+          checked={setup.aprs}
+          onChange={setup.setAprs}
+          description="Each sonde in the air as an APRS object every 30 seconds, plus a beacon for your station. Needs an amateur radio callsign."
+        />
+        {setup.aprs && (
+          <div className="max-w-md space-y-2 pl-1">
+            <Label htmlFor="xng-aprs-callsign">APRS callsign with SSID</Label>
+            <Input
+              id="xng-aprs-callsign"
+              value={setup.aprsCallsign}
+              onChange={(e) => setup.setAprsCallsign(e.target.value)}
+              placeholder={setup.sondeCallsign ? `${setup.sondeCallsign.toUpperCase()}-11` : "KE7ABC-11"}
+              className="h-11 font-mono uppercase"
+              spellCheck={false}
+            />
+          </div>
+        )}
+        {setup.sondeProblem && (
+          <p className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+            <AlertTriangle className="h-4 w-4" />
+            {setup.sondeProblem}
+          </p>
+        )}
       </Section>
     </div>
   );

@@ -62,6 +62,19 @@ function airbandRoom(
  * installed, otherwise from suggestions (the linked station's ident, a mode
  * per free radio).
  */
+/** Why the radiosonde upload settings can't be saved, if they can't
+ * (manager `xng::sonde_outputs`). */
+export function sondeProblem(callsign: string, sondehub: boolean, aprs: boolean, aprsCallsign: string): string | null {
+  const call = callsign.trim();
+  if (sondehub && !call) return "Set a callsign or station name for SondeHub.";
+  if (aprs) {
+    const base = (aprsCallsign.trim() || call).toUpperCase().split("-")[0];
+    if (!/^[A-Z0-9]{3,6}$/.test(base) || !/\d/.test(base) || base === "N0CALL")
+      return "APRS needs an amateur radio callsign, for example KE7ABC-11.";
+  }
+  return null;
+}
+
 export function useXngSetup(enabled = true) {
   const radiosQuery = useXngRadios(enabled && !demoOnly);
   const { data: config, isError: configFailed } = useConfig();
@@ -99,6 +112,11 @@ export function useXngSetup(enabled = true) {
   const [atcFeed, setAtcFeed] = useState(true);
   const [atcName, setAtcName] = useState("");
   const [transcribe, setTranscribe] = useState(false);
+  const [sondeCallsign, setSondeCallsign] = useState("");
+  const [sondehub, setSondehub] = useState(false);
+  const [sondehubEmail, setSondehubEmail] = useState("");
+  const [aprs, setAprs] = useState(false);
+  const [aprsCallsign, setAprsCallsign] = useState("");
   const [forgotten, setForgotten] = useState<string[]>([]);
   const settingsLoaded = useRef(false);
   const stationTouched = useRef(false);
@@ -116,6 +134,11 @@ export function useXngSetup(enabled = true) {
     setAtcFeed(isTrue(recorded.XNG_ATC_FEED, true));
     setAtcName(recorded.XNG_ATC_STATION_NAME ?? "");
     setTranscribe(isTrue(recorded.XNG_TRANSCRIBE, false));
+    setSondeCallsign(recorded.XNG_SONDE_CALLSIGN ?? "");
+    setSondehub(isTrue(recorded.XNG_SONDEHUB, false));
+    setSondehubEmail(recorded.XNG_SONDEHUB_EMAIL ?? "");
+    setAprs(isTrue(recorded.XNG_APRS, false));
+    setAprsCallsign(recorded.XNG_APRS_CALLSIGN ?? "");
   }, [config, recorded, demo]);
 
   // A plan for each radio as it shows up; choices already made stay.
@@ -208,8 +231,14 @@ export function useXngSetup(enabled = true) {
       XNG_ATC_FEED: String(atcFeed),
       XNG_ATC_STATION_NAME: atcName.trim(),
       XNG_TRANSCRIBE: String(transcribe),
+      XNG_SONDE_CALLSIGN: sondeCallsign.trim().toUpperCase(),
+      XNG_SONDEHUB: String(sondehub),
+      XNG_SONDEHUB_EMAIL: sondehubEmail.trim(),
+      XNG_APRS: String(aprs),
+      XNG_APRS_CALLSIGN: aprsCallsign.trim().toUpperCase(),
     };
-  }, [radios, plans, reclaimed, recorded, forgotten, stationId, feed, channels, atcFeed, atcName, transcribe]);
+  }, [radios, plans, reclaimed, recorded, forgotten, stationId, feed, channels, atcFeed, atcName, transcribe,
+    sondeCallsign, sondehub, sondehubEmail, aprs, aprsCallsign]);
 
   // Saved modes of radios that aren't plugged in; kept unless forgotten.
   const absent = useMemo(() => {
@@ -301,6 +330,19 @@ export function useXngSetup(enabled = true) {
     active,
     reclaim,
     airband: airbandRadios.length > 0,
+    /** Some radio decodes radiosondes. */
+    sonde: active.some((r) => planModes(plans[r.id]).some((m) => m.mode === "sonde")),
+    sondeCallsign,
+    setSondeCallsign,
+    sondehub,
+    setSondehub,
+    sondehubEmail,
+    setSondehubEmail,
+    aprs,
+    setAprs,
+    aprsCallsign,
+    setAprsCallsign,
+    sondeProblem: sondeProblem(sondeCallsign, sondehub, aprs, aprsCallsign),
     airbandRadios: airbandRoomList,
     /** Each airband radio's share of the channels, as the manager splits them. */
     airbandShares: Object.fromEntries(

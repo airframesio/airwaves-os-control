@@ -7,7 +7,7 @@ import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
 import { useToast } from "@/hooks/use-toast";
 import { useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { useXngSetup } from "@/components/xng/useXngSetup";
-import { AtcStep, RadiosStep, StationStep } from "@/components/xng/XngSteps";
+import { AtcStep, RadiosStep, SondeStep, StationStep } from "@/components/xng/XngSteps";
 
 const XNG = "xng";
 
@@ -23,7 +23,7 @@ export default function FeedAirframes() {
 
   const problem = setup.configFailed
     ? "Couldn't load the saved settings."
-    : setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem;
+    : setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem ?? (setup.sonde ? setup.sondeProblem : null);
   const busy = install.isPending || update.isPending;
 
   const save = () => {
@@ -58,6 +58,8 @@ export default function FeedAirframes() {
       </div>
 
       {setup.airband && <AtcStep setup={setup} />}
+
+      {setup.sonde && <SondeStep setup={setup} />}
 
       {/* The save bar floats over the radio cards, so it gets its own band:
           a fade above, a tinted surface and a border the cards don't use. */}

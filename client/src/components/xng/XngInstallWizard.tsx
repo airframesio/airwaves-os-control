@@ -11,14 +11,15 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CatalogApp } from "@/lib/api";
 import { useXngSetup } from "./useXngSetup";
-import { AtcStep, RadiosStep, ReviewStep, StationStep } from "./XngSteps";
+import { AtcStep, RadiosStep, ReviewStep, SondeStep, StationStep } from "./XngSteps";
 
-type StepId = "radios" | "station" | "atc" | "review";
+type StepId = "radios" | "station" | "atc" | "sonde" | "review";
 
 const LABELS: Record<StepId, string> = {
   radios: "Radios",
   station: "Station",
   atc: "ATC audio",
+  sonde: "Radiosondes",
   review: "Review",
 };
 
@@ -47,8 +48,14 @@ export default function XngInstallWizard({
   }, [open]);
 
   const steps = useMemo<StepId[]>(
-    () => (setup.airband ? ["radios", "station", "atc", "review"] : ["radios", "station", "review"]),
-    [setup.airband],
+    () => [
+      "radios",
+      "station",
+      ...(setup.airband ? (["atc"] as const) : []),
+      ...(setup.sonde ? (["sonde"] as const) : []),
+      "review",
+    ],
+    [setup.airband, setup.sonde],
   );
   const current = steps[Math.min(step, steps.length - 1)];
   const problem =
@@ -58,7 +65,9 @@ export default function XngInstallWizard({
         ? setup.stationProblem
         : current === "atc"
           ? setup.atcProblem
-          : setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem;
+          : current === "sonde"
+            ? setup.sondeProblem
+            : setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem ?? (setup.sonde ? setup.sondeProblem : null);
   const last = step >= steps.length - 1;
 
   const install = () => onConfirm(setup.env, app.version ?? "", setup.reclaim);
@@ -112,6 +121,7 @@ export default function XngInstallWizard({
           {current === "radios" && <RadiosStep setup={setup} />}
           {current === "station" && <StationStep setup={setup} />}
           {current === "atc" && <AtcStep setup={setup} />}
+          {current === "sonde" && <SondeStep setup={setup} />}
           {current === "review" && <ReviewStep setup={setup} />}
         </div>
 
