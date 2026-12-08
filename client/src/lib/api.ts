@@ -1515,6 +1515,8 @@ export interface DiscoveredNode {
   hostname: string;
   ip: string;
   port: number;
+  /** What to pair with: the IP, plus the port when it isn't 80 (manager 1.0.63+). */
+  address?: string;
   already_paired: boolean;
 }
 
