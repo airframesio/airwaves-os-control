@@ -17,7 +17,7 @@ import { PageHeader, StatTile } from "@/components/PageHeader";
 import { formatUptime, perMinute } from "@/lib/formatters";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import { demoModeEnabled } from "@/lib/demoMode";
-import { Activity, AppWindow, ArrowRight, Check, Clock, Cpu, Loader2, MessageSquare, MoreVertical, Plus, Radio, Search, Server, Settings, Thermometer, Trash2 } from "lucide-react";
+import { Activity, AlertCircle, AppWindow, ArrowRight, Check, Clock, Cpu, Loader2, MessageSquare, MoreVertical, Plus, Radio, Search, Server, Settings, Thermometer, Trash2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -88,6 +88,8 @@ export default function Systems() {
   const [systems, setSystems] = useState<System[]>(demoModeEnabled ? mockSystems : []);
   const [isPairing, setIsPairing] = useState(false);
   const [newSystemIp, setNewSystemIp] = useState("");
+  const [pairOpen, setPairOpen] = useState(false);
+  const [pairError, setPairError] = useState<string | null>(null);
   const { toast } = useToast();
 
   // Sync with live data
@@ -101,18 +103,30 @@ export default function Systems() {
   const [nodeMode, setNodeMode] = useState<"standalone" | "processing">("standalone");
   const [forwardingTarget, setForwardingTarget] = useState("");
 
-  const handlePair = () => {
+  const openPairDialog = (open: boolean) => {
+    setPairOpen(open);
+    setPairError(null);
+    // Look for devices as soon as the dialog opens, so the list isn't empty
+    // until someone finds the Scan button.
+    if (open && apiAvailable && !isDiscovering) runDiscovery();
+  };
+
+  const handlePair = (address = newSystemIp) => {
+    const typed = address.trim();
+    if (!typed || isPairing) return;
+    setPairError(null);
     if (apiAvailable) {
       setIsPairing(true);
-      pairMutation.mutate({ ip: newSystemIp }, {
+      pairMutation.mutate({ ip: typed }, {
         onSuccess: (node) => {
           setIsPairing(false);
           setNewSystemIp("");
-          toast({ title: "System paired", description: `Paired with ${node.hostname} at ${newSystemIp}` });
+          setPairOpen(false);
+          toast({ title: "Device paired", description: `Paired with ${node.hostname} at ${node.ip}.` });
         },
         onError: (err) => {
           setIsPairing(false);
-          toast({ title: "Pairing failed", description: String(err), variant: "destructive" });
+          setPairError(err instanceof Error ? err.message : String(err));
         },
       });
     } else if (demoModeEnabled) {
@@ -120,14 +134,15 @@ export default function Systems() {
       setTimeout(() => {
         setSystems([...systems, {
           id: `sys-${Date.now()}`, name: "New System", hostname: "airwaves-node-new",
-          ip: newSystemIp, status: "online", role: "secondary", mode: "standalone", lastSeen: "Just now"
+          ip: typed, status: "online", role: "secondary", mode: "standalone", lastSeen: "Just now"
         }]);
         setIsPairing(false);
         setNewSystemIp("");
-        toast({ title: "System paired", description: `Paired with ${newSystemIp}` });
+        setPairOpen(false);
+        toast({ title: "Device paired", description: `Paired with ${typed}.` });
       }, 2000);
     } else {
-      toast({ title: "Manager disconnected", description: "Reconnect to Airwaves OS before pairing systems.", variant: "destructive" });
+      setPairError("This page has lost its connection to Airwaves OS. Reconnect, then try again.");
     }
   };
 
@@ -184,7 +199,7 @@ export default function Systems() {
         badge={<DemoBadge show={demoModeEnabled && !liveSystems} />}
         description="Every Airwaves OS device you've paired, with its health, radios and message rate. Pair more to manage them from here."
         actions={
-        <Dialog>
+        <Dialog open={pairOpen} onOpenChange={openPairDialog}>
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="w-4 h-4" /> Pair a device
@@ -194,7 +209,7 @@ export default function Systems() {
             <DialogHeader>
               <DialogTitle>Pair a device</DialogTitle>
               <DialogDescription>
-                Enter the IP address or hostname of the Airwaves OS device you want to pair.
+                Pick an Airwaves OS device found on your network, or enter its IP address or hostname.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -205,10 +220,12 @@ export default function Systems() {
                     <Label className="text-sm font-medium">Found on your network</Label>
                     <Button variant="ghost" size="sm" onClick={() => runDiscovery()} disabled={isDiscovering}>
                       {isDiscovering ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Search className="w-3 h-3 mr-1" />}
-                      Scan
+                      {isDiscovering ? "Scanning…" : "Scan again"}
                     </Button>
                   </div>
-                  {discoveredNodes && discoveredNodes.length > 0 ? (
+                  {isDiscovering && !discoveredNodes?.length ? (
+                    <p className="text-sm text-muted-foreground text-center py-2">Looking for Airwaves OS devices on your network…</p>
+                  ) : discoveredNodes && discoveredNodes.length > 0 ? (
                     <div className="space-y-2">
                       {discoveredNodes.map(node => (
                         <div key={node.ip} className="flex items-center justify-between p-3 border rounded-lg bg-muted/30">
@@ -222,15 +239,26 @@ export default function Systems() {
                           {node.already_paired ? (
                             <Badge variant="secondary" className="text-xs">Paired</Badge>
                           ) : (
-                            <Button size="sm" variant="outline" onClick={() => { setNewSystemIp(node.ip); }}>
-                              Select
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isPairing}
+                              onClick={() => {
+                                const address = node.address ?? node.ip;
+                                setNewSystemIp(address);
+                                handlePair(address);
+                              }}
+                            >
+                              Pair
                             </Button>
                           )}
                         </div>
                       ))}
                     </div>
                   ) : discoveredNodes ? (
-                    <p className="text-sm text-muted-foreground text-center py-2">No devices found on your network</p>
+                    <p className="text-sm text-muted-foreground text-center py-2">
+                      No other Airwaves OS devices answered. You can still enter an address below.
+                    </p>
                   ) : null}
                   <Separator className="my-2" />
                 </div>
@@ -238,16 +266,34 @@ export default function Systems() {
 
               {/* Manual IP entry */}
               <div className="space-y-2">
-                <Label>IP address or hostname</Label>
+                <Label htmlFor="pair-address">IP address or hostname</Label>
                 <Input
-                  placeholder="192.168.1.x"
+                  id="pair-address"
+                  placeholder="192.168.1.20 or airwaves-1a2b3c.local"
                   value={newSystemIp}
-                  onChange={(e) => setNewSystemIp(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={pairError ? true : undefined}
+                  onChange={(e) => { setNewSystemIp(e.target.value); setPairError(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") handlePair(); }}
                 />
+                <p className="text-xs text-muted-foreground">
+                  The address you use to open that device in a browser, with or without http://.
+                </p>
               </div>
+
+              {pairError && (
+                <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  <div>
+                    <div className="font-medium">Couldn't pair</div>
+                    <div className="text-muted-foreground">{pairError}</div>
+                  </div>
+                </div>
+              )}
             </div>
             <DialogFooter>
-              <Button onClick={handlePair} disabled={!newSystemIp || isPairing}>
+              <Button onClick={() => handlePair()} disabled={!newSystemIp.trim() || isPairing}>
                 {isPairing ? <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Pairing…</> : "Pair device"}
               </Button>
             </DialogFooter>
