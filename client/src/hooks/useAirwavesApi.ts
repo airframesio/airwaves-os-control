@@ -27,6 +27,8 @@ import {
   type NetworkInterface,
   type AirwavesConfig,
   type CatalogApp,
+  type AppSources,
+  type PlaneWatchStatus,
   type FeedConfig,
   type TrackingResponse,
   type FleetStatus,
@@ -346,6 +348,27 @@ export function useUpdateConfig() {
 
 // ---------- App Catalog ----------
 
+/** Candidate sources for an app's requirements (e.g. Plane.Watch's ADS-B source). */
+export function useAppSources(appId: string | undefined, enabled = true) {
+  return useQuery<AppSources[]>({
+    queryKey: ["apps", appId, "sources"],
+    queryFn: () => appsApi.sources(appId ?? ""),
+    enabled: enabled && !!appId,
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+export function usePlaneWatchStatus(enabled = true) {
+  return useQuery<PlaneWatchStatus>({
+    queryKey: ["apps", "plane-watch", "status"],
+    queryFn: appsApi.planeWatchStatus,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
 export function useAppCatalog() {
   return useQuery<CatalogApp[]>({
     queryKey: ["apps", "catalog"],
@@ -375,6 +398,7 @@ export function useInstallApp() {
       queryClient.invalidateQueries({ queryKey: ["config"] });
       queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
       queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
+      queryClient.invalidateQueries({ queryKey: ["apps"] });
     },
   });
 }
@@ -399,6 +423,7 @@ export function useUpdateAppConfig() {
       queryClient.invalidateQueries({ queryKey: ["config"] });
       queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
       queryClient.invalidateQueries({ queryKey: ["hardware", "sdr"] });
+      queryClient.invalidateQueries({ queryKey: ["apps"] });
     },
   });
 }

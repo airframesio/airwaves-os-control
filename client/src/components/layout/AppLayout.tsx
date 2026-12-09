@@ -135,8 +135,10 @@ export default function AppLayout({ children }: SidebarProps) {
           )
           .map((feature) => ({
             label: feature.label,
-            icon: feature.path === "/airband" ? Radio : AppWindow,
+            icon: feature.path === "/airband" ? Radio : app.category === "feeder" ? Rss : AppWindow,
             href: feature.path!,
+            // Feeder screens (Plane.Watch) sit with the other sharing pages.
+            sharing: app.category === "feeder",
           }));
       })
     : demoModeEnabled && data.apps.some(
@@ -160,7 +162,7 @@ export default function AppLayout({ children }: SidebarProps) {
         { label: "Overview", icon: LayoutDashboard, href: "/" },
         { label: "Map", icon: Map, href: "/map" },
         { label: "Live messages", icon: MessageSquareText, href: "/messages" },
-        ...providedPageItems,
+        ...providedPageItems.filter((item) => !("sharing" in item && item.sharing)),
       ],
     },
     {
@@ -175,6 +177,7 @@ export default function AppLayout({ children }: SidebarProps) {
       items: [
         { label: "Feeds", icon: Rss, href: "/feeds" },
         { label: "Feed Airframes", icon: Send, href: "/airframes" },
+        ...providedPageItems.filter((item) => "sharing" in item && item.sharing),
         { label: "Airframes account", icon: UserRound, href: "/account" },
       ],
     },

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useSdrDevices } from "@/hooks/useAirwavesApi";
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
+import PlaneWatchInstallWizard from "@/components/planewatch/PlaneWatchInstallWizard";
 import type { CatalogApp, ConfigField, FeedConfig, SdrDevice } from "@/lib/api";
 
 const SDR_ID_ENV_PREFIX = "AIRWAVES_SDR_ID__";
@@ -101,6 +102,18 @@ export default function AppInstallWizard(props: WizardProps) {
         onOpenChange={props.onOpenChange}
         installing={props.installing}
         onConfirm={(env, imageTag, reclaim) => props.onConfirm(env, imageTag, undefined, reclaim)}
+      />
+    );
+  }
+  // Plane.Watch: ADS-B source (xng first), API key and MLAT.
+  if (props.app?.id === "plane-watch" && (props.app.requires?.length ?? 0) > 0) {
+    return (
+      <PlaneWatchInstallWizard
+        app={props.app}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        installing={props.installing}
+        onConfirm={(env, imageTag) => props.onConfirm(env, imageTag)}
       />
     );
   }

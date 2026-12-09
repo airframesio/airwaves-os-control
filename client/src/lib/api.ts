@@ -858,7 +858,10 @@ export interface ConfigField {
   help?: string;
   /** "text" | "number" | "select" | "sdr" */
   kind: string;
-  /** For kind "sdr": "soapy" (driver=..,serial=..) or "serial" (bare serial). */
+  /**
+   * For kind "sdr": "soapy" (driver=..,serial=..) or "serial" (bare serial).
+   * "uuid": the value must be a UUID (checked by the manager).
+   */
   format?: string;
   default: string;
   options: string[];
@@ -934,6 +937,69 @@ export interface CatalogApp {
   }>;
   /** Screenshots shown as a filmstrip and gallery on the app detail page. */
   screenshots?: AppScreenshot[];
+  /** Data this app needs from another app (an ADS-B source for a feeder). */
+  requires?: AppRequirement[];
+  /** Data this app serves to other apps on the device. */
+  provides?: Array<{ kind: string; port: number }>;
+  /** In-memory mounts (Docker --tmpfs form). */
+  tmpfs?: string[];
+}
+
+/** Something an app needs another app to serve. See docs/APP-SDK.md. */
+export interface AppRequirement {
+  /** "beast": Mode S / ADS-B in Beast format. */
+  kind: string;
+  label: string;
+  description?: string;
+  /** Env key that gets the source host (airwaves-<id> or a typed host). */
+  host_key: string;
+  /** Env key that gets the source port. */
+  port_key?: string;
+  /** Apps that can serve it, best first. */
+  providers: string[];
+  /** A source elsewhere on the network may be typed in. */
+  allow_custom: boolean;
+}
+
+/** One app that could serve a requirement, as the manager sees it now. */
+export interface SourceCandidate {
+  app_id: string;
+  name: string;
+  host: string;
+  port: number;
+  installed: boolean;
+  running: boolean;
+  /** Can be picked now. */
+  ready: boolean;
+  recommended: boolean;
+  /** What keeps it from being picked, or what happens when it is. */
+  note?: string;
+  /** "install" (not installed) or "configure" (needs a setting first). */
+  action?: "install" | "configure";
+  action_path?: string;
+}
+
+export interface AppSources extends AppRequirement {
+  candidates: SourceCandidate[];
+  /** What the installed app uses now. */
+  current?: { host: string; port?: string; app_id?: string };
+}
+
+/** GET /apps/plane-watch/status */
+export interface PlaneWatchStatus {
+  installed: boolean;
+  state?: string;
+  api_key_set: boolean;
+  source?: { host: string; port: number; app_id?: string; reachable: boolean };
+  /** What Plane.Watch reports for this feeder's key. */
+  network?: {
+    adsb: { connected: boolean; last_seen?: string };
+    mlat: { connected: boolean; last_seen?: string };
+  };
+  network_error?: string;
+  checked_at?: string;
+  mlat_enabled: boolean;
+  mlat_problems: string[];
 }
 
 /**
@@ -997,6 +1063,11 @@ export const appsApi = {
     }),
   /** Radios for the xng setup: modes, suggestions and who uses each. */
   xngRadios: () => apiFetch<XngRadiosResponse>("/apps/xng/radios"),
+  /** Sources an app can take its required data from (an ADS-B source). */
+  sources: (appId: string) =>
+    apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),
+  /** Whether Plane.Watch receives this device's feed. */
+  planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status"),
   /** Update an installed app's config and recreate its container. */
   updateConfig: (
     appId: string,
