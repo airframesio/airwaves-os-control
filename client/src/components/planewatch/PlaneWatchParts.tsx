@@ -134,7 +134,8 @@ export function SourcePicker({
             {c.action === "configure" && c.action_path && (
               <Button size="sm" variant="outline" className="mt-3" asChild onClick={(e) => e.stopPropagation()}>
                 <Link href={c.action_path}>
-                  <Settings2 className="mr-1.5 h-3.5 w-3.5" /> Open {c.name} radios
+                  <Settings2 className="mr-1.5 h-3.5 w-3.5" />{" "}
+                  {c.action_path === "/apps" ? "Open My Apps" : `Open ${c.name} radios`}
                 </Link>
               </Button>
             )}
