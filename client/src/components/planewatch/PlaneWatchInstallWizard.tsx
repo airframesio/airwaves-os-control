@@ -62,7 +62,9 @@ export default function PlaneWatchInstallWizard({
   const { toast } = useToast();
   const sources = useAppSources(app.id, open);
   const req = sources.data?.[0];
-  const { data: loc } = useStationLocation(open);
+  const locQuery = useStationLocation(open);
+  const loc = locQuery.data;
+  const locFailed = locQuery.isError;
   const { data: catalog } = useAppCatalog();
   const installSource = useInstallApp();
 
@@ -98,7 +100,7 @@ export default function PlaneWatchInstallWizard({
   const problems: Record<StepId, string | null> = {
     source: sourceProblem(req, choice),
     account: apiKeyProblem(apiKey),
-    mlat: mlatProblem(mlat, loc),
+    mlat: mlatProblem(mlat, loc, locFailed),
     review: null,
   };
   problems.review = problems.source ?? problems.account ?? problems.mlat;
@@ -211,7 +213,14 @@ export default function PlaneWatchInstallWizard({
                 title="MLAT"
                 description="Multilateration works out the position of aircraft from the time their signals reach several receivers. It needs your antenna's exact position."
               >
-                <MlatPanel mlat={mlat} onChange={setMlat} loc={loc} />
+                <MlatPanel
+                  mlat={mlat}
+                  onChange={setMlat}
+                  loc={loc}
+                  locFailed={locFailed}
+                  onRetry={() => void locQuery.refetch()}
+                  retrying={locQuery.isFetching}
+                />
               </Section>
             )}
 

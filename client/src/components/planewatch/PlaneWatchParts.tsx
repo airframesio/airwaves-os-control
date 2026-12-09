@@ -248,8 +248,13 @@ export function locationSummary(loc: StationLocation | undefined): string {
 }
 
 /** Why MLAT can't be on now, or null. */
-export function mlatProblem(mlat: boolean, loc: StationLocation | undefined): string | null {
+export function mlatProblem(
+  mlat: boolean,
+  loc: StationLocation | undefined,
+  locFailed = false,
+): string | null {
   if (!mlat) return null;
+  if (!loc && locFailed) return "Couldn't read the station location. Retry, or turn MLAT off.";
   if (!loc) return "Checking the station location…";
   return loc.mlat.problems.length ? "Fix the location for MLAT, or turn MLAT off." : null;
 }
@@ -258,10 +263,17 @@ export function MlatPanel({
   mlat,
   onChange,
   loc,
+  locFailed = false,
+  onRetry,
+  retrying = false,
 }: {
   mlat: boolean;
   onChange: (v: boolean) => void;
   loc: StationLocation | undefined;
+  /** The location request failed and nothing is cached. */
+  locFailed?: boolean;
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const problems = loc?.mlat.problems ?? [];
   const feedersApprox = loc?.sharing.feeders === "approximate";
@@ -296,7 +308,14 @@ export function MlatPanel({
         />
         <div className="space-y-1">
           <div className="font-medium">Station location</div>
-          <p className="text-muted-foreground">{locationSummary(loc)}</p>
+          <p className="text-muted-foreground">
+            {!loc && locFailed ? "Couldn't read the station location." : locationSummary(loc)}
+          </p>
+          {!loc && locFailed && onRetry && (
+            <Button variant="outline" size="sm" onClick={onRetry} disabled={retrying}>
+              {retrying ? "Retrying…" : "Retry"}
+            </Button>
+          )}
           {mlat && problems.length > 0 && (
             <ul className="space-y-1 pt-1">
               {problems.map((p) => (

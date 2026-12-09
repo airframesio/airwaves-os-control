@@ -190,7 +190,9 @@ export default function PlaneWatch() {
   const sources = useAppSources(PLANE_WATCH_ID, apiAvailable);
   const req = sources.data?.[0];
   const { data: config } = useConfig();
-  const { data: loc } = useStationLocation(apiAvailable);
+  const locQuery = useStationLocation(apiAvailable);
+  const loc = locQuery.data;
+  const locFailed = locQuery.isError;
   const update = useUpdateAppConfig();
 
   const recorded = useMemo(
@@ -251,7 +253,7 @@ export default function PlaneWatch() {
   const problem =
     sourceProblem(req, choice) ??
     apiKeyProblem(apiKey) ??
-    mlatProblem(mlat, loc);
+    mlatProblem(mlat, loc, locFailed);
   const env: Record<string, string> = {
     API_KEY: apiKey.trim(),
     ENABLE_MLAT: mlat ? "true" : "false",
@@ -356,7 +358,14 @@ export default function PlaneWatch() {
       </Section>
 
       <Section title="MLAT">
-        <MlatPanel mlat={mlat} onChange={setMlat} loc={loc} />
+        <MlatPanel
+                  mlat={mlat}
+                  onChange={setMlat}
+                  loc={loc}
+                  locFailed={locFailed}
+                  onRetry={() => void locQuery.refetch()}
+                  retrying={locQuery.isFetching}
+                />
       </Section>
 
       {(changed || problem) && (

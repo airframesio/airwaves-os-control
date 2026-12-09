@@ -47,7 +47,8 @@ export function initialChoice(req: AppSources | undefined): SourceChoice | null 
   if (!req) return null;
   const cur = req.current;
   if (cur?.app_id) return { kind: "app", appId: cur.app_id };
-  if (cur?.host && !cur.host.startsWith("airwaves-"))
+  // A saved host no catalog app matches is the user's own receiver, whatever its name.
+  if (cur?.host)
     return { kind: "custom", host: cur.host, port: cur.port || "30005" };
   const ready = req.candidates.find((c) => c.ready);
   return ready ? { kind: "app", appId: ready.app_id } : null;
@@ -76,12 +77,13 @@ export function describeChoice(req: AppSources | undefined, choice: SourceChoice
 
 /** The recorded env of an installed app (config.apps). */
 export function recordedEnv(apps: unknown, id: string): Record<string, string> {
-  const list = Array.isArray(apps) ? apps : [];
-  const entry = list.find(
-    (a): a is { id: string; env?: Record<string, string> } =>
-      typeof a === "object" && a !== null && (a as { id?: unknown }).id === id,
-  );
-  return entry?.env ?? {};
+  type Entry = { id?: unknown; env?: Record<string, string> };
+  if (apps === null || typeof apps !== "object") return {};
+  const entry: Entry | undefined = Array.isArray(apps)
+    ? apps.find((a): a is Entry => typeof a === "object" && a !== null && (a as Entry).id === id)
+    : ((apps as Record<string, unknown>)[id] as Entry | undefined);
+  const env = entry && typeof entry === "object" ? entry.env : undefined;
+  return env && typeof env === "object" ? env : {};
 }
 
 export function isTrue(v: string | undefined, fallback: boolean): boolean {
