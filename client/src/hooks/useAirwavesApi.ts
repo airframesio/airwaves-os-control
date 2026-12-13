@@ -41,6 +41,7 @@ import {
   type SshStatus,
   type AutoUpdateStatus,
   type XngRadiosResponse,
+  XngGatewayResponse,
   type WriteSerialsRequest,
   type SignalCheck,
 } from "@/lib/api";
@@ -157,6 +158,17 @@ export function useXngRadios(enabled = true) {
     queryKey: ["xng", "radios"],
     queryFn: appsApi.xngRadios,
     select: sortXngRadios,
+    enabled,
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+/** xng's Airframes connection, while xng is installed. */
+export function useXngAirframes(enabled = true) {
+  return useQuery<XngGatewayResponse>({
+    queryKey: ["xng", "airframes"],
+    queryFn: appsApi.xngAirframes,
     enabled,
     refetchInterval: 10_000,
     retry: 1,

@@ -5,7 +5,7 @@ import type { XngRadiosResponse } from "@/lib/api";
 const VHF = [
   "airband", "acars", "vdl2", "hfdl", "adsb", "uat", "ads-l", "aero", "iridium", "std-c",
   "ais", "vdes", "dsc", "navtex", "sonde", "sarsat", "vor", "ils", "dme", "aprs",
-  "meshtastic", "meshcore", "pocsag", "flex", "eot", "atcs", "time",
+  "meshtastic", "meshcore", "fanet", "pocsag", "flex", "eot", "atcs", "itc", "time",
 ];
 
 export const DEMO_XNG_RADIOS: XngRadiosResponse = {
@@ -101,6 +101,22 @@ export const DEMO_XNG_RADIOS: XngRadiosResponse = {
       usb: "USB 1/8",
       modes: VHF,
       suggested_mode: "sonde",
+      usage: { state: "free" },
+    },
+    {
+      id: "usb-1-bus001-dev009",
+      name: "HackRF One",
+      device_type: "hack_rf",
+      vendor_id: 0x1d50,
+      product_id: 0x6089,
+      serial: "0000000000000000a06063c8234e5c5f",
+      key: "0000000000000000a06063c8234e5c5f",
+      usb: "USB 1/9",
+      modes: [
+        ...VHF.filter((m) => m !== "navtex"),
+        "rid-wifi", "dji-droneid", "drone-link", "fpv", "analog-video", "ble", "ble5", "bt-classic",
+      ],
+      suggested_mode: "vdl2",
       usage: { state: "free" },
     },
   ],

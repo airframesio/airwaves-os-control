@@ -699,11 +699,11 @@ function UpdateHero({
 
 /** Demo mode only: a device with a couple of updates waiting. */
 const DEMO_STATUS: UpdateStatus = {
-  installed: { os_version: "1.0.44", os_codename: "trixie", manager: "1.0.44", control_app: "1.0.44", compose: 18, catalog: 42, channel: "stable" },
-  available_os_version: "1.0.45",
+  installed: { os_version: "1.0.65", os_codename: "trixie", manager: "1.0.65", control_app: "1.0.65", compose: 18, catalog: 42, channel: "stable" },
+  available_os_version: "1.0.66",
   components: [
-    { name: "manager", installed: "1.0.44", available: "1.0.45", update_available: true, severity: "recommended", kind: "image" },
-    { name: "gateway", installed: "1.0.44", available: "1.0.45", update_available: true, severity: "recommended", kind: "image" },
+    { name: "manager", installed: "1.0.65", available: "1.0.66", update_available: true, severity: "recommended", kind: "image" },
+    { name: "gateway", installed: "1.0.65", available: "1.0.66", update_available: true, severity: "recommended", kind: "image" },
     { name: "catalog", installed: "42", available: "43", update_available: true, severity: "nice-to-have", kind: "file" },
   ],
   highest_severity: "recommended",
@@ -711,23 +711,102 @@ const DEMO_STATUS: UpdateStatus = {
   os_packages_upgradable: 7,
   major_upgrade: null,
   last_checked: new Date(Date.now() - 4 * 60000).toISOString(),
-  release_notes: [
+  release_notes: [{
+  "version": "1.0.66",
+  "released": "2026-12-13",
+  "title": "xng 0.38: drones, rail and a switch for its web interface",
+  "summary": "xng 0.38.0 adds drone, Bluetooth and rail modes, the Updates page lists every change in an app since the version you run, and xng's own web interface can be turned off.",
+  "changes": [
     {
-      version: "1.0.45",
-      released: "2026-11-29",
-      title: "Airframes sign-in and cloud backups",
-      summary: "Optional Airframes sign-in, encrypted cloud backups with restore, live xng data and a refreshed design.",
-      changes: [
-        { area: "control", text: "Optional Airframes sign-in that links the device to your account." },
-        { area: "manager", text: "Encrypted cloud backups with one-step restore, and a backup before each update." },
-        { area: "catalog", text: "xng 0.29: Iridium and Inmarsat Aero decoding." },
-        { area: "control", text: "Live xng messages, map and message stats, and a refreshed design." },
-      ],
+      "area": "catalog",
+      "text": "xng 0.38.0: finds drones (Remote ID, DJI DroneID, drone control links, FPV video) and Bluetooth devices with a HackRF, decodes FANET paragliders and the ITC rail radio, decodes ACARS, ADS-B, AIS, HFDL and Inmarsat Aero better with less CPU, and runs Iridium 13 times faster. It also links the stations it feeds to your Airframes account."
     },
-  ],
+    {
+      "area": "manager",
+      "text": "The new xng modes can be picked for a radio: ITC and FANET on any radio that tunes them, and the drone and Bluetooth modes on a HackRF of their own. A mode the installed xng doesn't have yet is refused with the version it needs."
+    },
+    {
+      "area": "manager",
+      "text": "xng can send the drones it finds to Airframes. It is off until you turn it on in xng's settings."
+    },
+    {
+      "area": "manager",
+      "text": "xng's own web interface on port 8090 has an on/off setting, on by default. Off keeps it off your network; Live messages, the Map and the other Airwaves OS pages keep showing xng's data."
+    },
+    {
+      "area": "manager",
+      "text": "When an update changes an app's version, the Updates page lists what changed in every version between the one you run and the new one, not just the version numbers."
+    },
+    {
+      "area": "control",
+      "text": "Feed Airframes shows xng's connection to Airframes: connected or not, the account it is linked to and the state of each feed with its radio's health."
+    },
+    {
+      "area": "control",
+      "text": "Feed Airframes has switches for xng's web interface and for feeding drones, and an Open xng button while the web interface is on."
+    }
+  ]
+}],
   catalog_changes: [
-    { id: "xng", name: "xng: Feed Airframes", change: "updated", from: "0.28.0", to: "0.29.0", installed: true },
-    { id: "readsb", name: "readsb", change: "updated", from: "3.14.1640", to: "3.14.1650", installed: false },
+    {
+      id: "xng",
+      name: "xng: Feed Airframes",
+      change: "updated",
+      from: "0.35.6",
+      to: "0.38.0",
+      installed: true,
+      notes: [
+  {
+    "version": "0.38.0",
+    "released": "2026-12-13",
+    "changes": [
+      "The Airframes connection now opens every feed as soon as it connects and reports each radio's real health (overflows, lost samples, noise floor), so Airframes can tell a quiet radio from a stopped one.",
+      "Airwaves OS shows that connection on the Feed Airframes page: connected or not, the account it is linked to and the state of each feed.",
+      "HFDL can also be sent in dumphfdl's format to HFDL Observer and other tools that read it.",
+      "Rail ATCS decodes more real packets and Siemens code line groups."
+    ]
+  },
+  {
+    "version": "0.37.0",
+    "released": "2026-12-12",
+    "changes": [
+      "New rail mode, ITC: the 220 MHz Positive Train Control radio (wayside status, base station beacons, time and slot control), with a rail view in the dashboard.",
+      "Rail ATCS names 362 message types (was 53) and splits about 60 of them into fields; end-of-train decoding is stricter and reads the revised two-way layout.",
+      "Iridium decodes a busy band 13 times faster and sheds work instead of dropping samples when it falls behind.",
+      "One drone-link pass now also names Remote ID, Wi-Fi and Bluetooth drones.",
+      "Drone detections are sent to Airframes only when you turn that on."
+    ]
+  },
+  {
+    "version": "0.36.0",
+    "released": "2026-12-09",
+    "changes": [
+      "Drones: Remote ID over Wi-Fi and Bluetooth, DJI DroneID, encrypted drone control links, analog FPV video (with a live view) and RF fingerprinting, all in a new Drones view on the dashboard. These modes need a HackRF.",
+      "Bluetooth LE, Bluetooth 5 long range and Bluetooth Classic receivers.",
+      "FANET paragliders, gliders and weather stations, on LoRa and on the ADS-L channels; ADS-L on all three bands.",
+      "Better decoding everywhere, measured against the usual decoders: ACARS, ADS-B, AIS (with much less CPU), APRS, HFDL and Inmarsat Aero on weak signals.",
+      "Second-generation SARSAT beacons, real EPIRB decoding and VHF DSC channel 70; UAT weather graphics (FIS-B); more radiosonde types (iMet-4, MTS01, LMS6-1680).",
+      "RTL-SDR radios start streaming cleanly on first read, and Airspy radios use less CPU.",
+      "Each mode can feed several destinations at once."
+    ]
+  },
+  {
+    "version": "0.35.8",
+    "released": "2026-12-08",
+    "changes": [
+      "Radiosondes: weak Meteomodem M10/M20, Graw DFM-09 and Lockheed LMS6 sondes decode where auto_rx loses them, and RS92-NGP is supported."
+    ]
+  },
+  {
+    "version": "0.35.7",
+    "released": "2026-12-08",
+    "changes": [
+      "Once signed in to Airframes, xng links the stations it feeds to your account, and renames on the website follow."
+    ]
+  }
+],
+    },
+    { id: "readsb", name: "readsb", change: "updated", from: "latest-build-763", to: "latest-build-770", installed: false },
   ],
 };
 

@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AirbandChannels from "@/components/feed/AirbandChannels";
 import AirframesAccountCard from "@/components/airframes/AirframesAccountCard";
-import { AlertTriangle, CheckCircle2, CloudUpload, Hash, Headphones, MapPin, Radio as RadioIcon, Send, UserRound, Wind } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CloudUpload, Hash, Headphones, MapPin, Plane, Radio as RadioIcon, Send, UserRound, Wind } from "lucide-react";
 import { cn } from "@/lib/utils";
 import RadioCard from "./RadioCard";
 import SerialWizard from "@/components/radios/SerialWizard";
@@ -343,6 +343,20 @@ export function StationStep({ setup }: { setup: XngSetup }) {
             </>
           }
         />
+        {setup.drones && (
+          <ToggleRow
+            id="xng-feed-drones"
+            icon={Plane}
+            title="Share drones with Airframes"
+            checked={setup.feedDrones && setup.feed}
+            onChange={setup.setFeedDrones}
+            description={
+              setup.feed
+                ? "Also send the drones xng finds (Remote ID, DJI DroneID, drone links, FPV video) to Airframes. Off keeps them on this device and in xng's Drones view."
+                : "Turn on message sharing first. Drones stay on this device."
+            }
+          />
+        )}
         <div className="grid gap-4 md:grid-cols-2">
           <div className="flex items-start gap-3 rounded-xl border border-border/70 p-4">
             <MapPin className={cn("mt-0.5 h-4 w-4 shrink-0", setup.location ? "text-emerald-500" : "text-amber-500")} />
@@ -442,7 +456,7 @@ export function AtcStep({ setup }: { setup: XngSetup }) {
  * sonde page. Both uploads are off until turned on. */
 export function SondeStep({ setup }: { setup: XngSetup }) {
   // xng's dashboard is published on port 8090 (catalog `xng-sondes`).
-  const sondePage = setup.installed && !setup.demo ? `${window.location.protocol}//${window.location.hostname}:8090/sondes` : null;
+  const sondePage = setup.webUiLive ? `${window.location.protocol}//${window.location.hostname}:8090/sondes` : null;
   return (
     <div className="space-y-8">
       <Section

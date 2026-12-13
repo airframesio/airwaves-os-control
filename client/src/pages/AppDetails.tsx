@@ -122,8 +122,13 @@ export default function AppDetails() {
   const installed = container ? true : demoModeEnabled && !!mockApp?.installed;
   const running = container?.state === "running";
 
+  // A port the running container really publishes: apps can keep their web
+  // UI off the network (xng's "xng web interface" setting), and then there
+  // is nothing to link to.
+  const published = (port: number | undefined | null) =>
+    !!port && (!container?.ports?.length ? !container : container.ports.some((p) => p.host_port === port));
   // The first published host port gives us a link to the app's own web UI.
-  const webPort = app.ports.find((p) => p.host_port)?.host_port;
+  const webPort = app.ports.map((p) => p.host_port).find((p) => published(p));
   const webUrl = webPort
     ? `${window.location.protocol}//${window.location.hostname}:${webPort}`
     : null;
@@ -404,7 +409,10 @@ export default function AppDetails() {
                             port {feature.port}
                           </span>
                         )}
-                        {installed && url && (
+                        {installed && container && !published(feature.port) && (
+                          <span className="ml-2 text-xs text-muted-foreground">Turned off in the app's settings</span>
+                        )}
+                        {installed && url && published(feature.port) && (
                           <a
                             href={url}
                             target="_blank"

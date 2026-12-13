@@ -19,6 +19,7 @@ import {
   buildRadioEnv,
   channelProblem,
   initialPlan,
+  DRONE_MODES,
   isTrue,
   isUsable,
   modeInfo,
@@ -118,6 +119,8 @@ export function useXngSetup(enabled = true) {
   const [sondehubEmail, setSondehubEmail] = useState("");
   const [aprs, setAprs] = useState(false);
   const [aprsCallsign, setAprsCallsign] = useState("");
+  const [webUi, setWebUi] = useState(true);
+  const [feedDrones, setFeedDrones] = useState(false);
   const [forgotten, setForgotten] = useState<string[]>([]);
   const settingsLoaded = useRef(false);
   const stationTouched = useRef(false);
@@ -140,6 +143,8 @@ export function useXngSetup(enabled = true) {
     setSondehubEmail(recorded.XNG_SONDEHUB_EMAIL ?? "");
     setAprs(isTrue(recorded.XNG_APRS, false));
     setAprsCallsign(recorded.XNG_APRS_CALLSIGN ?? "");
+    setWebUi(isTrue(recorded.XNG_WEB_UI, true));
+    setFeedDrones(isTrue(recorded.XNG_AIRFRAMES_DRONES, false));
   }, [config, recorded, demo]);
 
   // A plan for each radio as it shows up; choices already made stay.
@@ -237,9 +242,11 @@ export function useXngSetup(enabled = true) {
       XNG_SONDEHUB_EMAIL: sondehubEmail.trim(),
       XNG_APRS: String(aprs),
       XNG_APRS_CALLSIGN: aprsCallsign.trim().toUpperCase(),
+      XNG_WEB_UI: String(webUi),
+      XNG_AIRFRAMES_DRONES: String(feedDrones),
     };
   }, [radios, plans, reclaimed, recorded, forgotten, stationId, feed, channels, atcFeed, atcName, transcribe,
-    sondeCallsign, sondehub, sondehubEmail, aprs, aprsCallsign]);
+    sondeCallsign, sondehub, sondehubEmail, aprs, aprsCallsign, webUi, feedDrones]);
 
   // Saved modes of radios that aren't plugged in; kept unless forgotten.
   const absent = useMemo(() => {
@@ -333,6 +340,14 @@ export function useXngSetup(enabled = true) {
     airband: airbandRadios.length > 0,
     /** Some radio decodes radiosondes. */
     sonde: active.some((r) => planModes(plans[r.id]).some((m) => m.mode === "sonde")),
+    /** Some radio looks for drones. */
+    drones: active.some((r) => planModes(plans[r.id]).some((m) => DRONE_MODES.includes(m.mode))),
+    feedDrones,
+    setFeedDrones,
+    webUi,
+    setWebUi,
+    /** The web interface is published now (as saved, not as edited). */
+    webUiLive: installed && !demo && isTrue(recorded.XNG_WEB_UI, true),
     sondeCallsign,
     setSondeCallsign,
     sondehub,
