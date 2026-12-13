@@ -79,17 +79,21 @@ export function AirframesConnectionCard({ setup }: { setup: XngSetup }) {
   // Older managers (404) and xng before 0.38 say nothing useful: no card.
   if (!data || data.state === "unsupported") return null;
   const g = data.gateway;
-  const connected = data.state === "ok" && !!g?.connected;
-  const title =
-    data.state === "off"
+  // The last answer stays on screen when a poll fails, marked as stale.
+  const stale = !setup.demo && query.isError;
+  const connected = !stale && data.state === "ok" && !!g?.connected;
+  const title = stale
+    ? "Connection status isn't updating"
+    : data.state === "off"
       ? "Not feeding through the Airframes connection"
       : data.state === "unreachable"
         ? "xng isn't answering"
         : connected
           ? "Connected to Airframes"
           : "Connecting to Airframes";
-  const detail =
-    data.state === "off"
+  const detail = stale
+    ? "Showing the last status the device reported. This updates on its own once it answers again."
+    : data.state === "off"
       ? "Sharing is off, so xng keeps everything on this device."
       : data.state === "unreachable"
         ? "It may still be starting. This updates on its own."
@@ -184,7 +188,7 @@ export function WebInterfaceStep({ setup }: { setup: XngSetup }) {
             )}
           </div>
         </div>
-        <Switch id="xng-web-ui" checked={setup.webUi} onCheckedChange={setup.setWebUi} className="mt-1" />
+        <Switch id="xng-web-ui" checked={setup.webUi} onCheckedChange={setup.setWebUi} disabled={!setup.settingsReady} className="mt-1" />
       </div>
     </section>
   );

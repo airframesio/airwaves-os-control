@@ -50,8 +50,10 @@ function ToggleRow({
   checked,
   onChange,
   icon: Icon,
+  disabled,
 }: {
   id: string;
+  disabled?: boolean;
   title: string;
   description: React.ReactNode;
   checked: boolean;
@@ -71,7 +73,7 @@ function ToggleRow({
           <div className="mt-1 max-w-xl text-sm text-muted-foreground">{description}</div>
         </div>
       </div>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} className="mt-1" />
+      <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} className="mt-1" />
     </div>
   );
 }
@@ -356,6 +358,7 @@ export function StationStep({ setup }: { setup: XngSetup }) {
             title="Share drones with Airframes"
             checked={setup.feedDrones && setup.feed}
             onChange={setup.setFeedDrones}
+            disabled={!setup.feed || !setup.settingsReady}
             description={
               setup.feed
                 ? "Send the drones xng finds (Remote ID, DJI DroneID, drone links, FPV video) to Airframes. xng sends them as soon as Airframes takes drone reports, with no update needed. Off keeps them on this device and in xng's Drones view."

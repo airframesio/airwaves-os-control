@@ -349,6 +349,8 @@ export function useXngSetup(enabled = true) {
     setWebUi,
     /** The web interface is published now (as saved, not as edited). */
     webUiLive: installed && !demo && isTrue(recorded.XNG_WEB_UI, true),
+    /** Saved settings have loaded; switches wait for them so an early edit isn't overwritten. */
+    settingsReady: demo || !!config,
     sondeCallsign,
     setSondeCallsign,
     sondehub,

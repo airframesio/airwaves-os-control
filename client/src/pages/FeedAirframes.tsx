@@ -49,7 +49,7 @@ export default function FeedAirframes() {
         badge={setup.installed ? <Badge variant="secondary">xng installed</Badge> : undefined}
         description="xng decodes every radio you give it in one app and shares the results under your station ID."
         actions={
-          setup.webUiLive || setup.demo ? (
+          setup.webUiLive ? (
             <Button asChild variant="outline" className="gap-2">
               <a href={xngWebUrl()} target="_blank" rel="noreferrer">
                 Open xng <ExternalLink className="h-3.5 w-3.5" />
