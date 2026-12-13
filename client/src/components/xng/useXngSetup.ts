@@ -120,7 +120,8 @@ export function useXngSetup(enabled = true) {
   const [aprs, setAprs] = useState(false);
   const [aprsCallsign, setAprsCallsign] = useState("");
   const [webUi, setWebUi] = useState(true);
-  const [feedDrones, setFeedDrones] = useState(false);
+  // On by default: drones go only once Airframes takes them.
+  const [feedDrones, setFeedDrones] = useState(true);
   const [forgotten, setForgotten] = useState<string[]>([]);
   const settingsLoaded = useRef(false);
   const stationTouched = useRef(false);
@@ -144,7 +145,7 @@ export function useXngSetup(enabled = true) {
     setAprs(isTrue(recorded.XNG_APRS, false));
     setAprsCallsign(recorded.XNG_APRS_CALLSIGN ?? "");
     setWebUi(isTrue(recorded.XNG_WEB_UI, true));
-    setFeedDrones(isTrue(recorded.XNG_AIRFRAMES_DRONES, false));
+    setFeedDrones(isTrue(recorded.XNG_AIRFRAMES_DRONES, true));
   }, [config, recorded, demo]);
 
   // A plan for each radio as it shows up; choices already made stay.

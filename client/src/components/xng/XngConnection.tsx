@@ -26,6 +26,7 @@ const DEMO_GATEWAY: XngGatewayResponse = {
       { key: "acars:0", state: "open", mode: "acars", station_ident: "XX-KSEA-ACARS", sent: 18234, sdr: { state: "ok" }, noise_db: -41.2 },
       { key: "vdl2:1", state: "open", mode: "vdl2", station_ident: "XX-KSEA-VDL2", sent: 52611, sdr: { state: "overflow", overflows: 3 }, noise_db: -38.7 },
       { key: "hfdl:2", state: "opening", mode: "hfdl", station_ident: "XX-KSEA-HFDL", sent: 0, sdr: { state: "ok" } },
+      { key: "rid-wifi:3", state: "not_taken", mode: "rid-wifi", station_ident: "XX-KSEA-RID", sent: 0, sdr: { state: "ok" } },
     ],
   },
 };
@@ -34,7 +35,7 @@ const FEED_STATE: Record<string, { label: string; tone: string }> = {
   open: { label: "Feeding", tone: "text-emerald-500" },
   opening: { label: "Opening", tone: "text-amber-500" },
   refused: { label: "Refused", tone: "text-destructive" },
-  not_taken: { label: "Not taken", tone: "text-muted-foreground" },
+  not_taken: { label: "Starts once Airframes takes it", tone: "text-muted-foreground" },
   disconnected: { label: "Waiting", tone: "text-muted-foreground" },
 };
 

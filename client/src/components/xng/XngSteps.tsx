@@ -13,7 +13,9 @@ import RadioCard from "./RadioCard";
 import SerialWizard from "@/components/radios/SerialWizard";
 import { sharedSerials } from "@/lib/radioOrder";
 import type { XngSetup } from "./useXngSetup";
-import { SDR_TYPE_LABELS, isUsable, modeInfo, planModes, radioFit } from "./xngModel";
+import { DRONE_MODES, SDR_TYPE_LABELS, isUsable, modeInfo, planModes, radioFit } from "./xngModel";
+
+const DRONE_SHORTS = new Set(DRONE_MODES.map((m) => modeInfo(m)?.short).filter(Boolean) as string[]);
 import { USABLE_FRACTION, USB2_BUDGET_MBPS, radioCapture, usbMBps } from "@/lib/sdrCapabilities";
 
 function Section({
@@ -280,7 +282,11 @@ export function StationStep({ setup }: { setup: XngSetup }) {
       .map((m) => m!.short)
       .filter((short, i, all) => all.indexOf(short) === i);
   const shared = modesGoingTo("airframes");
-  const localOnly = modesGoingTo("local");
+  // Shared drone modes go to Airframes once it takes them (the switch below
+  // says so), so they aren't listed as staying here.
+  const localOnly = modesGoingTo("local").filter(
+    (short) => !(setup.feed && setup.feedDrones && DRONE_SHORTS.has(short)),
+  );
 
   return (
     <div className="space-y-8">
@@ -352,7 +358,7 @@ export function StationStep({ setup }: { setup: XngSetup }) {
             onChange={setup.setFeedDrones}
             description={
               setup.feed
-                ? "Also send the drones xng finds (Remote ID, DJI DroneID, drone links, FPV video) to Airframes. Off keeps them on this device and in xng's Drones view."
+                ? "Send the drones xng finds (Remote ID, DJI DroneID, drone links, FPV video) to Airframes. xng sends them as soon as Airframes takes drone reports, with no update needed. Off keeps them on this device and in xng's Drones view."
                 : "Turn on message sharing first. Drones stay on this device."
             }
           />
