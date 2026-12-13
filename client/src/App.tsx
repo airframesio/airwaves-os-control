@@ -31,6 +31,7 @@ import RtlAirband from "./pages/RtlAirband";
 import SetupWizard from "./pages/SetupWizard";
 import GuidedSetup from "./pages/GuidedSetup";
 import SdrDiagnostics from "./pages/SdrDiagnostics";
+import AppSite from "./pages/AppSite";
 import AppLayout from "./components/layout/AppLayout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import ApiStatusBanner from "./components/ApiStatusBanner";
@@ -63,6 +64,7 @@ function Router() {
         <Route path="/settings" component={Settings} />
         <Route path="/setup" component={GuidedSetup} />
         <Route path="/diagnostics" component={SdrDiagnostics} />
+        <Route path="/sites/:appId/:featureId" component={AppSite} />
         <Route component={NotFound} />
       </Switch>
       </ErrorBoundary>

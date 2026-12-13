@@ -206,6 +206,16 @@ export interface CatalogChange {
   from?: string;
   to?: string;
   installed: boolean;
+  /** Updates: what every version after `from` up to `to` brings, newest first. */
+  notes?: AppVersionNote[];
+}
+
+/** What changed in one version of a catalog app (catalog `changelog`). */
+export interface AppVersionNote {
+  version: string;
+  /** YYYY-MM-DD. */
+  released?: string;
+  changes: string[];
 }
 
 export interface UpdateProgress {
@@ -433,6 +443,39 @@ export interface SdrModel {
   tuning_mhz: [number, number][];
   bytes_per_sample: number;
   notes?: string;
+}
+
+/** One feed on xng's Airframes connection (xng `/api/airframes`). */
+export interface XngGatewayFeed {
+  key: string;
+  /** open, opening, refused, not_taken, disconnected */
+  state: string;
+  mode?: string;
+  station_ident?: string;
+  station_uuid?: string | null;
+  decoded?: number;
+  sent?: number;
+  dropped?: number;
+  /** The radio's health: ok, overflow, error or stopped. */
+  sdr?: { state?: string; overflows?: number; reason?: string | null; dropped_samples_recent?: number };
+  noise_db?: number | null;
+  refused?: { code: string | number; message: string };
+}
+
+/** GET /apps/xng/airframes */
+export interface XngGatewayResponse {
+  /** ok, off (no gateway connection), unsupported (xng before 0.38) or unreachable */
+  state: "ok" | "off" | "unsupported" | "unreachable";
+  gateway?: {
+    connected: boolean;
+    endpoint?: string;
+    transport?: string | null;
+    connected_at?: string | number | null;
+    account?: { id: string | number; username: string } | null;
+    reconnects?: number;
+    rtt_ms?: number | null;
+    feeds: XngGatewayFeed[];
+  };
 }
 
 /** GET /apps/xng/radios: one radio and what xng can do with it. */
@@ -1063,6 +1106,8 @@ export const appsApi = {
     }),
   /** Radios for the xng setup: modes, suggestions and who uses each. */
   xngRadios: () => apiFetch<XngRadiosResponse>("/apps/xng/radios"),
+  /** xng's Airframes connection (xng 0.38+). Older managers answer 404. */
+  xngAirframes: () => apiFetch<XngGatewayResponse>("/apps/xng/airframes"),
   /** Sources an app can take its required data from (an ADS-B source). */
   sources: (appId: string) =>
     apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),

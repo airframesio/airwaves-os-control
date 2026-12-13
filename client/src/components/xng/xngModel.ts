@@ -34,10 +34,20 @@ export type ModeId =
   | "flex"
   | "eot"
   | "atcs"
-  | "time";
+  | "time"
+  | "fanet"
+  | "itc"
+  | "rid-wifi"
+  | "dji-droneid"
+  | "drone-link"
+  | "fpv"
+  | "analog-video"
+  | "ble"
+  | "ble5"
+  | "bt-classic";
 
 /** How the mode picker groups the modes. */
-export type ModeGroup = "aviation" | "satellite" | "marine" | "safety" | "navaids" | "radio";
+export type ModeGroup = "aviation" | "satellite" | "marine" | "safety" | "navaids" | "radio" | "drones";
 
 export const MODE_GROUPS: { id: ModeGroup; label: string; more?: boolean }[] = [
   { id: "aviation", label: "Aviation" },
@@ -46,6 +56,7 @@ export const MODE_GROUPS: { id: ModeGroup; label: string; more?: boolean }[] = [
   { id: "safety", label: "Weather and safety" },
   { id: "navaids", label: "Navaid monitoring", more: true },
   { id: "radio", label: "Amateur, mesh, paging and rail", more: true },
+  { id: "drones", label: "Drones and Bluetooth (HackRF)", more: true },
 ];
 
 /** Where a mode's results go when sharing is on. */
@@ -421,6 +432,20 @@ export const MODES: ModeInfo[] = [
     presets: [{ ...AUTO_PRESET, label: "Americas", hint: "910.525 MHz. Outside the Americas, enter your region's channel with Custom." }],
   },
   {
+    id: "fanet",
+    group: "radio",
+    label: "FANET",
+    short: "FANET",
+    band: "868 or 921 MHz",
+    description: "Paragliders, hang gliders, UAVs and weather stations sharing positions over LoRa, on this device's map.",
+    destination: "local",
+    needs: "An antenna for your region's LoRa band.",
+    span: 1.6,
+    range: [863, 928],
+    custom: true,
+    presets: [{ ...AUTO_PRESET, hint: "868.2 MHz in Europe and 920.8 MHz elsewhere, as xng's plan picks for this radio." }],
+  },
+  {
     id: "pocsag",
     group: "radio",
     label: "POCSAG pagers",
@@ -468,6 +493,17 @@ export const MODES: ModeInfo[] = [
     presets: [AUTO_PRESET],
   },
   {
+    id: "itc",
+    group: "radio",
+    label: "Rail ITC (PTC)",
+    short: "ITC",
+    band: "220 MHz",
+    description: "The 220 MHz radio North American railroads use for Positive Train Control: wayside signal status, base station beacons and time.",
+    destination: "local",
+    range: [219.5, 223.1],
+    presets: [{ ...AUTO_PRESET, hint: "The common ITC base channels near 220.1 MHz." }],
+  },
+  {
     id: "time",
     group: "radio",
     label: "Time signals",
@@ -479,6 +515,95 @@ export const MODES: ModeInfo[] = [
     span: 0.6,
     range: [2.5, 20],
     presets: [{ ...AUTO_PRESET, hint: "CHU and WWV, which xng picks by what this radio can tune." }],
+  },
+
+  {
+    id: "rid-wifi",
+    group: "drones",
+    label: "Drone Remote ID (Wi-Fi)",
+    short: "Remote ID",
+    band: "2.4 GHz",
+    description: "Drones broadcasting Remote ID in Wi-Fi beacons and NAN: serial, position, height and the operator's location, on xng's Drones view.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "dji-droneid",
+    group: "drones",
+    label: "DJI DroneID",
+    short: "DroneID",
+    band: "2.4 and 5.8 GHz",
+    description: "DJI drones' own DroneID bursts, with the drone's and pilot's positions.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4/5.8 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "drone-link",
+    group: "drones",
+    label: "Drone control links",
+    short: "Drone links",
+    band: "2.4 GHz",
+    description: "Encrypted drone control and video links (OcuSync, ELRS and others) found by their signal, plus Remote ID and maker-named Wi-Fi and Bluetooth drones in the same pass.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "fpv",
+    group: "drones",
+    label: "FPV video transmitters",
+    short: "FPV",
+    band: "5.8 GHz",
+    description: "Analog FPV video transmitters on the 5.8 GHz racing and freestyle channels.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 5.8 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "analog-video",
+    group: "drones",
+    label: "Analog drone video",
+    short: "Analog video",
+    band: "5.8 GHz",
+    description: "Watch analog PAL or NTSC drone video live in xng's web interface.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 5.8 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "ble",
+    group: "drones",
+    label: "Bluetooth LE",
+    short: "BLE",
+    band: "2.4 GHz",
+    description: "Bluetooth Low Energy advertising: trackers, beacons, phones and drones broadcasting Remote ID over Bluetooth.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "ble5",
+    group: "drones",
+    label: "Bluetooth 5 long range",
+    short: "BLE 5",
+    band: "2.4 GHz",
+    description: "Bluetooth 5 extended advertising and long range (Coded PHY), used by newer Remote ID modules.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4 GHz antenna, on a radio of its own.",
+  },
+  {
+    id: "bt-classic",
+    group: "drones",
+    label: "Bluetooth Classic",
+    short: "BT Classic",
+    band: "2.4 GHz",
+    description: "Bluetooth Classic (BR/EDR) devices nearby.",
+    destination: "local",
+    wideband: true,
+    needs: "A HackRF and a 2.4 GHz antenna, on a radio of its own.",
   },
 ];
 
@@ -540,7 +665,20 @@ export const MODE_BAND: Partial<Record<ModeId, [number, number]>> = {
   eot: [452.9, 458],
   atcs: [896, 936],
   time: [2.5, 20],
+  fanet: [868, 921],
+  itc: [219.5, 223.1],
+  "rid-wifi": [2400, 2483.5],
+  "drone-link": [2400, 2483.5],
+  "dji-droneid": [2399, 5832],
+  fpv: [5645, 5945],
+  "analog-video": [5645, 5945],
+  ble: [2402, 2480],
+  ble5: [2402, 2480],
+  "bt-classic": [2402, 2480],
 };
+
+/** Modes that find drones; Airframes gets them only with drone sharing on. */
+export const DRONE_MODES: ModeId[] = ["rid-wifi", "dji-droneid", "drone-link", "fpv", "analog-video"];
 
 /**
  * Pairs that often share a radio, best first: suggested on the radio when
@@ -554,7 +692,8 @@ export const GOOD_COMPANIONS: Partial<Record<ModeId, ModeId[]>> = {
   vdes: ["ais"],
   sonde: ["sarsat"],
   sarsat: ["sonde"],
-  "ads-l": ["meshtastic", "meshcore"],
+  "ads-l": ["meshtastic", "meshcore", "fanet"],
+  fanet: ["ads-l", "meshtastic"],
   meshtastic: ["meshcore", "ads-l"],
   meshcore: ["meshtastic", "ads-l"],
   aero: ["std-c"],

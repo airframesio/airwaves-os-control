@@ -8,6 +8,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { useXngSetup } from "@/components/xng/useXngSetup";
 import { AtcStep, RadiosStep, SondeStep, StationStep } from "@/components/xng/XngSteps";
+import { AirframesConnectionCard, WebInterfaceStep, xngWebUrl } from "@/components/xng/XngConnection";
+import { ExternalLink } from "lucide-react";
 
 const XNG = "xng";
 
@@ -46,20 +48,32 @@ export default function FeedAirframes() {
         title="Feed Airframes"
         badge={setup.installed ? <Badge variant="secondary">xng installed</Badge> : undefined}
         description="xng decodes every radio you give it in one app and shares the results under your station ID."
+        actions={
+          setup.webUiLive ? (
+            <Button asChild variant="outline" className="gap-2">
+              <a href={xngWebUrl()} target="_blank" rel="noreferrer">
+                Open xng <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+          ) : undefined
+        }
       />
 
       <RadiosStep setup={setup} />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
         <StationStep setup={setup} />
-        <div className="lg:pt-11">
+        <div className="space-y-4 lg:pt-11">
           <AirframesAccountCard />
+          <AirframesConnectionCard setup={setup} />
         </div>
       </div>
 
       {setup.airband && <AtcStep setup={setup} />}
 
       {setup.sonde && <SondeStep setup={setup} />}
+
+      <WebInterfaceStep setup={setup} />
 
       {/* The save bar floats over the radio cards, so it gets its own band:
           a fade above, a tinted surface and a border the cards don't use. */}

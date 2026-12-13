@@ -94,14 +94,63 @@ export function hasWhatsNew(status: UpdateStatus | null): boolean {
 }
 
 function releasedLabel(n: ReleaseNote): string {
-  if (!n.released) return "Not released yet";
-  const t = Date.parse(`${n.released}T12:00:00Z`);
-  return Number.isNaN(t) ? n.released : new Date(t).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+  return dateLabel(n.released) ?? "Not released yet";
+}
+
+function dateLabel(released: string | undefined): string | null {
+  if (!released) return null;
+  const t = Date.parse(`${released}T12:00:00Z`);
+  return Number.isNaN(t) ? released : new Date(t).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" });
+}
+
+/** Every version of one app between the installed one and the new one. */
+function AppVersionNotes({ c }: { c: CatalogChange }) {
+  const notes = c.notes ?? [];
+  // Installed apps open with their changes showing; the rest on request.
+  const [open, setOpen] = useState(c.installed);
+  if (!notes.length) return null;
+  const label =
+    notes.length === 1
+      ? `What's new in ${notes[0].version}`
+      : `What's new in ${notes.length} versions since ${c.from ?? "yours"}`;
+  return (
+    <div className="basis-full pl-5">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="inline-flex items-center gap-1 rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        {label}
+      </button>
+      {open && (
+        <ol className="mt-2 space-y-3 border-l-2 border-primary/25 pl-3">
+          {notes.map((n) => (
+            <li key={n.version} className="space-y-1">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-mono text-xs font-medium text-foreground">{n.version}</span>
+                {dateLabel(n.released) && <span className="text-xs text-muted-foreground">{dateLabel(n.released)}</span>}
+              </div>
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {n.changes.map((t, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                    <span className="min-w-0">{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
 }
 
 function CatalogChangeList({ changes }: { changes: CatalogChange[] }) {
   return (
-    <ul className="space-y-1.5 text-sm">
+    <ul className="space-y-2.5 text-sm">
       {changes.map((c) => (
         <li key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {c.change === "added" ? (
@@ -125,6 +174,7 @@ function CatalogChangeList({ changes }: { changes: CatalogChange[] }) {
               Installed
             </Badge>
           )}
+          <AppVersionNotes c={c} />
         </li>
       ))}
     </ul>

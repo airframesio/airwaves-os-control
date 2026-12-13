@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard,
@@ -26,6 +26,7 @@ import {
   DownloadCloud,
   Wand2,
   Stethoscope,
+  PanelTop,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ import {
 import { useManagerEvents } from "@/hooks/useManagerEvents";
 import RemoteSessionBanner from "@/components/airframes/RemoteSessionBanner";
 import SidebarUpdateIndicator from "@/components/SidebarUpdateIndicator";
+import { useAppSites, siteNavLabel } from "@/hooks/useAppSites";
 
 interface SidebarProps {
   children: React.ReactNode;
@@ -88,6 +90,22 @@ export default function AppLayout({ children }: SidebarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
+
+  // An app's own page gets the whole width: the sidebar folds when one opens
+  // (the toggle still expands it) and comes back as it was on leaving.
+  const onSite = location.startsWith("/sites/");
+  const beforeSite = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (onSite && beforeSite.current === null) {
+      beforeSite.current = collapsed;
+      setCollapsed(true);
+    } else if (!onSite && beforeSite.current !== null) {
+      setCollapsed(beforeSite.current);
+      beforeSite.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSite]);
+  const { sites } = useAppSites();
   const { activeNode, nodes, setActiveNode, data } = useNodeStore();
 
   // Real system health when connected to a device. Demo fallback is available
@@ -156,7 +174,7 @@ export default function AppLayout({ children }: SidebarProps) {
 
   // Grouped by what people come to do: watch traffic, run apps, share data
   // with the networks they choose, and look after the device.
-  const navGroups: { title?: string; items: { label: string; icon: any; href: string }[] }[] = [
+  const navGroups: { title?: string; items: { label: string; icon: any; href: string; hint?: string }[] }[] = [
     {
       items: [
         { label: "Overview", icon: LayoutDashboard, href: "/" },
@@ -172,6 +190,12 @@ export default function AppLayout({ children }: SidebarProps) {
         { label: "App catalog", icon: Globe, href: "/store" },
       ],
     },
+    ...(sites.length
+      ? [{
+          title: "App sites",
+          items: sites.map((s) => ({ ...siteNavLabel(s), icon: PanelTop, href: s.href })),
+        }]
+      : []),
     {
       title: "Sharing",
       items: [
@@ -226,7 +250,10 @@ export default function AppLayout({ children }: SidebarProps) {
               />
             </Link>
           </TooltipTrigger>
-          <TooltipContent side="right">{item.label}</TooltipContent>
+          <TooltipContent side="right">
+            {item.label}
+            {item.hint && <span className="ml-1.5 opacity-60">{item.hint}</span>}
+          </TooltipContent>
         </Tooltip>
       );
     }
@@ -251,7 +278,10 @@ export default function AppLayout({ children }: SidebarProps) {
             isActive ? "text-sidebar-primary" : "text-sidebar-foreground/45",
           )}
         />
-        {item.label}
+        <span className="truncate">{item.label}</span>
+        {item.hint && (
+          <span className="ml-auto shrink-0 text-[11px] text-sidebar-foreground/40">{item.hint}</span>
+        )}
       </Link>
     );
   };
@@ -541,7 +571,7 @@ export default function AppLayout({ children }: SidebarProps) {
         <div
           className={cn(
             "flex-1 overflow-y-auto overflow-x-hidden relative app-backdrop",
-            location === "/map"
+            location === "/map" || onSite
               ? "p-0"
               : location === "/apps"
                 ? "p-4 lg:p-6"
@@ -551,7 +581,7 @@ export default function AppLayout({ children }: SidebarProps) {
           <div
             className={cn(
               "space-y-8 animate-in fade-in slide-in-from-bottom-2 duration-300",
-              location === "/map"
+              location === "/map" || onSite
                 ? "h-full"
                 : location === "/apps" || location === "/updates"
                   ? "h-full w-full max-w-none"

@@ -570,7 +570,7 @@ export default function RadioCard({
                   onClick={() => setShowMore((v) => !v)}
                 >
                   <ChevronDown className={cn("h-4 w-4 transition-transform", showMore && "rotate-180")} />
-                  {showMore ? "Fewer modes" : `${moreCount} more modes: navaids, amateur radio, mesh, pagers, rail and time signals`}
+                  {showMore ? "Fewer modes" : `${moreCount} more modes: navaids, amateur radio, mesh, pagers, rail, time signals${supported.some((m) => m.group === "drones") ? ", drones and Bluetooth" : ""}`}
                 </button>
               )}
             </div>
