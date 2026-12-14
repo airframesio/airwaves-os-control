@@ -49,7 +49,7 @@ export const CONVERTER_PRESETS: ConverterPreset[] = [
 
 /** Read a typed offset: "120", "120M", "-1998", "125000k". */
 export function parseOffsetMhz(text: string): number | undefined | null {
-  const t = text.trim().replace(/\s*mhz$/i, "");
+  const t = text.trim().replace(/mhz$/i, "").trim();
   if (!t) return undefined;
   const m = /^([+-]?\d+(?:\.\d+)?)\s*([kmg]?)$/i.exec(t);
   if (!m) return null;

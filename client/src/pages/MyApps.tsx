@@ -726,6 +726,8 @@ function InstalledAppConfiguration({
                             ? `/devices/${encodeURIComponent(draftEnv[sdrIdEnvKey(row.key)])}/config`
                             : "/devices"
                         }
+                        target="_blank"
+                        rel="noreferrer"
                         className="text-primary underline-offset-2 hover:underline"
                       >
                         Radio settings
