@@ -26,6 +26,7 @@ import Systems from "./pages/Systems";
 import SystemMonitor from "./pages/SystemMonitor";
 import SystemUpdate from "./pages/SystemUpdate";
 import Tracking from "./pages/Tracking";
+import Military from "./pages/Military";
 import LiveMessages from "./pages/LiveMessages";
 import RtlAirband from "./pages/RtlAirband";
 import SetupWizard from "./pages/SetupWizard";
@@ -44,6 +45,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Dashboard} />
         <Route path="/map" component={Tracking} />
+        <Route path="/military" component={Military} />
         <Route path="/messages" component={LiveMessages} />
         <Route path="/airband" component={RtlAirband} />
         <Route path="/monitor" component={SystemMonitor} />

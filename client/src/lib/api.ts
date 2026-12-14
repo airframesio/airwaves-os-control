@@ -1744,3 +1744,124 @@ export const profilingApi = {
   forget: () =>
     apiFetch<{ deleted: number; status: ProfilingStatus }>("/profiling/forget", { method: "POST" }),
 };
+
+// ---------- Military (local) ----------
+
+export type MilitaryReason = "watchlist" | "decoder" | "address_block" | "callsign";
+
+export interface MilitaryOrbit {
+  /** "holding" is a small, quick pattern (under 15 NM long, laps under 12 min). */
+  kind: "orbit" | "holding";
+  shape: "circle" | "racetrack";
+  direction: "right" | "left";
+  laps: number;
+  /** Unix seconds. */
+  started: number;
+  ended: number;
+  duration_minutes: number;
+  center_lat: number;
+  center_lng: number;
+  length_nm: number;
+  width_nm: number;
+  /** Compass bearing of the long axis, 0-179. */
+  axis_bearing: number;
+  /** Feet. */
+  altitude_min?: number | null;
+  altitude_max?: number | null;
+  altitude_median?: number | null;
+  /** Knots. */
+  ground_speed?: number | null;
+  /** [lat, lng], at most 200 points. */
+  path: [number, number][];
+}
+
+export interface MilitaryAircraft {
+  id: string;
+  callsign: string;
+  registration?: string | null;
+  aircraft_type?: string | null;
+  country?: string | null;
+  role: string;
+  reason?: MilitaryReason | null;
+  watch_label?: string | null;
+  lat: number;
+  lng: number;
+  altitude: number;
+  speed: number;
+  heading: number;
+  squawk?: string | null;
+  distance_nm?: number | null;
+  first_seen: number;
+  last_seen: number;
+  /** [lat, lng, feet], oldest first. */
+  track: [number, number, number][];
+  orbit?: MilitaryOrbit | null;
+}
+
+export interface MilitaryVessel {
+  mmsi: string;
+  name: string;
+  country?: string | null;
+  lat: number;
+  lng: number;
+  speed: number;
+  heading: number;
+  length?: number | null;
+  distance_nm?: number | null;
+  first_seen: number;
+  last_seen: number;
+  track: [number, number, number][];
+}
+
+export interface MilitaryOrbitSighting extends MilitaryOrbit {
+  id: string;
+  callsign: string;
+  aircraft_type?: string | null;
+  role: string;
+  active: boolean;
+}
+
+export interface MilitarySighting {
+  kind: "aircraft" | "vessel";
+  id: string;
+  callsign: string;
+  callsigns: string[];
+  registration?: string | null;
+  aircraft_type?: string | null;
+  country?: string | null;
+  role?: string | null;
+  reason?: MilitaryReason | null;
+  first_seen: number;
+  last_seen: number;
+  max_altitude?: number | null;
+  closest_nm?: number | null;
+  orbits: number;
+  current: boolean;
+}
+
+export interface MilitaryWatchEntry {
+  hex: string;
+  label: string;
+}
+
+export interface MilitaryResponse {
+  generated_at: number;
+  sampled_at: number;
+  station?: [number, number] | null;
+  aircraft_source: boolean;
+  ais_source: boolean;
+  aircraft: MilitaryAircraft[];
+  vessels: MilitaryVessel[];
+  orbits: MilitaryOrbitSighting[];
+  recent: MilitarySighting[];
+  watchlist: MilitaryWatchEntry[];
+}
+
+export const militaryApi = {
+  get: () => apiFetch<MilitaryResponse>("/military"),
+  saveWatchlist: (entries: MilitaryWatchEntry[]) =>
+    apiFetch<MilitaryWatchEntry[]>("/military/watchlist", {
+      method: "PUT",
+      body: JSON.stringify({ entries }),
+    }),
+};

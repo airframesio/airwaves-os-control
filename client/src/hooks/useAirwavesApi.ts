@@ -44,6 +44,9 @@ import {
   XngGatewayResponse,
   type WriteSerialsRequest,
   type SignalCheck,
+  militaryApi,
+  type MilitaryResponse,
+  type MilitaryWatchEntry,
 } from "@/lib/api";
 import { useManagerSocketState } from "./useManagerEvents";
 
@@ -486,6 +489,26 @@ export function useTracking() {
     queryFn: trackingApi.getVehicles,
     refetchInterval: 3_000,
     retry: 1,
+  });
+}
+
+// ---------- Military (local) ----------
+
+export function useMilitary(enabled = true) {
+  return useQuery<MilitaryResponse>({
+    queryKey: ["military"],
+    queryFn: militaryApi.get,
+    refetchInterval: 5_000,
+    retry: 1,
+    enabled,
+  });
+}
+
+export function useSaveMilitaryWatchlist() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (entries: MilitaryWatchEntry[]) => militaryApi.saveWatchlist(entries),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["military"] }),
   });
 }
 
