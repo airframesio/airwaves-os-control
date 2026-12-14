@@ -19,7 +19,8 @@ import {
   Plane,
   Ship,
   Terminal,
-  LogOut
+  LogOut,
+  Shield,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -69,6 +70,10 @@ export function CommandMenu() {
             <CommandItem onSelect={() => runCommand(() => setLocation("/map"))}>
               <Map className="mr-2 h-4 w-4" />
               <span>Map & tracking</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => setLocation("/military"))}>
+              <Shield className="mr-2 h-4 w-4" />
+              <span>Military</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/messages"))}>
               <MessageSquareText className="mr-2 h-4 w-4" />

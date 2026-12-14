@@ -27,6 +27,7 @@ import {
   Wand2,
   Stethoscope,
   PanelTop,
+  Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -179,6 +180,7 @@ export default function AppLayout({ children }: SidebarProps) {
       items: [
         { label: "Overview", icon: LayoutDashboard, href: "/" },
         { label: "Map", icon: Map, href: "/map" },
+        { label: "Military", icon: Shield, href: "/military" },
         { label: "Live messages", icon: MessageSquareText, href: "/messages" },
         ...providedPageItems.filter((item) => !("sharing" in item && item.sharing)),
       ],
