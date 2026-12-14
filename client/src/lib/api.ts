@@ -443,6 +443,55 @@ export interface SdrModel {
   tuning_mhz: [number, number][];
   bytes_per_sample: number;
   notes?: string;
+  /** What can be set on the radio; the radio's settings panel offers these. */
+  controls?: RadioControls;
+}
+
+/** One gain stage, by the name SoapySDR gives it (`LNA`, `IFGR`). */
+export interface GainStage {
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  /** The number takes gain away (SDRplay IF gain reduction, LNA state). */
+  reduction?: boolean;
+  help?: string;
+}
+
+export interface RadioControls {
+  bias_tee: boolean;
+  /** Has automatic gain, used when no stage is set. */
+  agc: boolean;
+  gains?: GainStage[];
+  bandwidths_mhz?: number[];
+  antennas?: string[];
+  notches?: { key: string; label: string }[];
+  defaults_note?: string;
+}
+
+/** A radio's settings; anything left out is the default. */
+export interface RadioSettings {
+  bias_tee?: boolean;
+  gains?: Record<string, number>;
+  bandwidth_mhz?: number;
+  antenna?: string;
+  notches?: Record<string, boolean>;
+}
+
+export interface SdrplayLicense {
+  accepted: boolean;
+  url: string;
+  /** First xng release that runs SDRplay radios. */
+  min_xng: string;
+  restarting?: string[];
+}
+
+/** GET /hardware/sdr/settings */
+export interface SdrSettingsResponse {
+  /** By serial (lowercase), else radio id. */
+  radios: Record<string, RadioSettings>;
+  sdrplay_license: SdrplayLicense;
 }
 
 /** One feed on xng's Airframes connection (xng `/api/airframes`). */
@@ -683,6 +732,19 @@ export const hardwareApi = {
     }),
   sdrModels: () =>
     apiFetch<{ version: number; models: SdrModel[]; fallbacks: Record<string, string> }>("/hardware/sdr/models"),
+  sdrSettings: () => apiFetch<SdrSettingsResponse>("/hardware/sdr/settings"),
+  /** Save a radio's settings (the whole set); xng restarts with them. */
+  setSdrSettings: (id: string, settings: RadioSettings) =>
+    apiFetch<{ key: string; model: string; settings: RadioSettings; restarting: string[] }>(
+      `/hardware/sdr/${encodeURIComponent(id)}/settings`,
+      { method: "PUT", body: JSON.stringify(settings) },
+    ),
+  /** Accept (or withdraw) SDRplay's API license. */
+  setSdrplayLicense: (accepted: boolean) =>
+    apiFetch<SdrplayLicense>("/hardware/sdrplay-license", {
+      method: "PUT",
+      body: JSON.stringify({ accepted }),
+    }),
   writeSerials: (req: WriteSerialsRequest) =>
     apiFetch<WriteSerialsResponse>("/hardware/sdr/serials", {
       method: "POST",
