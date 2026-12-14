@@ -25,6 +25,7 @@ import { useApiStatus } from "@/hooks/useApiStatus";
 import { useToast } from "@/hooks/use-toast";
 import { demoModeEnabled } from "@/lib/demoMode";
 import {
+  ApiError,
   hardwareApi,
   type SensorCategory,
   type SensorChip,
@@ -36,7 +37,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 5_000;
-/** History kept per reading while the page is open: 10 minutes. */
+/** History kept per reading while the page is open: 10 minutes, at most 120 samples. */
+const HISTORY_MS = 10 * 60_000;
 const HISTORY = 120;
 
 const STATUS: Record<SensorStatus, { label: string; badge: string; text: string; bar: string }> = {
@@ -100,19 +102,21 @@ function fmt(r: SensorReading, v: number | null | undefined = r.value): string {
   }
 }
 
-/** Keeps the last readings of every input while the page is open. */
+/** Keeps the last readings of every input while the page is open (10 minutes, at most HISTORY samples). */
 function useHistory(report: SensorsReport | undefined) {
-  const ref = useRef(new Map<string, number[]>());
+  const ref = useRef(new Map<string, { t: number; v: number }[]>());
   const [, bump] = useState(0);
   const at = report?.read_at;
   useEffect(() => {
     if (!report) return;
+    const now = Date.now();
+    const cutoff = now - HISTORY_MS;
     for (const c of report.chips) {
       for (const r of c.readings) {
         if (r.value == null) continue;
         const k = key(c, r);
-        const list = ref.current.get(k) ?? [];
-        list.push(r.value);
+        const list = (ref.current.get(k) ?? []).filter((p) => p.t >= cutoff);
+        list.push({ t: now, v: r.value });
         if (list.length > HISTORY) list.shift();
         ref.current.set(k, list);
       }
@@ -120,7 +124,8 @@ function useHistory(report: SensorsReport | undefined) {
     bump((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
-  return ref.current;
+  const cutoff = Date.now() - HISTORY_MS;
+  return (k: string) => (ref.current.get(k) ?? []).filter((p) => p.t >= cutoff).map((p) => p.v);
 }
 
 function Sparkline({ values, className }: { values: number[]; className?: string }) {
@@ -175,7 +180,8 @@ function TempBar({ r }: { r: SensorReading }) {
 function rangeText(r: SensorReading): string | null {
   if (r.kind === "temperature") {
     if (r.crit_at == null) return null;
-    return `warn ${r.warn_at?.toFixed(0)} · crit ${r.crit_at.toFixed(0)} °C${r.default_limits ? " (default)" : ""}`;
+    const warn = r.warn_at ?? r.crit_at - 10;
+    return `warn ${warn.toFixed(0)} · crit ${r.crit_at.toFixed(0)} °C${r.default_limits ? " (default)" : ""}`;
   }
   if (r.kind === "fan" && r.min) return `min ${Math.round(r.min).toLocaleString("en-US")} RPM`;
   if (r.kind === "voltage" && r.min != null && r.max != null && r.max > r.min) {
@@ -225,7 +231,7 @@ function ReadingRow({ chip, r, history }: { chip: SensorChip; r: SensorReading; 
   );
 }
 
-function ChipCard({ chip, history }: { chip: SensorChip; history: Map<string, number[]> }) {
+function ChipCard({ chip, history }: { chip: SensorChip; history: (key: string) => number[] }) {
   return (
     <Card className="gap-0 py-0">
       <CardContent className="p-5">
@@ -243,7 +249,7 @@ function ChipCard({ chip, history }: { chip: SensorChip; history: Map<string, nu
         </div>
         <div className="mt-2 divide-y divide-border/60">
           {chip.readings.map((r) => (
-            <ReadingRow key={key(chip, r)} chip={chip} r={r} history={history.get(key(chip, r)) ?? []} />
+            <ReadingRow key={key(chip, r)} chip={chip} r={r} history={history(key(chip, r))} />
           ))}
         </div>
       </CardContent>
@@ -435,9 +441,11 @@ export default function Sensors() {
             {query.isError ? (
               <>
                 <AlertTriangle className="h-4 w-4 text-amber-500" />
-                {apiAvailable
-                  ? "This manager can't read sensors yet. Update Airwaves OS to see them."
-                  : "The manager isn't answering."}
+                {!apiAvailable
+                  ? "The manager isn't answering."
+                  : query.error instanceof ApiError && query.error.status === 404
+                    ? "This manager can't read sensors yet. Update Airwaves OS to see them."
+                    : `Couldn't read the sensors${query.error?.message ? ` (${query.error.message})` : ""}. Try Refresh in a moment.`}
               </>
             ) : apiAvailable ? (
               <>
@@ -448,6 +456,14 @@ export default function Sensors() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {data && s && !demo && query.isError && (
+        <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          Couldn't refresh the sensors. Showing the readings from{" "}
+          {new Date(data.read_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" })}.
+        </div>
       )}
 
       {data && s && (
