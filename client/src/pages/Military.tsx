@@ -34,7 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { demoMilitary } from "@/lib/demoMilitary";
 import { useNodeStore } from "@/lib/nodeStore";
-import { isNotFound, type MilitaryAircraft, type MilitaryOrbit, type MilitaryResponse, type MilitaryVessel, type MilitaryWatchEntry } from "@/lib/api";
+import { isNotFound, type MilitaryAircraft, type MilitaryOrbit, type MilitaryOrbitSighting, type MilitaryResponse, type MilitaryVessel, type MilitaryWatchEntry } from "@/lib/api";
 import { aircraftIconKey, aircraftIconSvg } from "@/lib/aircraftIcons";
 import { MARINE_ICONS } from "@/lib/marineIcons";
 import { STATION_ICON_SVG, basemapFor } from "@/lib/mapLayers";
@@ -42,7 +42,7 @@ import { formatAltitude, useAltitudeUnit } from "@/lib/altitude";
 import { NAVAL_COLOR, REASONS, ROLES, agoLabel, clockTime, durationLabel, isHex, roleInfo, type MilitaryRole } from "@/lib/military";
 import { cn } from "@/lib/utils";
 
-type Selection = { kind: "aircraft" | "vessel"; id: string } | null;
+type Selection = { kind: "aircraft" | "vessel"; id: string } | { kind: "orbit"; id: string; started: number } | null;
 
 // ── Map ──────────────────────────────────────────────────────────────────────
 
@@ -102,9 +102,19 @@ const stationIcon = divIcon({
 });
 
 /** Fits the map to everything once, then to the selection when it changes. */
-function FitView({ points, focus }: { points: [number, number][]; focus: [number, number][] | null }) {
+function FitView({
+  points,
+  focus,
+  fitKey,
+}: {
+  points: [number, number][];
+  focus: [number, number][] | null;
+  fitKey: string;
+}) {
   const map = useMap();
   const [fitted, setFitted] = useState(false);
+  // A different station (demo node switch) fits the view again.
+  useEffect(() => setFitted(false), [fitKey]);
   useEffect(() => {
     if (fitted || points.length === 0) return;
     map.fitBounds(latLngBounds(points), { padding: [40, 40], maxZoom: 9 });
@@ -122,12 +132,14 @@ function FitView({ points, focus }: { points: [number, number][]; focus: [number
 function MilitaryMap({
   data,
   aircraft,
+  orbits,
   selected,
   onSelect,
   focus,
 }: {
   data: MilitaryResponse;
   aircraft: MilitaryAircraft[];
+  orbits: MilitaryOrbitSighting[];
   selected: Selection;
   onSelect: (s: Selection) => void;
   focus: [number, number][] | null;
@@ -140,10 +152,10 @@ function MilitaryMap({
   const points = useMemo(() => {
     const pts: [number, number][] = aircraft.map((a) => [a.lat, a.lng]);
     for (const v of data.vessels) pts.push([v.lat, v.lng]);
-    for (const o of data.orbits) if (o.active) pts.push([o.center_lat, o.center_lng]);
+    for (const o of orbits) if (o.active) pts.push([o.center_lat, o.center_lng]);
     if (station) pts.push(station);
     return pts;
-  }, [aircraft, data.vessels, data.orbits, station]);
+  }, [aircraft, data.vessels, orbits, station]);
   const center: [number, number] = station ?? points[0] ?? [0, 0];
 
   return (
@@ -158,10 +170,10 @@ function MilitaryMap({
     >
       <ZoomControl position="bottomright" />
       <BasemapLayer basemap={basemap} />
-      <FitView points={points} focus={focus} />
+      <FitView points={points} focus={focus} fitKey={station ? station.join(",") : ""} />
 
       {/* Orbits of the last day: faint when finished, solid while flown. */}
-      {data.orbits.map((o) => (
+      {orbits.map((o) => (
         <Polyline
           key={`orbit-${o.id}-${o.started}`}
           positions={o.path}
@@ -305,6 +317,40 @@ function AircraftRow({
 function SelectedDetails({ data, selected }: { data: MilitaryResponse; selected: Selection }) {
   const unit = useAltitudeUnit();
   if (!selected) return null;
+  if (selected.kind === "orbit") {
+    const o = data.orbits.find((x) => x.id === selected.id && x.started === selected.started);
+    if (!o) return null;
+    return (
+      <Card className="gap-0 py-0">
+        <CardContent className="space-y-4 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-lg font-semibold">{o.callsign}</span>
+                <RoleChip role={o.role} />
+              </div>
+              <div className="mt-0.5 text-sm text-muted-foreground">{o.aircraft_type ?? "Type not known"}</div>
+            </div>
+            <span className="font-mono text-xs uppercase text-muted-foreground">{o.id}</span>
+          </div>
+          <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+            <div className="flex items-center gap-2 font-medium">
+              <OrbitIcon className="h-4 w-4" /> {orbitSummary(o)}, {o.direction === "right" ? "turning right" : "turning left"}
+            </div>
+            <div className="mt-1 text-muted-foreground">
+              {o.length_nm} by {o.width_nm} NM, long axis {o.axis_bearing}°, for {durationLabel(o.duration_minutes)}
+              {o.altitude_median != null && ` around ${formatAltitude(o.altitude_median, unit)}`}.
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Fact label="Started">{clockTime(o.started)}</Fact>
+            <Fact label="Ended">{o.active ? "Flying now" : clockTime(o.ended)}</Fact>
+            <Fact label="Laps">{o.laps}</Fact>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   if (selected.kind === "aircraft") {
     const a = data.aircraft.find((x) => x.id === selected.id);
     if (!a) return null;
@@ -387,16 +433,21 @@ function WatchList({ entries, demo, apiAvailable }: { entries: MilitaryWatchEntr
   const [hex, setHex] = useState("");
   const [label, setLabel] = useState("");
   const canEdit = apiAvailable && !demo;
-  const put = (next: MilitaryWatchEntry[]) =>
+  const put = (next: MilitaryWatchEntry[], onSaved?: () => void) =>
     save.mutate(next, {
+      onSuccess: () => onSaved?.(),
       onError: (e) => toast({ title: "Couldn't save the watch list", description: e instanceof Error ? e.message : String(e), variant: "destructive" }),
     });
   const add = () => {
-    const h = hex.trim().replace(/^~/, "").toLowerCase();
+    const sentHex = hex;
+    const sentLabel = label;
+    const h = sentHex.trim().replace(/^~/, "").toLowerCase();
     if (!isHex(h)) return;
-    put([...entries.filter((e) => e.hex !== h), { hex: h, label: label.trim() }]);
-    setHex("");
-    setLabel("");
+    // Clear the form only once saved, and only if it wasn't edited meanwhile.
+    put([...entries.filter((e) => e.hex !== h), { hex: h, label: sentLabel.trim() }], () => {
+      setHex((cur) => (cur === sentHex ? "" : cur));
+      setLabel((cur) => (cur === sentLabel ? "" : cur));
+    });
   };
   return (
     <Card>
@@ -470,7 +521,7 @@ export default function Military() {
   const demoData = useMemo(
     () => (demo ? demoMilitary({ lat: activeNode.location.lat, lng: activeNode.location.lng }) : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [demo],
+    [demo, activeNode.id, activeNode.location.lat, activeNode.location.lng],
   );
   const data = demo ? demoData : query.data;
   const oldManager = !demo && isNotFound(query.error);
@@ -489,13 +540,37 @@ export default function Military() {
     return m;
   }, [data]);
 
+  const orbits = useMemo(
+    () => (data?.orbits ?? []).filter((o) => roleFilter === "all" || o.role === roleFilter),
+    [data, roleFilter],
+  );
   const activeOrbits = data?.orbits.filter((o) => o.active) ?? [];
   const seenAircraft = data?.recent.filter((r) => r.kind === "aircraft").length ?? 0;
   const seenVessels = data?.recent.filter((r) => r.kind === "vessel").length ?? 0;
 
   const selectAircraft = (a: MilitaryAircraft) => {
     setSelected({ kind: "aircraft", id: a.id });
-    setFocus(a.orbit ? a.orbit.path : [[a.lat, a.lng]]);
+    // A new array each time, so choosing the same aircraft again re-centers.
+    setFocus(a.orbit ? [...a.orbit.path] : [[a.lat, a.lng]]);
+  };
+  const selectOrbit = (o: MilitaryOrbitSighting) => {
+    setSelected({ kind: "orbit", id: o.id, started: o.started });
+    setFocus([...o.path]);
+  };
+  const selectFromMap = (s: Selection) => {
+    if (s?.kind === "aircraft") {
+      const a = data?.aircraft.find((x) => x.id === s.id);
+      if (a) return selectAircraft(a);
+    }
+    if (s?.kind === "vessel") {
+      const v = data?.vessels.find((x) => x.mmsi === s.id);
+      if (v) {
+        setSelected(s);
+        setFocus([[v.lat, v.lng]]);
+        return;
+      }
+    }
+    setSelected(s);
   };
 
   return (
@@ -548,7 +623,7 @@ export default function Military() {
               icon={Anchor}
               hint={data.ais_source ? "Sending AIS type 35" : "No AIS heard; add an AIS radio"}
             />
-            <StatTile label="Heard today" value={seenAircraft + seenVessels} icon={History} hint={`${seenAircraft} aircraft, ${seenVessels} vessels`} />
+            <StatTile label="Heard in the last 24 hours" value={seenAircraft + seenVessels} icon={History} hint={`${seenAircraft} aircraft, ${seenVessels} vessels`} />
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -575,7 +650,7 @@ export default function Military() {
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
             <Card className="relative h-[560px] overflow-hidden py-0">
-              <MilitaryMap data={data} aircraft={aircraft} selected={selected} onSelect={setSelected} focus={focus} />
+              <MilitaryMap data={data} aircraft={aircraft} orbits={orbits} selected={selected} onSelect={selectFromMap} focus={focus} />
               <div className="pointer-events-none absolute left-3 top-3 z-[500] flex flex-wrap gap-1.5">
                 {activeOrbits.slice(0, 3).map((o) => (
                   <span key={`${o.id}-${o.started}`} className="rounded-full border bg-background/90 px-2.5 py-1 text-xs font-medium shadow-sm backdrop-blur">
@@ -676,15 +751,21 @@ export default function Military() {
                       <TableRow
                         key={`${o.id}-${o.started}`}
                         className="cursor-pointer"
-                        onClick={() => {
-                          const a = data.aircraft.find((x) => x.id === o.id);
-                          if (a) setSelected({ kind: "aircraft", id: a.id });
-                          setFocus(o.path);
-                        }}
+                        onClick={() => selectOrbit(o)}
                       >
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-semibold">{o.callsign}</span>
+                            <button
+                              type="button"
+                              className="rounded font-mono font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              aria-label={`Show ${o.callsign}'s orbit on the map`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                selectOrbit(o);
+                              }}
+                            >
+                              {o.callsign}
+                            </button>
                             <RoleChip role={o.role} />
                           </div>
                           <div className="text-xs text-muted-foreground">{o.aircraft_type ?? "Unknown type"}</div>
