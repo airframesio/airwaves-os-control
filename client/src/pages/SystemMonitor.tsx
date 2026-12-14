@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { nodeInSentence } from "@/lib/formatters";
 import { Badge } from "@/components/ui/badge";
@@ -323,13 +324,17 @@ export default function SystemMonitor() {
                      style={{ width: `${(stats.temp / 90) * 100}%` }}
                    />
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">Thermal zone 0</p>
+                <Link href="/sensors" className="mt-2 block text-xs text-muted-foreground hover:text-foreground">
+                  CPU · all sensors →
+                </Link>
               </>
             ) : (
               <>
                 <div className="text-2xl font-bold text-muted-foreground">N/A</div>
                 <div className="h-2 mt-3 w-full bg-secondary rounded-full overflow-hidden" />
-                <p className="text-xs text-muted-foreground mt-2">No thermal sensor</p>
+                <Link href="/sensors" className="mt-2 block text-xs text-muted-foreground hover:text-foreground">
+                  No CPU sensor · all sensors →
+                </Link>
               </>
             )}
           </CardContent>

@@ -684,6 +684,81 @@ export interface SdrDiagnostics {
   suggestions: string[];
 }
 
+/** GET /hardware/sensors: one temperature, fan, voltage, power, current or humidity input. */
+export type SensorStatus = "ok" | "warn" | "crit";
+export type SensorKind = "temperature" | "fan" | "voltage" | "power" | "current" | "humidity";
+export type SensorCategory = "cpu" | "gpu" | "storage" | "board" | "power" | "network" | "other";
+
+export interface SensorReading {
+  kind: SensorKind;
+  label: string;
+  /** null when the chip only raises alarms (Raspberry Pi under-voltage). */
+  value: number | null;
+  unit: string;
+  min?: number;
+  max?: number;
+  crit?: number;
+  /** Temperatures: where the status turns warn / crit. */
+  warn_at?: number;
+  crit_at?: number;
+  /** warn_at / crit_at are Airwaves OS defaults, not the chip's own. */
+  default_limits?: boolean;
+  alarms?: string[];
+  status: SensorStatus;
+  note?: string;
+}
+
+export interface SensorChip {
+  id: string;
+  /** Driver name (coretemp, nvme, cpu_thermal). */
+  name: string;
+  title: string;
+  category: SensorCategory;
+  adapter?: string;
+  readings: SensorReading[];
+  status: SensorStatus;
+}
+
+export interface SensorThrottling {
+  under_voltage_now: boolean;
+  frequency_capped_now: boolean;
+  throttled_now: boolean;
+  soft_temperature_limit_now: boolean;
+  under_voltage_since_boot: boolean;
+  frequency_capped_since_boot: boolean;
+  throttled_since_boot: boolean;
+  soft_temperature_limit_since_boot: boolean;
+}
+
+export interface SensorsReport {
+  /** lm-sensors (host), lm-sensors-container, sysfs or none */
+  source: "lm-sensors" | "lm-sensors-container" | "sysfs" | "none";
+  host_lm_sensors: boolean;
+  arch: string;
+  chips: SensorChip[];
+  throttling?: SensorThrottling;
+  summary: {
+    cpu_temperature?: number;
+    hottest?: { chip: string; label: string; value: number };
+    temperatures: number;
+    fans: number;
+    voltages: number;
+    warnings: number;
+    critical: number;
+    status: SensorStatus;
+  };
+  read_at: string;
+}
+
+/** POST /hardware/sensors/detect */
+export interface SensorsDetectResult {
+  status: "ok";
+  /** sensors-detect (images 1.0.72+), modprobe (older x86) or device-tree (ARM: nothing to probe) */
+  method: "sensors-detect" | "modprobe" | "device-tree";
+  loaded: string[];
+  sensors: SensorsReport;
+}
+
 /** One radio's sonde band scanner (xng `GET /api/sonde/scan`). */
 export interface SondeScanner {
   watch_lo_hz: number;
@@ -719,6 +794,10 @@ export interface SondeScanResponse {
 }
 
 export const hardwareApi = {
+  /** Temperatures, fans and voltages. Older managers answer 404. */
+  sensors: () => apiFetch<SensorsReport>("/hardware/sensors"),
+  /** Load more sensor drivers on the host (x86: sensors-detect). */
+  detectSensors: () => apiFetch<SensorsDetectResult>("/hardware/sensors/detect", { method: "POST" }),
   /** Older managers answer 404. */
   usbBuses: () => apiFetch<{ buses: UsbBus[] }>("/hardware/usb/buses"),
   /** Older managers answer 404. */

@@ -236,12 +236,12 @@ export default function Dashboard() {
             <Meter label="CPU" value={cpu} icon={Cpu} />
             <Meter label="Memory" value={mem} icon={MemoryStick} />
             <Meter label="Disk" value={disk} icon={Boxes} />
-            <div className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2 text-muted-foreground">
+            <Link href="/sensors" className="group flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2 text-muted-foreground group-hover:text-foreground">
                 <Thermometer className="w-3.5 h-3.5" /> Temperature
               </span>
               <span className="font-mono tabular-nums">{temp === null || temp === undefined ? "–" : `${Math.round(temp)} °C`}</span>
-            </div>
+            </Link>
           </CardContent>
         </Card>
 
