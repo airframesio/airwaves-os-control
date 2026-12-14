@@ -24,6 +24,8 @@ import {
 import {
   BASEMAPS,
   IRIDIUM_ICON_SVG,
+  IRIDIUM_SAT_ICON_SVG,
+  IRIDIUM_BEAM_ICON_SVG,
   MESH_ICON_SVG,
   METERS_PER_NM,
   SEAMARKS,
@@ -160,6 +162,12 @@ function iconSpecOf(v: any, selected: boolean): IconSpec {
     return { id: "mesh", svg: MESH_ICON_SVG, rotate: false, scale: 0.8, meters: null, ringWhenSelected: true };
   }
   if (v.type === "iridium") {
+    if (v.subtype === "satellite") {
+      return { id: "iridium-sat", svg: IRIDIUM_SAT_ICON_SVG, rotate: false, scale: 0.9, meters: null, ringWhenSelected: true };
+    }
+    if (v.subtype === "beam") {
+      return { id: "iridium-beam", svg: IRIDIUM_BEAM_ICON_SVG, rotate: false, scale: 0.6, meters: null, ringWhenSelected: true };
+    }
     return { id: "iridium", svg: IRIDIUM_ICON_SVG, rotate: false, scale: 0.75, meters: null, ringWhenSelected: true };
   }
   const key = aircraftKeyOf(v);
@@ -190,6 +198,8 @@ function kindLabel(v: any): string {
     case "mesh":
       return v.subtype === "meshcore" ? "MeshCore node" : "Meshtastic node";
     case "iridium":
+      if (v.subtype === "satellite") return "Iridium satellite";
+      if (v.subtype === "beam") return "Iridium ring alert beam";
       return "Iridium terminal fix";
     default:
       return v.subtype === "ads-l" ? "ADS-L aircraft" : AIRCRAFT_ICONS[aircraftKeyOf(v)].label;
@@ -273,7 +283,7 @@ const DATA_ROWS: { layer: DataLayer; label: string; svg: string }[] = [
   { layer: "sondes", label: "Radiosondes", svg: AIRCRAFT_ICONS.balloon.svg },
   { layer: "beacons", label: "Distress beacons", svg: MARINE_ICONS.epirb.svg },
   { layer: "mesh", label: "Mesh nodes", svg: MESH_ICON_SVG },
-  { layer: "iridium", label: "Iridium fixes", svg: IRIDIUM_ICON_SVG },
+  { layer: "iridium", label: "Iridium", svg: IRIDIUM_SAT_ICON_SVG },
   { layer: "external", label: "External feeds", svg: aircraftIconSvg("airliner", "#f59f00") },
 ];
 
@@ -436,6 +446,9 @@ function formatAge(seconds: number | undefined): string {
 }
 
 const DETAIL_LABELS: Record<string, string> = {
+  sat: "Satellite",
+  beam: "Beam",
+  msg_type: "Message type",
   short: "Short name",
   hw: "Hardware",
   hops: "Hops away",
@@ -445,6 +458,12 @@ const DETAIL_LABELS: Record<string, string> = {
   frequency: "Frequency",
   protocol: "Protocol",
 };
+
+/** Satellites orbit hundreds of km up: kilometers read better than feet. */
+function altitudeText(v: any, unit: ReturnType<typeof useAltitudeUnit>): string {
+  if (v.type === "iridium" && v.subtype === "satellite") return `${Math.round((v.alt ?? 0) * 0.0003048).toLocaleString("en-US")} km`;
+  return formatAltitude(v.alt ?? 0, unit);
+}
 
 /** True for things that don't move, which have no speed or heading worth showing. */
 const isStatic = (v: any) => ["mesh", "iridium", "beacon"].includes(v.type) || AIDS.includes(v.type === "ship" ? marineKeyOf(v) : "unknown");
@@ -1097,7 +1116,7 @@ export default function Tracking() {
                           {v.alt > 0 && (
                             <span className="flex items-center gap-0.5 ml-2">
                               <Activity className="w-3 h-3" />
-                              <span className="text-foreground font-medium">{formatAltitude(v.alt, altitudeUnit)}</span>
+                              <span className="text-foreground font-medium">{altitudeText(v, altitudeUnit)}</span>
                             </span>
                           )}
                         </div>
@@ -1184,7 +1203,7 @@ export default function Tracking() {
                           <div className="text-xl font-bold font-mono">
                             {(() => {
                               // "36,000 ft" shows its unit small, like the other cards; "FL360" has none.
-                              const [value, unit] = formatAltitude(selectedVehicle.alt ?? 0, altitudeUnit).split(" ");
+                              const [value, unit] = altitudeText(selectedVehicle, altitudeUnit).split(" ");
                               return (
                                 <>
                                   {value}
@@ -1218,7 +1237,6 @@ export default function Tracking() {
                     if (v.shipType) rows.push(["AIS ship type", String(v.shipType)]);
                   }
                   if (v.type === "mesh" && v.subtype) rows.push(["Protocol", v.subtype === "meshcore" ? "MeshCore" : "Meshtastic"]);
-                  if (v.type === "iridium" && v.subtype) rows.push(["Message type", v.subtype]);
                   const autoRxSonde = v.type === "sonde" && v.source === AUTORX_ID;
                   for (const [k, val] of Object.entries(v.details ?? {})) {
                     if (autoRxSonde && SONDE_DETAIL_KEYS.has(k)) continue;
