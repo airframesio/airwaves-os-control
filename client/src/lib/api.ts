@@ -1107,6 +1107,65 @@ export interface PlaneWatchStatus {
   mlat_problems: string[];
 }
 
+/** One radiosonde_auto_rx telemetry frame (GET /apps/radiosonde-auto-rx/status). */
+export interface AutoRxFrame {
+  id: string;
+  serial: string;
+  sonde_type?: string;
+  frame: number;
+  time: string;
+  lat: number;
+  lon: number;
+  /** Meters. */
+  alt: number;
+  vel_v?: number;
+  vel_h?: number;
+  temp?: number;
+  humidity?: number;
+  pressure?: number;
+  batt?: number;
+  sats?: number;
+  freq?: string;
+  snr?: number;
+}
+
+/** GET /apps/radiosonde-auto-rx/status */
+export interface AutoRxStatus {
+  installed: boolean;
+  state?: string;
+  /** The manager reads auto_rx's web interface. */
+  reachable: boolean;
+  version?: string;
+  latest_version?: string;
+  error?: string;
+  radios: { sdr: string; task: "scanning" | "decoding" | "idle"; freq_mhz?: number; sonde_type?: string }[];
+  /** Sondes in the Map's shape (details carry telemetry and the prediction). */
+  sondes: Vehicle[];
+  /** Newest first. */
+  frames: AutoRxFrame[];
+  settings: {
+    radios: string[];
+    scan_min_mhz?: number;
+    scan_max_mhz?: number;
+    only_scan: string;
+    callsign: string;
+    sondehub: boolean;
+    aprs: boolean;
+    aprs_server: string;
+    summary_target?: string;
+    email: boolean;
+    rotator?: string;
+    web_control: boolean;
+    /** exact | approximate | hidden | not uploaded */
+    position_shared: string;
+  };
+  also_heard_by_xng: number;
+  xng_decodes_sondes: boolean;
+  sondehub_checked?: string;
+  sondehub_error?: string;
+  station_set: boolean;
+}
+
 /**
  * One catalog screenshot. `src` is served by the control app
  * (`/app-screenshots/<app>/<file>`) or is an https URL.
@@ -1175,6 +1234,8 @@ export const appsApi = {
     apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),
   /** Whether Plane.Watch receives this device's feed. */
   planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status"),
+  /** radiosonde_auto_rx: radios, sondes in the air and recent frames. */
+  autoRxStatus: () => apiFetch<AutoRxStatus>("/apps/radiosonde-auto-rx/status"),
   /** Update an installed app's config and recreate its container. */
   updateConfig: (
     appId: string,

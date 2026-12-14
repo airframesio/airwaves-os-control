@@ -55,7 +55,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Navigation, X, MapPin, Radio, Activity, ArrowUpRight, Crosshair, Layers, Info, RotateCcw } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { useTheme } from "next-themes";
-import { useEffect, useState, useRef, useMemo, useCallback } from "react";
+import { Fragment, useEffect, useState, useRef, useMemo, useCallback } from "react";
+import SondeDetails from "@/components/autorx/SondeDetails";
+import { AUTORX_ID, DECODER_NAMES, SONDE_DETAIL_KEYS, predictionOf, timeOf } from "@/components/autorx/autoRxModel";
 import { cn } from "@/lib/utils";
 import { useNodeStore } from "@/lib/nodeStore";
 import { useTracking } from "@/hooks/useAirwavesApi";
@@ -180,6 +182,8 @@ function kindLabel(v: any): string {
     case "ship":
       return MARINE_ICONS[marineKeyOf(v)].label;
     case "sonde":
+      // auto_rx sends the sonde model (RS41-SGP, M20, ...) as the subtype.
+      if (v.source === AUTORX_ID) return v.subtype ? `Radiosonde · ${v.subtype}` : "Radiosonde";
       return v.subtype && v.subtype !== "sonde" ? "Balloon" : "Radiosonde";
     case "beacon":
       return v.subtype === "dsc" ? "DSC distress position" : "COSPAS-SARSAT beacon";
@@ -383,6 +387,22 @@ const labelIcon = (text: string, dark: boolean, gap = 4) =>
     iconAnchor: [-gap, 6],
   });
 
+const PREDICTION_COLOR = "#f76707";
+/** Predicted landing spot of a sonde: an orange cross in a ring. */
+const landingIcon = divIcon({
+  className: "",
+  html: `<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.5" fill="rgba(247,103,7,0.18)" stroke="${PREDICTION_COLOR}" stroke-width="2"/><path d="M7 7l8 8M15 7l-8 8" stroke="${PREDICTION_COLOR}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
+/** Predicted burst point on the selected sonde's path. */
+const burstIcon = divIcon({
+  className: "",
+  html: `<svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1l1.8 4.2L14 5l-3 3.2L12.5 13 8 10.6 3.5 13 5 8.2 2 5l4.2.2z" fill="${PREDICTION_COLOR}" stroke="white" stroke-width="1"/></svg>`,
+  iconSize: [16, 16],
+  iconAnchor: [8, 8],
+});
+
 const stationIcon = divIcon({
   html: STATION_ICON_SVG.replace('width="32" height="32"', 'width="30" height="30"'),
   className: "airwaves-map-icon",
@@ -535,6 +555,9 @@ export default function Tracking() {
               vrate = ((v.altitude - prev.alt) * 0.3048) / ((t - prev.t) / 1000);
             }
             if (!prev || prev.alt !== v.altitude) climbs.set(v.id, { alt: v.altitude, t, vrate });
+            // Decoders that send the sonde's own climb rate (auto_rx) win.
+            const sent = v.details?.vel_v;
+            if (typeof sent === "number" && Number.isFinite(sent)) vrate = sent;
           }
           return {
             id: v.id,
@@ -981,6 +1004,45 @@ export default function Tracking() {
             );
           })}
 
+          {/* Sonde predictions: landing spots for every sonde, the predicted
+              path for the selected one (all of them with Trails on). */}
+          {layers.data.sondes &&
+            visibleVehicles.map((v) => {
+              if (v.type !== "sonde") return null;
+              const pred = predictionOf(v.details);
+              if (!pred) return null;
+              const isSelected = selectedVehicle?.id === v.id;
+              const showPath = layers.overlays.trails || (isSelected && showFlightPath);
+              const path: [number, number][] = [[v.lat, v.lng], ...pred.path.map((p) => [p[0], p[1]] as [number, number])];
+              const burst = pred.burst_lat != null && pred.burst_lon != null ? ([pred.burst_lat, pred.burst_lon] as [number, number]) : null;
+              return (
+                <Fragment key={`pred-${v.id}`}>
+                  {showPath && path.length > 1 && (
+                    <Polyline
+                      positions={path}
+                      interactive={false}
+                      pathOptions={{ color: PREDICTION_COLOR, weight: isSelected ? 2.5 : 1.5, opacity: isSelected ? 0.95 : 0.6, dashArray: "6 6" }}
+                    />
+                  )}
+                  {showPath && burst && (
+                    <Marker position={burst} icon={burstIcon} interactive={false} />
+                  )}
+                  <Marker
+                    position={[pred.landing_lat, pred.landing_lon]}
+                    icon={landingIcon}
+                    zIndexOffset={-500}
+                    eventHandlers={{ click: () => setSelectedVehicleId(v.id) }}
+                  >
+                    <Tooltip direction="top" offset={[0, -10]} opacity={1}>
+                      <div className="rounded-md border border-border/50 bg-popover/90 px-2 py-1 text-[11px] text-popover-foreground shadow-lg">
+                        {String(v.callsign ?? v.id).trim()} lands here{pred.landing_time ? ` ${timeOf(pred.landing_time)}` : ""}
+                      </div>
+                    </Tooltip>
+                  </Marker>
+                </Fragment>
+              );
+            })}
+
           {station && layers.overlays.station && (
             <Marker position={[station.lat, station.lng]} icon={stationIcon} zIndexOffset={-1000}>
               <Tooltip direction="top" offset={[0, -24]} opacity={1}>
@@ -1157,8 +1219,15 @@ export default function Tracking() {
                   }
                   if (v.type === "mesh" && v.subtype) rows.push(["Protocol", v.subtype === "meshcore" ? "MeshCore" : "Meshtastic"]);
                   if (v.type === "iridium" && v.subtype) rows.push(["Message type", v.subtype]);
+                  const autoRxSonde = v.type === "sonde" && v.source === AUTORX_ID;
                   for (const [k, val] of Object.entries(v.details ?? {})) {
-                    if (val != null && val !== "") rows.push([DETAIL_LABELS[k] ?? k, String(val)]);
+                    if (autoRxSonde && SONDE_DETAIL_KEYS.has(k)) continue;
+                    if (val != null && val !== "" && typeof val !== "object") rows.push([DETAIL_LABELS[k] ?? k, String(val)]);
+                  }
+                  if (autoRxSonde) {
+                    return (
+                      <SondeDetails details={v.details ?? {}} station={station} />
+                    );
                   }
                   if (rows.length === 0) return null;
                   return (
@@ -1209,7 +1278,7 @@ export default function Tracking() {
                   <div className="bg-muted/30 rounded-lg p-3 space-y-2 border border-border/50">
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Source</span>
-                      <span className="font-medium">{selectedVehicle.source || "Unknown"}</span>
+                      <span className="font-medium">{DECODER_NAMES[selectedVehicle.source] ?? (selectedVehicle.source || "Unknown")}</span>
                     </div>
                     {selectedVehicle.rssi != null && (
                       <div className="flex justify-between text-sm">

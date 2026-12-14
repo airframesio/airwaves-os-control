@@ -33,6 +33,7 @@ import {
 import { useSdrDevices } from "@/hooks/useAirwavesApi";
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import PlaneWatchInstallWizard from "@/components/planewatch/PlaneWatchInstallWizard";
+import AutoRxInstallWizard from "@/components/autorx/AutoRxInstallWizard";
 import type { CatalogApp, ConfigField, FeedConfig, SdrDevice } from "@/lib/api";
 
 const SDR_ID_ENV_PREFIX = "AIRWAVES_SDR_ID__";
@@ -109,6 +110,18 @@ export default function AppInstallWizard(props: WizardProps) {
   if (props.app?.id === "plane-watch" && (props.app.requires?.length ?? 0) > 0) {
     return (
       <PlaneWatchInstallWizard
+        app={props.app}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        installing={props.installing}
+        onConfirm={(env, imageTag) => props.onConfirm(env, imageTag)}
+      />
+    );
+  }
+  // radiosonde_auto_rx: RTL-SDRs, scan range, opt-in uploads, extras.
+  if (props.app?.id === "radiosonde-auto-rx") {
+    return (
+      <AutoRxInstallWizard
         app={props.app}
         open={props.open}
         onOpenChange={props.onOpenChange}
