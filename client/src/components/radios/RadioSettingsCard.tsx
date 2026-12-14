@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, RotateCcw, Save, SlidersHorizontal, Zap } from "lucide-react";
+import { ArrowRightLeft, Loader2, RotateCcw, Save, SlidersHorizontal, Zap } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -11,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useSdrModels, useSdrSettings, useSetSdrSettings } from "@/hooks/useAirwavesApi";
 import { useToast } from "@/hooks/use-toast";
-import type { GainStage, RadioControls, RadioSettings } from "@/lib/api";
+import type { ConverterPreset, GainStage, RadioControls, RadioSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import SdrplayLicenseCard from "./SdrplayLicenseCard";
 
@@ -39,6 +40,24 @@ function formatMhz(v: number): string {
   return v < 1 ? `${Math.round(v * 1000)} kHz` : `${v} MHz`;
 }
 
+/** Used when the manager doesn't list its presets (older managers). */
+export const CONVERTER_PRESETS: ConverterPreset[] = [
+  { name: "SpyVerter (120 MHz)", offset_mhz: 120 },
+  { name: "Ham It Up (125 MHz)", offset_mhz: 125 },
+  { name: "Generic 100 MHz upconverter", offset_mhz: 100 },
+];
+
+/** Read a typed offset: "120", "120M", "-1998", "125000k". */
+export function parseOffsetMhz(text: string): number | undefined | null {
+  const t = text.trim().replace(/mhz$/i, "").trim();
+  if (!t) return undefined;
+  const m = /^([+-]?\d+(?:\.\d+)?)\s*([kmg]?)$/i.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]) * ({ k: 1e-3, m: 1, g: 1e3, "": 1 } as Record<string, number>)[m[2].toLowerCase()];
+  if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 20000) return null;
+  return n;
+}
+
 function clean(s: RadioSettings): RadioSettings {
   const out: RadioSettings = {};
   if (s.bias_tee !== undefined) out.bias_tee = s.bias_tee;
@@ -46,6 +65,7 @@ function clean(s: RadioSettings): RadioSettings {
   if (s.bandwidth_mhz !== undefined) out.bandwidth_mhz = s.bandwidth_mhz;
   if (s.antenna) out.antenna = s.antenna;
   if (s.notches && Object.keys(s.notches).length) out.notches = s.notches;
+  if (s.offset_mhz) out.offset_mhz = s.offset_mhz;
   return out;
 }
 
@@ -90,7 +110,12 @@ export default function RadioSettingsCard({
   const { toast } = useToast();
 
   const entry = catalog.data?.models.find((m) => m.id === model);
-  const controls: RadioControls | undefined = entry?.controls;
+  // Every radio can sit behind a converter, so the card shows even when
+  // the model has nothing else to set.
+  const controls: RadioControls = entry?.controls ?? { bias_tee: false, agc: false };
+  const presets = settingsQuery.data?.converter_presets ?? CONVERTER_PRESETS;
+  const isAirspy = deviceType === "airspy" || deviceType === "airspy_hf";
+  const minXng = isAirspy ? settingsQuery.data?.offset_min_xng?.airspy ?? "0.41.0" : settingsQuery.data?.offset_min_xng?.other ?? "0.38.0";
   const key = settingsKey(serial, radioId);
   const saved = useMemo<RadioSettings>(
     () => settingsQuery.data?.radios?.[key] ?? {},
@@ -98,17 +123,32 @@ export default function RadioSettingsCard({
   );
   const [draft, setDraft] = useState<RadioSettings>(saved);
   useEffect(() => setDraft(saved), [saved]);
+  const presetFor = (o?: number) =>
+    o === undefined ? "none" : presets.some((p) => p.offset_mhz === o) ? String(o) : "custom";
+  const [converter, setConverter] = useState<string>(presetFor(saved.offset_mhz));
+  const [offsetText, setOffsetText] = useState<string>(saved.offset_mhz !== undefined ? String(saved.offset_mhz) : "");
+  useEffect(() => {
+    setConverter(presetFor(saved.offset_mhz));
+    setOffsetText(saved.offset_mhz !== undefined ? String(saved.offset_mhz) : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved]);
+  const typedOffset = converter === "custom" ? parseOffsetMhz(offsetText) : undefined;
+  const offsetInvalid = converter === "custom" && typedOffset === null;
 
   const isSdrplay = deviceType === "sdr_play";
   const license = settingsQuery.data?.sdrplay_license;
   const unsupported = settingsQuery.isError;
 
-  if (!controls) return isSdrplay && license && !license.accepted ? <SdrplayLicenseCard license={license} /> : null;
-
   const gains = controls.gains ?? [];
   const manualGain = !!draft.gains && Object.keys(draft.gains).length > 0;
   const dirty = !same(draft, saved);
   const locked = disabled || unsupported || save.isPending;
+  const hasRadioControls =
+    controls.bias_tee ||
+    (controls.gains?.length ?? 0) > 0 ||
+    (controls.bandwidths_mhz?.length ?? 0) > 0 ||
+    (controls.antennas?.length ?? 0) > 0 ||
+    (controls.notches?.length ?? 0) > 0;
 
   const setGainMode = (manual: boolean) =>
     setDraft((d) => ({
@@ -150,8 +190,14 @@ export default function RadioSettingsCard({
                 Radio settings
               </CardTitle>
               <CardDescription>
-                {entry?.name ? `What the ${entry.name} offers. ` : ""}
-                Anything you leave on automatic is chosen by xng for the mode the radio runs.
+                {hasRadioControls ? (
+                  <>
+                    {entry?.name ? `What the ${entry.name} offers. ` : ""}
+                    Anything you leave on automatic is chosen by xng for the mode the radio runs.
+                  </>
+                ) : (
+                  "Tell Airwaves OS about anything in front of this radio that changes its frequencies."
+                )}
               </CardDescription>
             </div>
             {dirty && (
@@ -336,6 +382,80 @@ export default function RadioSettingsCard({
             </>
           )}
 
+          {hasRadioControls && <Separator />}
+          <div className="space-y-3">
+            <Row
+              label="Frequency converter"
+              help="An upconverter such as a SpyVerter or Ham It Up moves HF up into the radio's range. xng tunes through it and the radio is offered HF modes."
+            >
+              <Select
+                value={converter}
+                disabled={locked}
+                onValueChange={(v) => {
+                  setConverter(v);
+                  if (v === "none") setDraft((d) => ({ ...d, offset_mhz: undefined }));
+                  else if (v === "custom") {
+                    setOffsetText(draft.offset_mhz !== undefined ? String(draft.offset_mhz) : "");
+                  } else setDraft((d) => ({ ...d, offset_mhz: Number(v) }));
+                }}
+              >
+                <SelectTrigger className="h-9 w-[220px]" aria-label="Frequency converter">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {presets
+                    .filter((p, i, all) => all.findIndex((q) => q.offset_mhz === p.offset_mhz) === i)
+                    .map((p) => (
+                      <SelectItem key={p.offset_mhz} value={String(p.offset_mhz)}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  <SelectItem value="custom">Other offset…</SelectItem>
+                </SelectContent>
+              </Select>
+            </Row>
+            {converter === "custom" && (
+              <div className="space-y-1.5 rounded-lg border bg-muted/30 p-4">
+                <Label htmlFor={`offset-${radioId}`} className="text-sm font-medium">
+                  Offset (MHz)
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`offset-${radioId}`}
+                    inputMode="decimal"
+                    className={cn("h-9 w-[160px] font-mono", offsetInvalid && "border-destructive")}
+                    placeholder="120"
+                    value={offsetText}
+                    disabled={locked}
+                    onChange={(e) => {
+                      setOffsetText(e.target.value);
+                      const n = parseOffsetMhz(e.target.value);
+                      setDraft((d) => ({ ...d, offset_mhz: n ?? undefined }));
+                    }}
+                  />
+                  <span className="text-sm text-muted-foreground">MHz</span>
+                </div>
+                <p className={cn("text-xs", offsetInvalid ? "text-destructive" : "text-muted-foreground")}>
+                  {offsetInvalid
+                    ? "Type the converter's frequency in MHz, for example 120 or -1998."
+                    : "The converter's local oscillator. Positive for an upconverter, negative for a downconverter."}
+                </p>
+              </div>
+            )}
+            {draft.offset_mhz !== undefined && !offsetInvalid && (
+              <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+                <ArrowRightLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>
+                  {draft.offset_mhz > 0
+                    ? `10 MHz is received at ${10 + draft.offset_mhz} MHz on the radio.`
+                    : `${-draft.offset_mhz + 400} MHz is received at 400 MHz on the radio.`}{" "}
+                  Needs xng {minXng} or newer.
+                </span>
+              </p>
+            )}
+          </div>
+
           {controls.defaults_note && (
             <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">{controls.defaults_note}</p>
           )}
@@ -346,12 +466,16 @@ export default function RadioSettingsCard({
               size="sm"
               className="gap-2"
               disabled={locked || same(draft, {})}
-              onClick={() => setDraft({})}
+              onClick={() => {
+                setDraft({});
+                setConverter("none");
+                setOffsetText("");
+              }}
             >
               <RotateCcw className="h-4 w-4" />
-              All automatic
+              Reset to defaults
             </Button>
-            <Button size="sm" className={cn("gap-2")} disabled={locked || !dirty} onClick={onSave}>
+            <Button size="sm" className={cn("gap-2")} disabled={locked || !dirty || offsetInvalid} onClick={onSave}>
               {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Save radio settings
             </Button>

@@ -477,6 +477,17 @@ export interface RadioSettings {
   bandwidth_mhz?: number;
   antenna?: string;
   notches?: Record<string, boolean>;
+  /**
+   * Frequency converter in front of the radio, MHz: positive for an
+   * upconverter (SpyVerter 120, Ham It Up 125), negative for a downconverter.
+   */
+  offset_mhz?: number;
+}
+
+/** A common converter, offered as a preset. */
+export interface ConverterPreset {
+  name: string;
+  offset_mhz: number;
 }
 
 export interface SdrplayLicense {
@@ -492,6 +503,10 @@ export interface SdrSettingsResponse {
   /** By serial (lowercase), else radio id. */
   radios: Record<string, RadioSettings>;
   sdrplay_license: SdrplayLicense;
+  /** Managers from 1.0.69 on. */
+  converter_presets?: ConverterPreset[];
+  /** First xng that tunes through a converter, by radio kind. */
+  offset_min_xng?: { airspy: string; other: string };
 }
 
 /** One feed on xng's Airframes connection (xng `/api/airframes`). */
