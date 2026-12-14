@@ -25,6 +25,7 @@ import { demoModeEnabled } from "@/lib/demoMode";
 import { mockDevices } from "@/lib/mockData";
 import type { SdrDevice } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import RadioSettingsCard from "@/components/radios/RadioSettingsCard";
 
 type DeviceModel = {
   id: string;
@@ -38,6 +39,8 @@ type DeviceModel = {
   assignedApp?: string | null;
   vendorId?: number;
   productId?: number;
+  model?: string | null;
+  deviceType?: string;
   isDemo?: boolean;
 };
 
@@ -62,6 +65,8 @@ function mapLiveDevice(device: SdrDevice): DeviceModel {
     assignedApp: device.assigned_to,
     vendorId: device.vendor_id,
     productId: device.product_id,
+    model: device.model,
+    deviceType: device.device_type,
   };
 }
 
@@ -319,6 +324,15 @@ export default function DeviceConfig() {
                   </div>
                 </CardContent>
               </Card>
+              {!device.isDemo && (
+                <RadioSettingsCard
+                  radioId={device.id}
+                  serial={device.physicalSerial}
+                  model={device.model}
+                  deviceType={device.deviceType}
+                  disabled={!canSave}
+                />
+              )}
             </TabsContent>
 
             <TabsContent value="assignment" className="mt-6">
@@ -419,7 +433,7 @@ export default function DeviceConfig() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-muted-foreground">
               <p>Saved labels identify the tuner in the UI while app SDR access continues to use the physical USB identity.</p>
-              <p>App-specific gain, frequency, and decoder settings are configured from each app detail page.</p>
+              <p>Radio settings (bias tee, gain stages, filter, antenna port) apply to xng. Frequencies and decoder settings are set on each app's page.</p>
             </CardContent>
           </Card>
         </div>

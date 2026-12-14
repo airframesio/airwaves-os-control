@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApiStatus } from "@/hooks/useApiStatus";
-import { useRunSignalCheck, useSdrDevices, useSignalChecks, useXngRadios } from "@/hooks/useAirwavesApi";
+import { useRunSignalCheck, useSdrDevices, useSdrSettings, useSignalChecks, useXngRadios } from "@/hooks/useAirwavesApi";
+import SdrplayLicenseCard from "@/components/radios/SdrplayLicenseCard";
 import { SignalCheckControl } from "@/components/radios/SignalCheck";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { mockDevices } from "@/lib/mockData";
@@ -149,6 +150,9 @@ export default function Devices() {
   const { data: xngRadios } = useXngRadios(apiAvailable);
   const { data: signalChecks } = useSignalChecks(apiAvailable);
   const runSignalCheck = useRunSignalCheck();
+  const hasSdrplay = (liveDevices ?? []).some((d) => d.device_type === "sdr_play");
+  const { data: sdrSettings } = useSdrSettings(apiAvailable && hasSdrplay);
+  const sdrplayLicense = sdrSettings?.sdrplay_license;
   const checking = runSignalCheck.isPending ? runSignalCheck.variables : null;
   const xngModes = useMemo(
     () => Object.fromEntries((xngRadios?.radios ?? []).map((r) => [r.id, r.current?.mode ?? r.suggested_mode])),
@@ -251,6 +255,8 @@ export default function Devices() {
           </CardContent>
         </Card>
       )}
+
+      {hasSdrplay && sdrplayLicense && !sdrplayLicense.accepted && <SdrplayLicenseCard license={sdrplayLicense} />}
 
       {sharing.length > 1 && (
         <Card className="border-amber-500/30 bg-amber-500/5">
@@ -377,7 +383,7 @@ export default function Devices() {
                   disabled={device.isDemo}
                 >
                   <Settings2 className="h-4 w-4" />
-                  Configure
+                  Configure and radio settings
                 </Button>
               </CardContent>
             </Card>

@@ -24,6 +24,7 @@ import {
   type ContainerInfo,
   type ContainerStats,
   type SdrDevice,
+  type RadioSettings,
   type NetworkInterface,
   type AirwavesConfig,
   type CatalogApp,
@@ -279,6 +280,41 @@ export function useSetSdrModel() {
       queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
       queryClient.invalidateQueries({ queryKey: ["config"] });
     },
+  });
+}
+
+/** Every radio's settings and the SDRplay license. */
+export function useSdrSettings(enabled = true) {
+  return useQuery({
+    queryKey: ["hardware", "sdr-settings"],
+    queryFn: () => hardwareApi.sdrSettings(),
+    enabled,
+    retry: false,
+  });
+}
+
+function invalidateRadioSettings(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["hardware", "sdr-settings"] });
+  queryClient.invalidateQueries({ queryKey: ["xng", "radios"] });
+  queryClient.invalidateQueries({ queryKey: ["containers"] });
+}
+
+/** Save a radio's settings; xng restarts with them. */
+export function useSetSdrSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, settings }: { id: string; settings: RadioSettings }) =>
+      hardwareApi.setSdrSettings(id, settings),
+    onSuccess: () => invalidateRadioSettings(queryClient),
+  });
+}
+
+/** Accept or withdraw SDRplay's API license. */
+export function useSetSdrplayLicense() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (accepted: boolean) => hardwareApi.setSdrplayLicense(accepted),
+    onSuccess: () => invalidateRadioSettings(queryClient),
   });
 }
 
