@@ -28,6 +28,7 @@ import {
   Stethoscope,
   PanelTop,
   Shield,
+  Wind,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -154,7 +155,7 @@ export default function AppLayout({ children }: SidebarProps) {
           )
           .map((feature) => ({
             label: feature.label,
-            icon: feature.path === "/airband" ? Radio : app.category === "feeder" ? Rss : AppWindow,
+            icon: feature.path === "/airband" ? Radio : feature.path === "/radiosondes" ? Wind : app.category === "feeder" ? Rss : AppWindow,
             href: feature.path!,
             // Feeder screens (Plane.Watch) sit with the other sharing pages.
             sharing: app.category === "feeder",

@@ -29,6 +29,7 @@ import {
   type CatalogApp,
   type AppSources,
   type PlaneWatchStatus,
+  type AutoRxStatus,
   type FeedConfig,
   type TrackingResponse,
   type FleetStatus,
@@ -380,6 +381,16 @@ export function usePlaneWatchStatus(enabled = true) {
     queryFn: appsApi.planeWatchStatus,
     enabled,
     refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+export function useAutoRxStatus(enabled = true) {
+  return useQuery<AutoRxStatus>({
+    queryKey: ["apps", "radiosonde-auto-rx", "status"],
+    queryFn: appsApi.autoRxStatus,
+    enabled,
+    refetchInterval: 5_000,
     retry: 1,
   });
 }
