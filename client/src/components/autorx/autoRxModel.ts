@@ -72,7 +72,7 @@ export function settingsFromEnv(env: Record<string, string>): AutoRxSettings {
     sondehubEmail: g("AUTORX_SONDEHUB_EMAIL"),
     aprs: truthy(env.AUTORX_APRS, false),
     aprsUser: g("AUTORX_APRS_USER"),
-    aprsPass: g("AUTORX_APRS_PASS"),
+    aprsPass: (env.AUTORX_APRS_PASS ?? "").trim(),
     aprsServer: APRS_SERVERS.includes(g("AUTORX_APRS_SERVER")) ? g("AUTORX_APRS_SERVER") : APRS_SERVERS[0],
     aprsBeacon: truthy(env.AUTORX_APRS_BEACON, false),
     summaryHost: g("AUTORX_SUMMARY_HOST"),
@@ -84,7 +84,8 @@ export function settingsFromEnv(env: Record<string, string>): AutoRxSettings {
     smtpPort: g("AUTORX_SMTP_PORT", "587"),
     smtpSecurity: sec === "SSL" ? "SSL" : sec === "NONE" ? "None" : "TLS",
     smtpLogin: g("AUTORX_SMTP_LOGIN"),
-    smtpPassword: g("AUTORX_SMTP_PASSWORD"),
+    // Passwords keep their spaces.
+    smtpPassword: env.AUTORX_SMTP_PASSWORD ?? "",
     emailLaunch: truthy(env.AUTORX_EMAIL_LAUNCH, true),
     emailLanding: truthy(env.AUTORX_EMAIL_LANDING, true),
     landingKm: g("AUTORX_EMAIL_LANDING_KM", "30"),
@@ -96,7 +97,7 @@ export function settingsFromEnv(env: Record<string, string>): AutoRxSettings {
     homeAz: g("AUTORX_ROTATOR_HOME_AZ", "0"),
     homeEl: g("AUTORX_ROTATOR_HOME_EL", "0"),
     webControl: truthy(env.AUTORX_WEB_CONTROL, false),
-    webPassword: g("AUTORX_WEB_PASSWORD"),
+    webPassword: env.AUTORX_WEB_PASSWORD ?? "",
   };
 }
 
@@ -229,7 +230,7 @@ export function sharingProblem(s: AutoRxSettings, locationSet: boolean): string 
   const call = s.callsign.trim().toUpperCase();
   if (call && !/^[A-Z0-9_/-]{1,20}$/.test(call)) return "The callsign or station name can have letters, digits, - _ and /, up to 20 characters.";
   if (s.sondehub && PLACEHOLDER.includes(call)) return "SondeHub uploads need your callsign or a station name.";
-  if (s.sondehubEmail.trim() && !EMAIL_RE.test(s.sondehubEmail.trim())) return "The SondeHub contact e-mail doesn't look like an address.";
+  if (s.sondehub && s.sondehubEmail.trim() && !EMAIL_RE.test(s.sondehubEmail.trim())) return "The SondeHub contact e-mail doesn't look like an address.";
   if ((s.sondehub || s.aprs) && !locationSet) return "Set the station location in Settings first: uploads need it.";
   if (s.aprs) {
     const user = s.aprsUser.trim() || call;
@@ -249,14 +250,14 @@ export function extrasProblem(s: AutoRxSettings): string | null {
     if (!HOST_RE.test(s.smtpServer.trim())) return "Give the SMTP server that sends the alerts.";
     if (!port(s.smtpPort)) return "The SMTP port is 1 to 65535.";
     const km = num(s.landingKm);
-    if (!(km >= 1 && km <= 1000)) return "The nearby landing distance is 1 to 1000 km.";
+    if (s.emailLanding && !(km >= 1 && km <= 1000)) return "The nearby landing distance is 1 to 1000 km.";
   }
   if (s.rotator) {
     if (!HOST_RE.test(s.rotatorHost.trim())) return "Give the address of the computer running rotctld.";
     if (!port(s.rotatorPort)) return "The rotctld port is 1 to 65535.";
     const az = num(s.homeAz);
     const el = num(s.homeEl);
-    if (!(az >= 0 && az <= 360) || !(el >= 0 && el <= 90)) return "The rotator's home is 0-360° azimuth and 0-90° elevation.";
+    if (s.rotatorHoming && (!(az >= 0 && az <= 360) || !(el >= 0 && el <= 90))) return "The rotator's home is 0-360° azimuth and 0-90° elevation.";
   }
   if (s.webControl && s.webPassword.length < 6) return "Web control needs a password of at least 6 characters.";
   return null;

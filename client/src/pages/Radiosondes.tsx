@@ -92,7 +92,7 @@ export default function Radiosondes() {
   const apiAvailable = useApiStatus();
   const { toast } = useToast();
   const status = useAutoRxStatus(apiAvailable);
-  const { data: config } = useConfig();
+  const { data: config, isSuccess: configLoaded } = useConfig();
   const { data: catalog } = useAppCatalog();
   const locQuery = useStationLocation(apiAvailable);
   const loc = locQuery.data;
@@ -141,7 +141,8 @@ export default function Radiosondes() {
                 <ExternalLink className="mr-2 h-4 w-4" /> auto_rx page
               </Link>
             </Button>
-            <Button onClick={() => setEditing(true)} disabled={!app}>
+            {/* The wizard starts from the installed settings, so wait for them. */}
+            <Button onClick={() => setEditing(true)} disabled={!app || !configLoaded}>
               <Settings2 className="mr-2 h-4 w-4" /> Settings
             </Button>
           </>
@@ -191,6 +192,8 @@ export default function Radiosondes() {
   }
 
   const decoding = s?.radios.filter((r) => r.task === "decoding").length ?? 0;
+  const scanning = s?.radios.filter((r) => r.task === "scanning").length ?? 0;
+  const idle = (s?.radios.length ?? 0) - decoding - scanning;
   const uploads = [s?.settings.sondehub && "SondeHub", s?.settings.aprs && `APRS (${s.settings.aprs_server})`].filter(Boolean);
 
   return (
@@ -218,14 +221,18 @@ export default function Radiosondes() {
               label="Radios"
               value={s.radios.length}
               icon={Radio}
-              hint={s.radios.length ? `${decoding} decoding, ${s.radios.length - decoding} scanning` : "None reported yet"}
+              hint={
+                s.radios.length
+                  ? [`${decoding} decoding`, `${scanning} scanning`, idle ? `${idle} idle` : ""].filter(Boolean).join(", ")
+                  : "None reported yet"
+              }
             />
             <StatTile label="Frames" value={s.frames.length} icon={Activity} hint="Recent, newest below" />
             <StatTile
               label="Uploads"
               value={uploads.length ? uploads.length : "Off"}
               icon={CloudUpload}
-              hint={uploads.length ? uploads.join(", ") : "Nothing leaves this device"}
+              hint={uploads.length ? uploads.join(", ") : "SondeHub and APRS uploads are off"}
             />
           </div>
 
@@ -392,7 +399,7 @@ export default function Radiosondes() {
         </>
       )}
 
-      {app && (
+      {app && configLoaded && (
         <AutoRxInstallWizard
           app={app}
           open={editing}

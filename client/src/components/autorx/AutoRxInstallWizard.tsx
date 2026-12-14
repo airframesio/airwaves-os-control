@@ -59,8 +59,11 @@ function Field({
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label className="text-sm font-medium">{label}</Label>
-      {children}
+      {/* The label wraps its control, so the two are associated. */}
+      <Label className="flex flex-col items-stretch gap-1.5 text-sm font-medium">
+        {label}
+        <span className="font-normal">{children}</span>
+      </Label>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -134,6 +137,7 @@ export default function AutoRxInstallWizard({
   );
   const rtls = (devices ?? []).filter((d) => /rtl/i.test(String(d.device_type)) || /rtl/i.test(d.model ?? ""));
   const others = (devices ?? []).length - rtls.length;
+  const missing = devicesLoading ? [] : s.radios.filter((r) => !rtls.some((d) => d.serial === r.serial));
 
   const toggleRadio = (serial: string, deviceId: string) =>
     setS((p) => {
@@ -269,6 +273,21 @@ export default function AutoRxInstallWizard({
                   })}
                 </div>
               )}
+              {/* Picked radios that aren't plugged in now stay until removed. */}
+              {missing.map((r) => (
+                <div
+                  key={r.serial}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-amber-500/50 px-4 py-3 text-sm"
+                >
+                  <span>
+                    Radio {s.radios.findIndex((x) => x.serial === r.serial) + 1}, serial{" "}
+                    <span className="font-mono">{r.serial}</span>, isn't plugged in.
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => toggleRadio(r.serial, r.deviceId)}>
+                    Remove
+                  </Button>
+                </div>
+              ))}
               {others > 0 && (
                 <p className="text-sm text-muted-foreground">
                   {others === 1 ? "One other radio isn't" : `${others} other radios aren't`} listed: auto_rx works with

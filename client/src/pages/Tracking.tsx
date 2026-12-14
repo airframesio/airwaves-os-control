@@ -1012,7 +1012,7 @@ export default function Tracking() {
               const pred = predictionOf(v.details);
               if (!pred) return null;
               const isSelected = selectedVehicle?.id === v.id;
-              const showPath = isSelected || layers.overlays.trails;
+              const showPath = layers.overlays.trails || (isSelected && showFlightPath);
               const path: [number, number][] = [[v.lat, v.lng], ...pred.path.map((p) => [p[0], p[1]] as [number, number])];
               const burst = pred.burst_lat != null && pred.burst_lon != null ? ([pred.burst_lat, pred.burst_lon] as [number, number]) : null;
               return (
