@@ -715,6 +715,24 @@ function InstalledAppConfiguration({
                       Edit this value in Key Settings above.
                     </p>
                   )}
+                  {!managed && selectedApp.id === "xng" && /^XNG_SDR_\d+$/.test(row.key) && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Airwaves OS writes this for each radio xng opens and rewrites it on every save.
+                      Set a radio's bias tee, gains or frequency converter (offset=120M for a SpyVerter)
+                      on its{" "}
+                      <Link
+                        href={
+                          draftEnv[sdrIdEnvKey(row.key)]
+                            ? `/devices/${encodeURIComponent(draftEnv[sdrIdEnvKey(row.key)])}/config`
+                            : "/devices"
+                        }
+                        className="text-primary underline-offset-2 hover:underline"
+                      >
+                        Radio settings
+                      </Link>
+                      . An offset typed here is moved there when you save.
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-end justify-end">
                   <Button
