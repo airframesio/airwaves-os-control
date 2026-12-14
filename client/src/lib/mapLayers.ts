@@ -186,6 +186,13 @@ const MESH_ARCS =
 const IRIDIUM =
   "M16 7.5L24.5 16L16 24.5L7.5 16Z M15 2.5h2v5.2h-2Z";
 
+// An Iridium satellite: a body with two solar panels and a dish.
+const IRIDIUM_SAT_BODY = "M13 12.5h6v7h-6Z M15.2 19.5h1.6v3.2a2.6 2.6 0 0 1 2.4 1.8h-6.4a2.6 2.6 0 0 1 2.4-1.8Z";
+const IRIDIUM_SAT_PANELS = "M3 13h8.5v6H3Z M20.5 13H29v6h-8.5Z M11.5 15.3H13v1.4h-1.5Z M19 15.3h1.5v1.4H19Z";
+// A ring-alert beam footprint: a ring with a dot, where a beam points.
+const IRIDIUM_BEAM =
+  "M16 6.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Zm0 2.6a6.9 6.9 0 1 0 0 13.8 6.9 6.9 0 0 0 0-13.8Z M16 13.6a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8Z";
+
 // A receiving station: a mast with radio waves either side.
 const STATION_MAST = "M16 9.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-1.4 7h2.8l3.6 13h-2.9L16 23.6l-2.1 5.9H11Z";
 const STATION_WAVES =
@@ -199,6 +206,15 @@ export const MESH_ICON_SVG = svg(
   halo(MESH_NODE) + halo(MESH_ARCS) + body(MESH_ARCS, MESH_COLOR, "#087f5b") + body(MESH_NODE, MESH_COLOR, "#087f5b"),
 );
 export const IRIDIUM_ICON_SVG = svg(halo(IRIDIUM) + body(IRIDIUM, IRIDIUM_COLOR, "#a35f00"));
+export const IRIDIUM_SAT_ICON_SVG = svg(
+  halo(IRIDIUM_SAT_PANELS) +
+    halo(IRIDIUM_SAT_BODY) +
+    body(IRIDIUM_SAT_PANELS, "#4c6ef5", "#1c3a9e") +
+    body(IRIDIUM_SAT_BODY, IRIDIUM_COLOR, "#a35f00"),
+);
+export const IRIDIUM_BEAM_ICON_SVG = svg(
+  `<g opacity="0.85">${halo(IRIDIUM_BEAM)}${body(IRIDIUM_BEAM, IRIDIUM_COLOR, "#a35f00")}</g>`,
+);
 export const STATION_ICON_SVG = svg(
   halo(STATION_WAVES) + halo(STATION_MAST) + body(STATION_WAVES, STATION_COLOR, "#6b1f8a") + body(STATION_MAST, STATION_COLOR, "#6b1f8a"),
 );

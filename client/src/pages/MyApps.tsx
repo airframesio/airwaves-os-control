@@ -58,9 +58,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { mockApps } from "@/lib/mockData";
 import { demoModeEnabled } from "@/lib/demoMode";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
+import { messageTypeLabel } from "@/lib/formatters";
+import { filterXngLog, xngLogSessions } from "@/lib/xngLogSessions";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import AppMetrics from "@/components/AppMetrics";
@@ -1157,14 +1159,24 @@ export default function MyApps() {
   );
 
   // Live container logs for the selected app (polls every 5s when API is up).
+  // xng runs every radio in one container: read more of its log, so each
+  // session's start line is usually still in it.
   const { data: logData } = useContainerLogs(
     apiAvailable && selectedAppId ? `airwaves-${selectedAppId}` : "",
-    300,
+    selectedAppId === "xng" ? 1000 : 300,
   );
-  const logLines: string[] = (logData?.logs ?? "")
+  const allLogLines: string[] = (logData?.logs ?? "")
     .split("\n")
     .map((l) => l.replace(/[\x00-\x08]/g, "").trimEnd())
     .filter((l) => l.length > 0);
+  const [logSession, setLogSession] = useState("all");
+  useEffect(() => setLogSession("all"), [selectedAppId]);
+  const logSessions = useMemo(
+    () => (selectedAppId === "xng" ? xngLogSessions(allLogLines) : []),
+    [selectedAppId, logData?.logs],
+  );
+  const logLines =
+    logSessions.length > 1 ? filterXngLog(allLogLines, logSessions, logSession) : allLogLines;
 
   // Reset showDetail when switching to desktop
   useEffect(() => {
@@ -1855,6 +1867,25 @@ export default function MyApps() {
                         <span className="truncate max-w-[150px] md:max-w-none">
                           docker logs airwaves-{selectedApp.id}
                         </span>
+                        {logSessions.length > 1 && (
+                          <div className="flex items-center gap-1 ml-2" role="group" aria-label="Show the log of one session">
+                            {[{ mode: "all" }, ...logSessions].map((s) => (
+                              <button
+                                key={s.mode}
+                                type="button"
+                                onClick={() => setLogSession(s.mode)}
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md border text-[11px] leading-4",
+                                  logSession === s.mode
+                                    ? "border-primary/60 bg-primary/20 text-zinc-100"
+                                    : "border-zinc-700 text-zinc-400 hover:text-zinc-200",
+                                )}
+                              >
+                                {s.mode === "all" ? "All sessions" : messageTypeLabel(s.mode)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1.5">
