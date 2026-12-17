@@ -98,6 +98,17 @@ import {
   type ExternalFeed,
 } from "@/lib/externalFeeds";
 
+/** The version an image runs, from its tag ("ghcr.io/airframesio/xng:0.41.0"
+ *  -> "0.41.0"); undefined for "latest", digests and tags that are not versions. */
+function imageVersion(image: string | undefined): string | undefined {
+  if (!image || image.includes("@")) return undefined;
+  const slash = image.lastIndexOf("/");
+  const colon = image.lastIndexOf(":");
+  if (colon <= slash) return undefined;
+  const tag = image.slice(colon + 1).replace(/^v/, "");
+  return /^\d+\.\d+/.test(tag) ? tag : undefined;
+}
+
 const fmtUptime = (createdSec: number): string => {
   if (!createdSec) return "-";
   const s = Math.max(0, Math.floor(Date.now() / 1000) - createdSec);
@@ -1077,7 +1088,11 @@ export default function MyApps() {
               stats: st,
               icon: mockApp?.icon ?? Radio,
               category: catalogApp?.category ?? mockApp?.category ?? "system",
-              version: catalogApp?.version ?? mockApp?.version ?? "latest",
+              // What is running, not what the catalog offers: an app that has
+              // not been updated yet must not show the catalog's version.
+              version:
+                imageVersion(c.image) ?? catalogApp?.version ?? mockApp?.version ?? "latest",
+              catalogVersion: catalogApp?.version,
               image: c.image,
               ports: c.ports?.length ? c.ports : (catalogApp?.ports ?? []),
               createdAt: c.created ?? 0,
@@ -1161,7 +1176,13 @@ export default function MyApps() {
   // Live container logs for the selected app (polls every 5s when API is up).
   // xng runs every radio in one container: read more of its log, so each
   // session's start line is usually still in it.
-  const { data: logData } = useContainerLogs(
+  const {
+    data: logData,
+    error: logError,
+    isLoading: logLoading,
+    isFetching: logFetching,
+    refetch: refetchLogs,
+  } = useContainerLogs(
     apiAvailable && selectedAppId ? `airwaves-${selectedAppId}` : "",
     selectedAppId === "xng" ? 1000 : 300,
   );
@@ -1177,6 +1198,16 @@ export default function MyApps() {
   );
   const logLines =
     logSessions.length > 1 ? filterXngLog(allLogLines, logSessions, logSession) : allLogLines;
+  // What the log panes say when there are no lines to show: a failed read
+  // must not look like an app that printed nothing.
+  const logEmptyText = (appName: string) =>
+    !apiAvailable
+      ? "Connect to a device to stream logs."
+      : logError
+        ? `Couldn't load the ${appName} log: ${logError instanceof Error ? logError.message : String(logError)}`
+        : logLoading
+          ? `Loading the ${appName} log...`
+          : `No log output from ${appName}.`;
 
   // Reset showDetail when switching to desktop
   useEffect(() => {
@@ -1530,9 +1561,22 @@ export default function MyApps() {
                           ? selectedApp.assignedDevice
                           : "No device"}
                       </div>
-                      <div className="px-2.5 py-1 rounded-md bg-muted/50 border border-border/50">
+                      <div
+                        className="px-2.5 py-1 rounded-md bg-muted/50 border border-border/50"
+                        title="The version running now"
+                      >
                         v{selectedApp.version}
                       </div>
+                      {(selectedApp as any).catalogVersion &&
+                        /^\d/.test(selectedApp.version) &&
+                        (selectedApp as any).catalogVersion !== selectedApp.version && (
+                          <div
+                            className="px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/40 text-amber-500"
+                            title="Settings, Auto-update Apps, Check now installs it"
+                          >
+                            v{(selectedApp as any).catalogVersion} available
+                          </div>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -1835,10 +1879,8 @@ export default function MyApps() {
                             </div>
                           ))
                         ) : (
-                          <div className="text-muted-foreground/60">
-                            {apiAvailable
-                              ? "No recent log output."
-                              : "Connect to a device to view logs."}
+                          <div className={logError ? "text-red-400" : "text-muted-foreground/60"}>
+                            {logEmptyText(selectedApp.name)}
                           </div>
                         )}
                       </div>
@@ -1889,15 +1931,23 @@ export default function MyApps() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1.5">
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-                          <span className="hidden sm:inline">Live</span>
+                          <div
+                            className={cn(
+                              "w-1.5 h-1.5 rounded-full",
+                              logError ? "bg-red-500" : "bg-emerald-500 animate-pulse",
+                            )}
+                          ></div>
+                          <span className="hidden sm:inline">{logError ? "Not loading" : "Live"}</span>
                         </div>
                         <Button
                           variant="ghost"
                           size="icon"
                           className="h-6 w-6 text-zinc-500 hover:text-zinc-300"
+                          aria-label="Reload the log"
+                          disabled={!apiAvailable}
+                          onClick={() => refetchLogs()}
                         >
-                          <RefreshCw className="w-3.5 h-3.5" />
+                          <RefreshCw className={cn("w-3.5 h-3.5", logFetching && "animate-spin")} />
                         </Button>
                       </div>
                     </div>
@@ -1928,10 +1978,8 @@ export default function MyApps() {
                             );
                           })
                         ) : (
-                          <div className="text-zinc-500">
-                            {apiAvailable
-                              ? `No log output from ${selectedApp.name}.`
-                              : "Connect to a device to stream logs."}
+                          <div className={logError ? "text-red-400" : "text-zinc-500"}>
+                            {logEmptyText(selectedApp.name)}
                           </div>
                         )}
                         {logLines.length > 0 && (
