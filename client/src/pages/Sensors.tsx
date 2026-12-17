@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PageHeader, StatTile } from "@/components/PageHeader";
 import { demoSensors } from "@/components/sensors/demoSensors";
-import { useApiStatus } from "@/hooks/useApiStatus";
+import { useApiStatusState } from "@/hooks/useApiStatus";
 import { useToast } from "@/hooks/use-toast";
 import { demoModeEnabled } from "@/lib/demoMode";
 import {
@@ -145,10 +145,11 @@ function Sparkline({ values, className }: { values: number[]; className?: string
 
 /** A temperature as a bar from 20 °C to past its critical limit, with ticks at warn and crit. */
 function TempBar({ r }: { r: SensorReading }) {
-  const crit = r.crit_at ?? 90;
-  const warn = r.warn_at ?? crit - 10;
+  // Ticks only for limits the manager gave; without them the bar just shows the value.
+  const crit = r.crit_at;
+  const warn = crit == null ? null : (r.warn_at ?? crit - 10);
   const lo = 20;
-  const hi = crit + 8;
+  const hi = (crit ?? Math.max(r.value ?? 0, 90)) + 8;
   const pos = (v: number) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
   const v = r.value ?? lo;
   return (
@@ -157,22 +158,26 @@ function TempBar({ r }: { r: SensorReading }) {
         className={cn("absolute inset-y-0 left-0 rounded-full transition-all duration-500", STATUS[r.status].bar)}
         style={{ width: `${Math.max(pos(v), 2)}%` }}
       />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div className="absolute -inset-y-1 w-0.5 rounded bg-amber-500" style={{ left: `${pos(warn)}%` }} />
-        </TooltipTrigger>
-        <TooltipContent>
-          Warning at {warn.toFixed(0)} °C{r.default_limits ? " (Airwaves default)" : ""}
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div className="absolute -inset-y-1 w-0.5 rounded bg-red-500" style={{ left: `${pos(crit)}%` }} />
-        </TooltipTrigger>
-        <TooltipContent>
-          Critical at {crit.toFixed(0)} °C{r.default_limits ? " (Airwaves default)" : ""}
-        </TooltipContent>
-      </Tooltip>
+      {warn != null && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="absolute -inset-y-1 w-0.5 rounded bg-amber-500" style={{ left: `${pos(warn)}%` }} />
+          </TooltipTrigger>
+          <TooltipContent>
+            Warning at {warn.toFixed(0)} °C{r.default_limits ? " (Airwaves default)" : ""}
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {crit != null && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="absolute -inset-y-1 w-0.5 rounded bg-red-500" style={{ left: `${pos(crit)}%` }} />
+          </TooltipTrigger>
+          <TooltipContent>
+            Critical at {crit.toFixed(0)} °C{r.default_limits ? " (Airwaves default)" : ""}
+          </TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
 }
@@ -340,9 +345,11 @@ function cpuStatus(report: SensorsReport): SensorStatus | undefined {
     .reduce<SensorStatus>((a, b) => (order.indexOf(b) > order.indexOf(a) ? b : a), "ok");
 }
 
+const DETECT_KEY = ["hardware", "sensors", "detect"];
+
 /** Hardware sensors: temperatures, fans and voltages. */
 export default function Sensors() {
-  const apiAvailable = useApiStatus();
+  const { available: apiAvailable, resolved: apiResolved } = useApiStatusState();
   const demo = demoModeEnabled && !apiAvailable;
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -350,7 +357,8 @@ export default function Sensors() {
     queryKey: ["hardware", "sensors"],
     queryFn: hardwareApi.sensors,
     enabled: apiAvailable,
-    refetchInterval: POLL_MS,
+    // Paused while a detection runs, so an older poll can't replace its fresh report.
+    refetchInterval: () => (qc.isMutating({ mutationKey: DETECT_KEY }) ? false : POLL_MS),
     retry: false,
   });
   const [demoTick, setDemoTick] = useState(0);
@@ -364,7 +372,9 @@ export default function Sensors() {
   const history = useHistory(data);
 
   const detect = useMutation({
+    mutationKey: DETECT_KEY,
     mutationFn: hardwareApi.detectSensors,
+    onMutate: () => qc.cancelQueries({ queryKey: ["hardware", "sensors"] }),
     onSuccess: (res) => {
       qc.setQueryData(["hardware", "sensors"], res.sensors);
       toast({
@@ -377,7 +387,9 @@ export default function Sensors() {
         description:
           res.method === "device-tree"
             ? "Raspberry Pi and other ARM boards describe their sensors to the system, so there's nothing to search for."
-            : "They load again at every start.",
+            : res.loaded.length
+              ? "They load again at every start."
+              : "This device has no other sensors lm-sensors can read.",
       });
     },
     onError: (e: Error) => toast({ title: "Couldn't look for sensors", description: e.message, variant: "destructive" }),
@@ -427,7 +439,7 @@ export default function Sensors() {
                 Takes up to a few minutes.
               </TooltipContent>
             </Tooltip>
-            <Button variant="outline" size="sm" onClick={() => query.refetch()} disabled={!apiAvailable || query.isFetching}>
+            <Button variant="outline" size="sm" onClick={() => query.refetch()} disabled={!apiAvailable || query.isFetching || detect.isPending}>
               {query.isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
               Refresh
             </Button>
@@ -447,7 +459,7 @@ export default function Sensors() {
                     ? "This manager can't read sensors yet. Update Airwaves OS to see them."
                     : `Couldn't read the sensors${query.error?.message ? ` (${query.error.message})` : ""}. Try Refresh in a moment.`}
               </>
-            ) : apiAvailable ? (
+            ) : apiAvailable || (!apiResolved && !demoModeEnabled) ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" /> Reading sensors…
               </>
