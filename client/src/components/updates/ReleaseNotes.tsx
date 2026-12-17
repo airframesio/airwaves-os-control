@@ -23,7 +23,7 @@ const AREA_LABEL: Record<string, string> = {
 
 type Ver = { core: number[]; pre: string | null };
 
-function parseVersion(v: string | undefined): Ver | null {
+export function parseVersion(v: string | undefined): Ver | null {
   const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec((v ?? "").trim());
   if (!m) return null;
   return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null };
