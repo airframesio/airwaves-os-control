@@ -21,6 +21,7 @@ export const PROFILING_COLLECTED = [
   "Board, CPU model and cores, memory and disk size, OS and kernel version",
   "CPU, memory and load: average, 95th percentile and peak over each report",
   "Temperature, and power or heat throttling where the board reports it",
+  "Hardware sensors: hottest CPU, drive and board temperatures, the slowest fan, and how often anything ran past its limits",
   "SDR models (type and USB ID) and which app uses each one",
   "Each app's version, CPU, memory and messages per minute",
 ];

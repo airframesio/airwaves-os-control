@@ -28,6 +28,7 @@ import {
   Stethoscope,
   PanelTop,
   Shield,
+  Thermometer,
   Wind,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -214,6 +215,7 @@ export default function AppLayout({ children }: SidebarProps) {
         { label: "Guided setup", icon: Wand2, href: "/setup" },
         { label: "Radios", icon: Radio, href: "/devices" },
         { label: "SDR diagnostics", icon: Stethoscope, href: "/diagnostics" },
+        { label: "Sensors", icon: Thermometer, href: "/sensors" },
         { label: "Monitor", icon: Monitor, href: "/monitor" },
         { label: "Fleet", icon: Server, href: "/systems" },
         { label: "Updates", icon: DownloadCloud, href: "/updates" },
