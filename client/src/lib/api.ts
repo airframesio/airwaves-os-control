@@ -753,7 +753,7 @@ export interface SensorsReport {
 /** POST /hardware/sensors/detect */
 export interface SensorsDetectResult {
   status: "ok";
-  /** sensors-detect (images 1.0.72+), modprobe (older x86) or device-tree (ARM: nothing to probe) */
+  /** sensors-detect (images 1.0.73+), modprobe (older x86) or device-tree (ARM: nothing to probe) */
   method: "sensors-detect" | "modprobe" | "device-tree";
   loaded: string[];
   sensors: SensorsReport;
