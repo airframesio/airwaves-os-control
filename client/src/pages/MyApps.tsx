@@ -1173,10 +1173,21 @@ export default function MyApps() {
   const desktopDefaultId = defaultId ?? apps[0]?.id;
   const desktopDefault = apps.find((app) => app.id === desktopDefaultId);
   useEffect(() => {
-    if (!isCompact && !requestedApp) setDefaultId(desktopDefaultId);
-  }, [isCompact, requestedApp, desktopDefaultId]);
+    if (!isCompact && !requestedId) setDefaultId(desktopDefaultId);
+  }, [isCompact, requestedId, desktopDefaultId]);
 
-  const selectedApp = requestedApp ?? (isCompact ? undefined : desktopDefault);
+  const selectedApp = requestedId || isCompact ? requestedApp : desktopDefault;
+  // Containers refresh every 10 seconds. Allow two polls for a recreation,
+  // then clear the stale selection before displaying a different app.
+  const missingDesktopApp = !isCompact && !selectedApp && apps.length > 0 && !containersError;
+  useEffect(() => {
+    if (!missingDesktopApp) return;
+    const timer = window.setTimeout(() => {
+      setDefaultId(undefined);
+      if (requestedId) navigate("/apps", { replace: true });
+    }, 25_000);
+    return () => window.clearTimeout(timer);
+  }, [missingDesktopApp, requestedId, defaultId, navigate]);
   const selectedAppId = selectedApp?.id;
   const showDetail = !!selectedApp;
   const selectedContainerStats: ContainerStats | null = selectedApp
@@ -2031,10 +2042,9 @@ export default function MyApps() {
             <div className="w-20 h-20 bg-muted/50 rounded-full flex items-center justify-center mb-6">
               <Settings className="w-10 h-10 text-muted-foreground/50" />
             </div>
-            <h3 className="text-xl font-semibold mb-2">Select an App</h3>
+            <h3 className="text-xl font-semibold mb-2">App unavailable</h3>
             <p className="max-w-xs mx-auto text-muted-foreground">
-              Choose an application from the list to manage its settings, view
-              logs, and monitor performance.
+              Waiting for this app to return. You can select another app from the list.
             </p>
           </div>
         )}
