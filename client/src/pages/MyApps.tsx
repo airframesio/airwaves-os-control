@@ -1173,10 +1173,10 @@ export default function MyApps() {
   const desktopDefaultId = defaultId ?? apps[0]?.id;
   const desktopDefault = apps.find((app) => app.id === desktopDefaultId);
   useEffect(() => {
-    if (!isCompact && !requestedId) setDefaultId(desktopDefaultId);
-  }, [isCompact, requestedId, desktopDefaultId]);
+    if (!isCompact && !requestedApp) setDefaultId(desktopDefaultId);
+  }, [isCompact, requestedApp, desktopDefaultId]);
 
-  const selectedApp = isCompact || requestedId ? requestedApp : desktopDefault;
+  const selectedApp = requestedApp ?? (isCompact ? undefined : desktopDefault);
   const selectedAppId = selectedApp?.id;
   const showDetail = !!selectedApp;
   const selectedContainerStats: ContainerStats | null = selectedApp
@@ -1245,8 +1245,13 @@ export default function MyApps() {
 
   const removeAppFromList = (appId: string) => {
     setApps((prev) => prev.filter((a) => a.id !== appId));
-    if (defaultId === appId) setDefaultId(undefined);
-    if (requestedApp?.id === appId) handleBackToList();
+    setDefaultId((current) => current === appId ? undefined : current);
+    // Uninstall can finish after the user has opened a different app.
+    const { pathname, search } = window.location;
+    const currentId = new URLSearchParams(search).get("app");
+    if (pathname === "/apps" && currentId && catalogIdFor(currentId) === catalogIdFor(appId)) {
+      handleBackToList();
+    }
   };
 
   const handleUninstall = (appId: string) => {
