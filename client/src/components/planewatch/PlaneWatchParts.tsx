@@ -262,6 +262,7 @@ export function mlatProblem(
 }
 
 export function MlatPanel({
+  network = "Plane.Watch",
   mlat,
   onChange,
   loc,
@@ -269,6 +270,7 @@ export function MlatPanel({
   onRetry,
   retrying = false,
 }: {
+  network?: string;
   mlat: boolean;
   onChange: (v: boolean) => void;
   loc: StationLocation | undefined;
@@ -289,8 +291,8 @@ export function MlatPanel({
               MLAT
             </Label>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-              Sends receiver timing so Plane.Watch can place aircraft that don't broadcast their position. Your
-              antenna's exact position and altitude are sent to Plane.Watch for this.
+              Sends receiver timing so {network} can place aircraft that don't broadcast their position. Your
+              antenna's exact position and altitude are sent to {network} for this.
             </p>
           </div>
         </div>
@@ -329,7 +331,7 @@ export function MlatPanel({
             </ul>
           )}
           {!mlat && feedersApprox && (
-            <p className="text-muted-foreground">Plane.Watch gets the approximate position you chose for feeders.</p>
+            <p className="text-muted-foreground">{network} gets the approximate position you chose for feeders.</p>
           )}
           <p>
             <Link href="/settings#location" className="text-primary hover:underline">

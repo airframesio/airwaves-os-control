@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -25,10 +25,10 @@ import {
 } from "./PlaneWatchParts";
 import {
   apiKeyProblem,
+  receiverEnv,
   candidateFor,
   describeChoice,
   initialChoice,
-  sourceEnv,
   sourceProblem,
   type SourceChoice,
 } from "./planeWatchModel";
@@ -42,11 +42,7 @@ const LABELS: Record<StepId, string> = {
   review: "Review",
 };
 
-/**
- * Plane.Watch install: pick the ADS-B source (xng first; installing it opens
- * its own setup on top), paste the API key, decide on MLAT, review.
- */
-export default function PlaneWatchInstallWizard({
+export default function ReceiverInstallWizard({
   app,
   open,
   onOpenChange,
@@ -59,6 +55,8 @@ export default function PlaneWatchInstallWizard({
   installing: boolean;
   onConfirm: (env: Record<string, string>, imageTag: string) => void;
 }) {
+  const keyed = app.id === "plane-watch";
+  const network = keyed ? "Plane.Watch" : "Airplanes.live";
   const { toast } = useToast();
   const sources = useAppSources(app.id, open);
   const req = sources.data?.[0];
@@ -95,11 +93,11 @@ export default function PlaneWatchInstallWizard({
     setChoice(c);
   };
 
-  const steps = STEPS;
+  const steps = STEPS.filter(id => keyed || id !== "account");
   const current = steps[Math.min(step, steps.length - 1)];
   const problems: Record<StepId, string | null> = {
     source: sourceProblem(req, choice),
-    account: apiKeyProblem(apiKey),
+    account: keyed ? apiKeyProblem(apiKey) : null,
     mlat: mlat && choice?.kind === "app" && choice.appId === "xng"
       ? "Turn off MLAT for xng. Its sample clock is unverified."
       : mlatProblem(mlat, loc, locFailed),
@@ -112,14 +110,7 @@ export default function PlaneWatchInstallWizard({
   const last = step >= steps.length - 1;
   const chosen = candidateFor(req, choice);
 
-  const env = useMemo(() => {
-    const e: Record<string, string> = {
-      API_KEY: apiKey.trim(),
-      ENABLE_MLAT: mlat ? "true" : "false",
-    };
-    if (req && choice) Object.assign(e, sourceEnv(req, choice));
-    return e;
-  }, [apiKey, mlat, req, choice]);
+  const env = req && choice ? receiverEnv(app.id, req, choice, apiKey, mlat) : null;
 
   const installSourceApp = (appId: string) => {
     const full = catalog?.find((a) => a.id === appId);
@@ -131,9 +122,10 @@ export default function PlaneWatchInstallWizard({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="flex max-h-[92vh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="space-y-2 border-b border-border/60 px-5 pb-6 pt-8 text-left sm:px-8">
-            <DialogTitle className="text-2xl font-semibold tracking-tight">Set up Plane.Watch</DialogTitle>
+            <DialogTitle className="text-2xl font-semibold tracking-tight">Set up {network}</DialogTitle>
             <DialogDescription className="max-w-2xl text-sm">
-              Share the aircraft this device hears with the Plane.Watch community network.
+              Send ADS-B aircraft data from your chosen source to {network}.
+              {!keyed && " No account is needed. This device creates a feeder ID."}
             </DialogDescription>
             <ol className="flex flex-wrap items-center gap-2 pt-4" aria-label="Steps">
               {steps.map((id, i) => {
@@ -143,7 +135,7 @@ export default function PlaneWatchInstallWizard({
                   <li key={id} className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={i > step}
+                      disabled={installing || i > step}
                       onClick={() => setStep(i)}
                       className={cn(
                         "flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm transition-colors",
@@ -182,7 +174,7 @@ export default function PlaneWatchInstallWizard({
                 title="Where does the ADS-B come from?"
                 description={
                   req?.description ??
-                  "Plane.Watch forwards aircraft decoded by another app on this device or on your network."
+                  network + " forwards aircraft decoded by another app on this device or on your network."
                 }
               >
                 {req ? (
@@ -216,6 +208,7 @@ export default function PlaneWatchInstallWizard({
                 description="Multilateration works out the position of aircraft from the time their signals reach several receivers. It needs your antenna's exact position."
               >
                 <MlatPanel
+                  network={network}
                   mlat={mlat}
                   onChange={setMlat}
                   loc={loc}
@@ -227,11 +220,11 @@ export default function PlaneWatchInstallWizard({
             )}
 
             {current === "review" && (
-              <Section title="Ready to install" description="You can change all of this later on the Plane.Watch page.">
+              <Section title="Ready to install" description={"Installing starts ADS-B sharing with " + network + ". You can pause the client in Feeds."}>
                 <dl className="divide-y divide-border/60 rounded-xl border border-border/70 text-sm">
                   {[
                     ["ADS-B source", describeChoice(req, choice)],
-                    ["API key", apiKey ? "Entered" : "Not set"],
+                    keyed ? ["API key", apiKey ? "Entered" : "Not set"] : ["Feeder ID", "Generated on this device"],
                     ["MLAT", mlat ? "On" : "Off"],
                     [
                       "Location",
@@ -260,17 +253,17 @@ export default function PlaneWatchInstallWizard({
             <div className="flex flex-wrap items-center justify-end gap-3">
               {problem && <span className="max-w-md text-sm text-muted-foreground">{problem}</span>}
               {step > 0 && (
-                <Button variant="outline" onClick={() => setStep((s) => s - 1)}>
+                <Button variant="outline" disabled={installing} onClick={() => setStep((s) => s - 1)}>
                   <ChevronLeft className="mr-1 h-4 w-4" /> Back
                 </Button>
               )}
               {last ? (
-                <Button onClick={() => onConfirm(env, app.version ?? "")} disabled={!!problem || installing}>
+                <Button onClick={() => env && onConfirm(env, app.version ?? "")} disabled={!env || !!problem || installing}>
                   {installing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  Install Plane.Watch
+                  Install {network}
                 </Button>
               ) : (
-                <Button onClick={() => setStep((s) => s + 1)} disabled={!!problem}>
+                <Button onClick={() => { setTouched(true); setStep((s) => s + 1); }} disabled={!!problem}>
                   Next <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               )}

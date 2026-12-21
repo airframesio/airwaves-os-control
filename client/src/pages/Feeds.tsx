@@ -1,3 +1,5 @@
+import { useState } from "react";
+import ReceiverSetup from "@/components/planewatch/ReceiverSetup";
 import FeedPicker from "@/components/FeedPicker";
 import { Link } from "wouter";
 import { Activity, ArrowUpRight, Radio } from "lucide-react";
@@ -71,6 +73,8 @@ function ReceiverCard({
 export default function Feeds() {
   const { available, resolved, refetch } = useApiStatusState();
   const containers = useContainers();
+  const [revision, refresh] = useState(0);
+  const installedReceiver = () => { refresh(n => n + 1); void containers.refetch(); };
   const feeds = useFeeds();
   const stats = useMessageStats(60, 60);
   const feedsUnavailable = feeds.isError || feeds.isPaused;
@@ -123,7 +127,10 @@ export default function Feeds() {
               />
             </div>
           )}
-          {!demo && <FeedPicker />}
+          {!demo && <FeedPicker revision={revision} receivers={{
+            "plane-watch": planeWatch.isSuccess && !planeWatch.failureCount ? planeWatch.data : undefined,
+            "airplanes-live": airplanes.isSuccess && !airplanes.failureCount ? airplanes.data : undefined,
+          }} />}
           <section className="space-y-3" data-testid="xng-airframes-feed">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">XNG to Airframes</h2>
@@ -146,13 +153,17 @@ export default function Feeds() {
             <div className="grid gap-3 md:grid-cols-2">
               {installed.has("plane-watch") && !demo ? (
                 <ReceiverCard title="Plane.Watch" href="/plane-watch" query={planeWatch} />
-              ) : (
+              ) : demo ? (
                 <SetupLink id="plane-watch" name="Plane.Watch" />
+              ) : (
+                <ReceiverSetup onInstalled={installedReceiver} id="plane-watch" name="Plane.Watch" />
               )}
               {installed.has("airplanes-live") && !demo ? (
                 <ReceiverCard title="Airplanes.live" href="/apps" query={airplanes} sharedAddress />
-              ) : (
+              ) : demo ? (
                 <SetupLink id="airplanes-live" name="Airplanes.live" />
+              ) : (
+                <ReceiverSetup onInstalled={installedReceiver} id="airplanes-live" name="Airplanes.live" />
               )}
             </div>
           </section>

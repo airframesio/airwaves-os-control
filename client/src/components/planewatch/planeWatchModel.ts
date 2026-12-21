@@ -102,3 +102,17 @@ export function ago(iso: string | undefined, now = Date.now()): string | null {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} d ago`;
 }
+
+/** Only Plane.Watch takes a user-supplied key. Leave feeder ID generation to the manager. */
+export function receiverEnv(appId: string, req: AppSources, choice: SourceChoice, key: string, mlat: boolean) {
+  if (req.host_key !== "BEASTHOST" || req.port_key !== "BEASTPORT" || sourceProblem(req, choice)) return null;
+  if (appId !== PLANE_WATCH_ID && appId !== "airplanes-live") return null;
+  if (appId === PLANE_WATCH_ID && apiKeyProblem(key)) return null;
+  const source = sourceEnv(req, choice);
+  if (mlat && source.BEASTHOST.toLowerCase().replace(/\.+$/, "") === "airwaves-xng") return null;
+  return {
+    ...source,
+    ...(appId === PLANE_WATCH_ID ? { API_KEY: key.trim() } : {}),
+    ENABLE_MLAT: String(mlat),
+  };
+}
