@@ -62,3 +62,17 @@ test("AW-001 show a saved address without leaking URL credentials or placeholder
     "Destination hidden",
   );
 });
+
+test("AW-008 repeat inventory preserves distinct targets and flags exact duplicates", async () => {
+  const { reviewSavedRoutes } = await import("./feedEvidence.ts");
+  const a = { id: "a", name: "A", app_id: "ais-catcher", feed_type: "raw_stream",
+    enabled: true, host: "one.test", protocol: "udp", port: 1234 };
+  const rows = [a, { ...a, id: "b", host: "two.test" }, { ...a, id: "c", host: "ONE.test" },
+    { ...a, id: "d", app_id: "missing" }];
+  const original = structuredClone(rows);
+  const installed = new Set(["ais-catcher"]);
+  const review = reviewSavedRoutes(rows, installed);
+  assert.deepEqual(review.map((r) => !!r.reason), [true, false, true, true]);
+  assert.deepEqual(reviewSavedRoutes(rows, installed), review);
+  assert.deepEqual(rows, original);
+});

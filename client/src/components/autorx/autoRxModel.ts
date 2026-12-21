@@ -235,7 +235,7 @@ export function sharingProblem(s: AutoRxSettings, locationSet: boolean): string 
   if (s.aprs) {
     const user = s.aprsUser.trim() || call;
     if (!isAmateurCall(user)) return "APRS needs an amateur radio callsign, such as KE7ABC-11.";
-    if (!/^\d{1,5}$/.test(s.aprsPass.trim())) return "APRS needs the APRS-IS passcode for your callsign (a number).";
+    if (s.aprsPass !== "__REDACTED__" && !/^\d{1,5}$/.test(s.aprsPass.trim())) return "APRS needs the APRS-IS passcode for your callsign (a number).";
   }
   return null;
 }

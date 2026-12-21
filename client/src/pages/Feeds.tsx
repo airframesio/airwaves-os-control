@@ -18,7 +18,7 @@ import {
 } from "@/hooks/useAirwavesApi";
 import { useApiStatusState } from "@/hooks/useApiStatus";
 import { demoModeEnabled } from "@/lib/demoMode";
-import { decodedRate, receiverEvidence, savedEndpoint, type ReceiverStatus } from "@/lib/feedEvidence";
+import { decodedRate, receiverEvidence, reviewSavedRoutes, savedEndpoint, type ReceiverStatus } from "@/lib/feedEvidence";
 
 function ReceiverCard({
   title,
@@ -171,14 +171,16 @@ export default function Feeds() {
               ) : feeds.data?.length === 0 ? (
                 <p className="text-sm">No saved destinations.</p>
               ) : (
-                feeds.data?.map((feed) => (
+                reviewSavedRoutes(feeds.data ?? [], installed).map(({ feed, reason }) => (
                   <Card key={feed.id} className="flex flex-row flex-wrap items-center gap-3 p-4">
                     <div className="min-w-0 flex-1 break-words">
                       <h3 className="font-medium">{feed.name}</h3>
                       <p className="text-sm text-muted-foreground">
                         {feed.app_id ?? "Unknown source"} · {savedEndpoint(feed)}
                       </p>
+                      {reason && <p className="text-sm text-amber-700 dark:text-amber-300">{reason}</p>}
                     </div>
+                    {reason && <Badge variant="outline">Needs review</Badge>}
                     <Badge variant="secondary">{feed.enabled ? "Saved only" : "Disabled"}</Badge>
                     <Button
                       size="sm"
