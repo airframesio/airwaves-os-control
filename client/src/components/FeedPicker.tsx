@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { feedRoutesApi, isNotFound } from "@/lib/api";
-import { applyChoices, choiceFor, needsKey, sameRoute, type Choice } from "@/lib/feedRoutes";
+import { applyChoices, choiceFor, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
 
-function label({ route, owner, network }: Choice) {
-  const source = route.sources.map(id => id.slice(0, 6)).join(", ");
+function label({ route, owner, network }: Choice, labels: Map<string, string>) {
+  const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
   return route.data_class.toUpperCase().replace(/^ADSB$/, "ADS-B") + " → " + network +
     " · " + owner + " · source " + source;
 }
@@ -22,9 +22,11 @@ async function inventory(signal: AbortSignal) {
       // A single unavailable client must not hide other networks.
     }
   }));
-  const choices = rows.filter((row): row is Choice => !!row)
-    .sort((a, b) => a.network.localeCompare(b.network) || label(a).localeCompare(label(b)));
-  return { choices, unavailable: routes.length - choices.length };
+  const choices = rows.filter((row): row is Choice => !!row);
+  const labels = sourceLabels(choices);
+  choices
+    .sort((a, b) => a.network.localeCompare(b.network) || label(a, labels).localeCompare(label(b, labels)));
+  return { choices, labels, unavailable: routes.length - choices.length };
 }
 
 export default function FeedPicker() {
@@ -59,7 +61,7 @@ export default function FeedPicker() {
     setBusy(true);
     setResults([]);
     await applyChoices(data.choices.filter(c => selected.includes(c.route.id)), feedRoutesApi, signal,
-      (choice, result) => setResults(prev => [...prev, label(choice) + " — " + result]));
+      (choice, result) => setResults(prev => [...prev, label(choice, data.labels) + " — " + result]));
     for (const key of ["containers", "apps", "config", "xng"]) {
       void query.invalidateQueries({ queryKey: [key] });
     }
@@ -87,21 +89,21 @@ export default function FeedPicker() {
         const blocked = !enabled && (!!route.issues.length || needsKey(choice));
         return (
           <div key={route.id} className="border-t pt-3 text-sm">
-          <label className="flex gap-3">
-            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary"
-              checked={changed ? !enabled : enabled} disabled={busy || blocked}
-              onChange={() => {
-                setResults([]);
-                setSelected(ids => changed ? ids.filter(id => id !== route.id) : [...ids, route.id]);
-              }} />
-            <span className="grid gap-1">
-              <strong>{label(choice)}</strong>
-              <span className="text-muted-foreground">{choice.impact}</span>
-              {!!route.issues.length && <span>Check for duplicate feeds or loops in My apps before resuming.</span>}
-              {changed && <span className="font-medium text-primary">{enabled ? "Will pause" : "Will resume"}</span>}
-            </span>
-          </label>
-          {needsKey(choice) && <Link className="ml-7 underline" href="/plane-watch">Enter key</Link>}
+            <label className="flex gap-3">
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary"
+                checked={changed ? !enabled : enabled} disabled={busy || blocked}
+                onChange={() => {
+                  setResults([]);
+                  setSelected(ids => changed ? ids.filter(id => id !== route.id) : [...ids, route.id]);
+                }} />
+              <span className="grid min-w-0 gap-1 break-words">
+                <strong>{label(choice, data.labels)}</strong>
+                <span className="text-muted-foreground">{choice.impact}</span>
+                {!!route.issues.length && <span>Check for duplicate feeds or loops in My apps before resuming.</span>}
+                {changed && <span className="font-medium text-primary">{enabled ? "Will pause" : "Will resume"}</span>}
+              </span>
+            </label>
+            {needsKey(choice) && <Link className="ml-7 underline" href="/plane-watch">Enter key</Link>}
           </div>
         );
       })}
@@ -109,7 +111,7 @@ export default function FeedPicker() {
         <Button disabled={busy} onClick={apply}>{busy ? "Applying…" : "Apply changes (" + selected.length + ")"}</Button>
         <Button variant="outline" disabled={busy} onClick={() => setSelected([])}>Cancel</Button>
       </div>}
-      <ul role="status" className="text-sm space-y-1">{results.map((result, i) => <li key={i}>{result}</li>)}</ul>
+      <ul role="status" className="text-sm space-y-1 break-all">{results.map((result, i) => <li key={i}>{result}</li>)}</ul>
       <details className="text-sm">
         <summary className="cursor-pointer">Setup requirements and advanced outputs{data?.unavailable ? " (" + data.unavailable + " unavailable)" : ""}</summary>
         <p className="mt-2">For Airframes, configure a station and radio modes in XNG. ADS-B clients need a Beast source.

@@ -76,6 +76,18 @@ export function choiceFor(route: FeedRoute, state?: string | null): Choice | und
   }
 }
 
+// Keep receiver labels short unless two source hashes share a prefix.
+export function sourceLabels(choices: Choice[]) {
+  const ids = Array.from(new Set(choices.flatMap(c => c.route.sources)));
+  return new Map(ids.map(id => {
+    let length = 6;
+    while (length < id.length && ids.some(other => other !== id && other.startsWith(id.slice(0, length)))) {
+      length++;
+    }
+    return [id, id.slice(0, length)] as const;
+  }));
+}
+
 interface RouteClient {
   preview(id: string, action: RouteAction, signal: AbortSignal): Promise<RoutePreview>;
   apply(id: string, action: RouteAction, revision: string, signal: AbortSignal): Promise<unknown>;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyChoices, choiceFor } from "../client/src/lib/feedRoutes.ts";
+import { applyChoices, choiceFor, sourceLabels } from "../client/src/lib/feedRoutes.ts";
 
 const route = {
   id: "session", node: "device", sources: ["radio"], source_app: "xng",
@@ -67,5 +67,25 @@ test("changed targets, undisclosed effects, missing revisions, conflicts and unm
     };
     await applyChoices([choices[1]], client, controller.signal, () => {});
     assert.deepEqual(events, ["preview client"]);
+  }
+});
+
+test("source labels expand to separate receivers with matching prefixes", () => {
+  const labels = sourceLabels([choiceFor({ ...route, sources: ["abcdef12a", "abcdef12b", "123456789"] })]);
+  assert.deepEqual([...labels.values()], ["abcdef12a", "abcdef12b", "123456"]);
+});
+
+test("dedicated preview owner is the destination even when readsb supplies both feeds", async () => {
+  for (const destination of ["plane-watch", "airplanes-live"]) {
+    const target = { ...dedicated, destination };
+    let applied = false;
+    await applyChoices([choiceFor(target, "running")], {
+      preview: async () => ({
+        action: "pause", revision: "checked", effect: "pause_client_including_mlat",
+        current: { route: target, owner_app: destination, container_state: "running" },
+      }),
+      apply: async () => { applied = true; },
+    }, new AbortController().signal, () => {});
+    assert.equal(applied, true);
   }
 });
