@@ -1655,6 +1655,7 @@ export interface BackupsState {
   passphrase_set: boolean;
   job: BackupJob;
   cloud: CloudBackups | CloudError | null;
+  previous_available?: boolean;
   staged: StagedRestore | null;
 }
 
@@ -1703,10 +1704,12 @@ export const backupsApi = {
       method: "POST",
       body: JSON.stringify(passphrase ? { passphrase } : {}),
     }),
+  previewPrevious: () =>
+    apiFetch<StagedRestore>("/backups/restore/previous", { method: "POST" }),
   applyRestore: (token: string) =>
     apiFetch<RestoreResult>("/backups/restore/apply", {
       method: "POST",
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token, confirm_station: true }),
     }),
   discardRestore: () => apiFetch<{ discarded: boolean }>("/backups/restore", { method: "DELETE" }),
 };
@@ -1760,6 +1763,7 @@ export interface TrackingResponse {
     name: string;
     source_type: string;
     vehicle_count: number;
+    status?: string;
     available: boolean;
   }>;
 }

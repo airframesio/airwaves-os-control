@@ -62,7 +62,7 @@ import SondeDetails from "@/components/autorx/SondeDetails";
 import { AUTORX_ID, DECODER_NAMES, SONDE_DETAIL_KEYS, predictionOf, timeOf } from "@/components/autorx/autoRxModel";
 import { cn } from "@/lib/utils";
 import { useNodeStore } from "@/lib/nodeStore";
-import { useTracking } from "@/hooks/useAirwavesApi";
+import { useContainers, useTracking } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
 import BasemapLayer from "@/components/BasemapLayer";
@@ -499,13 +499,34 @@ function NavPointsNote({ status, dark }: { status: NavPointsStatus | null; dark:
 
 // ── The page ─────────────────────────────────────────────────────────────────
 
+function aisStatus(status: string | undefined, failed: boolean) {
+  if (failed) return "Status unavailable";
+  if (!status) return null;
+  if (status.startsWith("http_")) return `HTTP ${status.slice(5)} from vessel list`;
+  switch (status) {
+    case "empty": return "No recent reports";
+    case "no_position": return "Reports without positions";
+    case "stale": return "Reports older than 10 minutes";
+    case "invalid_json":
+    case "invalid_schema": return "Unexpected vessel data format";
+    case "decoder_error": return "Decoder reported an error";
+    case "unreachable": return "Cannot reach the decoder";
+    case "positions": return "Vessel positions available";
+    default: return "Status unavailable";
+  }
+}
+
 export default function Tracking() {
   const { theme, systemTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   const { activeNode, data } = useNodeStore();
   const apiAvailable = useApiStatus();
-  const { data: trackingData } = useTracking();
+  const { data: trackingData, isError: trackingError, isPaused: trackingPaused } = useTracking();
+  const containers = useContainers();
+  const ais = trackingData?.sources?.find((s) => s.name === "ais-catcher");
+  const hasAis = containers.data?.some((c) => c.name.replace(/^\/?airwaves-/, "") === "ais-catcher");
+  const aisLabel = aisStatus(ais?.status, trackingError || trackingPaused);
 
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [externalVehicles, setExternalVehicles] = useState<any[]>([]);
@@ -874,6 +895,9 @@ export default function Tracking() {
 
           {panelOpen && (
             <div className="min-h-0 overflow-y-auto border-t border-border/50 px-3 pb-3">
+              {isLive && hasAis && aisLabel && (
+                <p className="px-1 pt-3 text-xs text-muted-foreground">AIS-catcher · {aisLabel}</p>
+              )}
               <h2 className="px-1 pb-1 pt-3 text-[11px] font-medium text-muted-foreground">Showing</h2>
               <div className="space-y-0.5">
                 {DATA_ROWS.filter((r) => r.layer !== "external" || counts.external > 0).map((r) => (

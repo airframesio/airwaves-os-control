@@ -282,6 +282,7 @@ function RestorePreview({
   onApply: () => void;
   onDiscard: () => void;
 }) {
+  const [confirmed, setConfirmed] = useState(false);
   const m = staged.manifest;
   return (
     <Card className="border-primary/40 bg-primary/5" data-testid="restore-preview">
@@ -324,8 +325,14 @@ function RestorePreview({
           Restoring replaces this device's settings and apps with the backup's. A copy of the current settings is kept on
           the device first. Apps not in the backup are removed.
         </p>
+        <label className="flex items-start gap-2 rounded-lg border p-3">
+          <input type="checkbox" className="mt-1" checked={confirmed} disabled={busy}
+            onChange={(event) => setConfirmed(event.target.checked)} />
+          <span>I want this receiver to use the saved station identity and restart its feeds.
+            I’ve stopped any duplicate feeds on the old receiver.</span>
+        </label>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button onClick={onApply} disabled={busy}>
+          <Button onClick={onApply} disabled={busy || !confirmed}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />} Restore now
           </Button>
           <Button variant="ghost" onClick={onDiscard} disabled={busy}>Cancel</Button>
@@ -757,6 +764,11 @@ export default function Backups() {
     qc.setQueryData<BackupsState>(["backups"], (old) => (old ? { ...old, staged: s } : old));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const previous = useMutation({
+    mutationFn: backupsApi.previewPrevious,
+    onSuccess: onStaged,
+    onError,
+  });
   const apply = useMutation({
     mutationFn: backupsApi.applyRestore,
     onSuccess: (r) => {
@@ -804,8 +816,23 @@ export default function Backups() {
         </Card>
       )}
 
+      {state?.previous_available && !state.staged && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Previous settings</CardTitle>
+            <CardDescription>Review the safety copy made before your last restore. Previewing it changes nothing.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" disabled={previous.isPending} onClick={() => previous.mutate()}>
+              Preview previous settings
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {state?.staged && (
         <RestorePreview
+          key={state.staged.token}
           staged={state.staged}
           busy={apply.isPending || discard.isPending}
           onApply={() => state.staged && apply.mutate(state.staged.token)}
