@@ -354,8 +354,11 @@ export function useAutoUpdate(enabled = true) {
     queryKey: ["apps", "auto-update"],
     queryFn: appsApi.getAutoUpdate,
     enabled,
-    // Poll while a check is running so the result shows up when it ends.
-    refetchInterval: (query) => (query.state.data?.running ? 3_000 : false),
+    // Catalog changes have no socket event. Refresh the preview on return
+    // and once a minute while visible, polling faster during an update.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (query.state.data?.running ? 3_000 : 60_000),
     retry: 1,
   });
 }
