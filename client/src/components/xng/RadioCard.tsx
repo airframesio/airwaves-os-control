@@ -86,7 +86,9 @@ function Blocked({ radio }: { radio: XngRadio }) {
         ? `More than one app is set to use this radio (${app}). Sort it out on the Radios page first.`
         : radio.usage.state === "ambiguous"
           ? "Another radio has the same serial number, so apps can't tell them apart. Give one a unique serial on the Radios page."
-          : "xng has no driver for this radio.";
+          : radio.usage.reason === "missing_airspyhf_driver"
+            ? "This xng image lacks the Airspy HF+ driver. Choose another radio or update to an image with native HF+ support."
+            : "xng has no driver for this radio.";
   const link =
     radio.usage.state === "in_use"
       ? { href: "/apps", label: "Open My apps" }

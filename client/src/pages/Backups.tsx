@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -415,11 +415,13 @@ function CloudCard({
     },
     onError,
   });
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
   const restore = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: ({ id, passphrase }: { id: string; passphrase?: string }) => backupsApi.restoreCloud(id, passphrase),
     onSuccess: (s) => {
       setAskPass(null);
-      onStaged(s);
+      return onStaged(s);
     },
     onError,
   });
@@ -500,7 +502,7 @@ function CloudCard({
               <CloudRow
                 key={b.id}
                 b={b}
-                busy={restore.isPending || remove.isPending}
+                busy={restoring || remove.isPending}
                 onRestore={() => (b.encryption === "passphrase" ? setAskPass(b.id) : restore.mutate({ id: b.id }))}
                 onDelete={() => remove.mutate(b.id)}
               />
@@ -575,7 +577,7 @@ function CloudCard({
               <CloudRow
                 key={b.id}
                 b={b}
-                busy={restore.isPending || remove.isPending}
+                busy={restoring || remove.isPending}
                 onRestore={() => (b.encryption === "passphrase" ? setAskPass(b.id) : restore.mutate({ id: b.id }))}
                 onDelete={() => remove.mutate(b.id)}
               />
@@ -650,7 +652,7 @@ function CloudCard({
         description="This backup was encrypted with a passphrase only."
         confirm={false}
         action="Open backup"
-        busy={restore.isPending}
+        busy={restoring}
         onClose={() => setAskPass(null)}
         onSubmit={(p) => askPass && restore.mutate({ id: askPass, passphrase: p })}
       />
@@ -678,12 +680,14 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
     },
     onError,
   });
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
   const upload = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: ({ f, p }: { f: File; p: string }) => backupsApi.restoreLocal(f, p),
     onSuccess: (s) => {
       setMode(null);
       setFile(null);
-      onStaged(s);
+      return onStaged(s);
     },
     onError,
   });
@@ -704,7 +708,7 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
         <Button variant="outline" onClick={() => setMode("download")}>
           <Download className="mr-2 h-4 w-4" /> Download backup
         </Button>
-        <Button variant="outline" onClick={() => input.current?.click()}>
+        <Button variant="outline" disabled={restoring} onClick={() => input.current?.click()}>
           <Upload className="mr-2 h-4 w-4" /> Restore from file
         </Button>
         <input
@@ -738,7 +742,7 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
         description={file ? `${file.name}, ${size(file.size)}` : ""}
         confirm={false}
         action="Open backup"
-        busy={upload.isPending}
+        busy={restoring}
         onClose={() => {
           setMode(null);
           setFile(null);
@@ -760,16 +764,20 @@ export default function Backups() {
   const [done, setDone] = useState<{ apps: string[]; errors: string[] } | null>(null);
   const onError = (e: unknown) =>
     toast({ title: "Something went wrong", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
-  const onStaged = (s: StagedRestore) => {
+  const onStaged = async (s: StagedRestore) => {
+    await qc.cancelQueries({ queryKey: ["backups"] });
     qc.setQueryData<BackupsState>(["backups"], (old) => (old ? { ...old, staged: s } : old));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
   const previous = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: backupsApi.previewPrevious,
     onSuccess: onStaged,
     onError,
   });
   const apply = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: backupsApi.applyRestore,
     onSuccess: (r) => {
       setDone({ apps: r.apps, errors: r.errors });
@@ -778,6 +786,7 @@ export default function Backups() {
     onError,
   });
   const discard = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: backupsApi.discardRestore,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["backups"] }),
     onError,
@@ -823,7 +832,7 @@ export default function Backups() {
             <CardDescription>Review the safety copy made before your last restore. Previewing it changes nothing.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button variant="outline" disabled={previous.isPending} onClick={() => previous.mutate()}>
+            <Button variant="outline" disabled={restoring} onClick={() => previous.mutate()}>
               Preview previous settings
             </Button>
           </CardContent>
@@ -834,7 +843,7 @@ export default function Backups() {
         <RestorePreview
           key={state.staged.token}
           staged={state.staged}
-          busy={apply.isPending || discard.isPending}
+          busy={restoring}
           onApply={() => state.staged && apply.mutate(state.staged.token)}
           onDiscard={() => discard.mutate()}
         />

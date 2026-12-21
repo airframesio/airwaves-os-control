@@ -394,7 +394,7 @@ export interface XngRadioUsage {
   app_id?: string;
   app_name?: string;
   /** For reclaimable radios. */
-  reason?: "stopped" | "missing" | "idle";
+  reason?: "stopped" | "missing" | "idle" | "missing_airspyhf_driver";
 }
 
 /** A radio's model from the manager's SDR catalog. */
