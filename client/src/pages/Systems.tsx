@@ -29,6 +29,7 @@ import { useApiStatus } from "@/hooks/useApiStatus";
 export default function Systems() {
   const apiAvailable = useApiStatus();
   const { data: fleetData, isLoading: fleetLoading, isError: fleetError, refetch: refetchFleet } = useFleetStatus();
+  const vpn = fleetData?.vpn;
   const pairMutation = usePairNode();
   const unpairMutation = useUnpairNode();
   const { data: discoveredNodes, refetch: runDiscovery, isFetching: isDiscovering } = useDiscoverNodes();
@@ -201,7 +202,7 @@ export default function Systems() {
         actions={
         <Dialog open={pairOpen} onOpenChange={openPairDialog}>
           <DialogTrigger asChild>
-            <Button className="gap-2">
+            <Button disabled={!!vpn && (!vpn.ready || vpn.role !== "primary")} className="gap-2">
               <Plus className="w-4 h-4" /> Pair a device
             </Button>
           </DialogTrigger>
@@ -209,7 +210,7 @@ export default function Systems() {
             <DialogHeader>
               <DialogTitle>Pair a device</DialogTitle>
               <DialogDescription>
-                Pick an Airwaves OS device found on your network, or enter its IP address or hostname.
+                {vpn ? "Choose a secondary that trusts this primary. Verify its VPN node ID before pairing." : "Pick an Airwaves OS device found on your network, or enter its IP address or hostname."}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
@@ -217,7 +218,7 @@ export default function Systems() {
               {apiAvailable && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Found on your network</Label>
+                    <Label className="text-sm font-medium">{vpn ? "Visible VPN nodes" : "Found on your network"}</Label>
                     <Button variant="ghost" size="sm" onClick={() => runDiscovery()} disabled={isDiscovering}>
                       {isDiscovering ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Search className="w-3 h-3 mr-1" />}
                       {isDiscovering ? "Scanning…" : "Scan again"}
@@ -233,7 +234,7 @@ export default function Systems() {
                             <Radio className="w-4 h-4 text-primary" />
                             <div>
                               <div className="text-sm font-medium">{node.hostname}</div>
-                              <div className="text-xs text-muted-foreground font-mono">{node.ip}</div>
+                              <div className="text-xs text-muted-foreground font-mono">{vpn ? node.address : node.ip}</div>
                             </div>
                           </div>
                           {node.already_paired ? (
@@ -257,7 +258,7 @@ export default function Systems() {
                     </div>
                   ) : discoveredNodes ? (
                     <p className="text-sm text-muted-foreground text-center py-2">
-                      No other Airwaves OS devices answered. You can still enter an address below.
+                      {vpn ? "No VPN peers visible. Check enrollment and access rules." : "No other Airwaves OS devices answered. You can still enter an address below."}
                     </p>
                   ) : null}
                   <Separator className="my-2" />
@@ -266,10 +267,10 @@ export default function Systems() {
 
               {/* Manual IP entry */}
               <div className="space-y-2">
-                <Label htmlFor="pair-address">IP address or hostname</Label>
+                <Label htmlFor="pair-address">{vpn ? "VPN node ID" : "IP address or hostname"}</Label>
                 <Input
                   id="pair-address"
-                  placeholder="192.168.1.20 or airwaves-1a2b3c.local"
+                  placeholder={vpn ? "Secondary node ID" : "192.168.1.20 or airwaves-1a2b3c.local"}
                   value={newSystemIp}
                   autoComplete="off"
                   spellCheck={false}
@@ -278,7 +279,7 @@ export default function Systems() {
                   onKeyDown={(e) => { if (e.key === "Enter") handlePair(); }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  The address you use to open that device in a browser, with or without http://.
+                  {vpn ? "Copy the node ID from Fleet on the secondary." : "The address you use to open that device in a browser, with or without http://."}
                 </p>
               </div>
 
@@ -302,6 +303,26 @@ export default function Systems() {
         }
       />
 
+      {vpn && (
+        <Card className="gap-2 p-5 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>Fleet VPN</strong>
+            <Badge variant={vpn.ready ? "secondary" : "destructive"}>
+              {vpn.ready ? "Connected" : "Check enrollment"}
+            </Badge>
+            <span className="capitalize">{vpn.role}</span>
+          </div>
+          {vpn.node_id && <div>Node ID <code className="select-all">{vpn.node_id}</code></div>}
+          {vpn.role === "secondary" && <div>Trusted primary <code>{vpn.primary}</code></div>}
+          <p className="text-muted-foreground">
+            {vpn.role === "primary"
+              ? "Use this ID when enrolling secondaries. Pair them here to read health and message counts."
+              : "Only the designated primary can read fleet health and message counts over the VPN."}
+            {" "}LAN polling is off. Data forwarding has separate settings.
+          </p>
+          {fleetData?.peers.some(p => !p.vpn_id) && <p>Pair existing LAN devices again over the VPN to resume polling.</p>}
+        </Card>
+      )}
       <FleetSummary systems={systems} />
 
       {apiAvailable && fleetError && (
@@ -319,8 +340,9 @@ export default function Systems() {
         </div>
       ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 2xl:grid-cols-3">
-        {systems.map(system => (
+        {systems.map((system, index) => (
           <DeviceCard
+            isLocal={liveSystems ? index === 0 : system.role === "primary"}
             key={system.id}
             system={system}
             forwardingTo={system.forwardingTarget ? getSystemName(system.forwardingTarget) : undefined}
@@ -579,11 +601,13 @@ function Fact({ icon: Icon, label, value }: { icon: React.ComponentType<{ classN
 }
 
 function DeviceCard({
+  isLocal,
   system,
   forwardingTo,
   onConfigure,
   onRemove,
 }: {
+  isLocal: boolean;
   system: System;
   forwardingTo?: string;
   onConfigure: () => void;
@@ -591,7 +615,6 @@ function DeviceCard({
 }) {
   const h = system.health;
   const online = system.status === "online";
-  const isLocal = system.role === "primary";
   const series = (h?.messageSeries ?? []).map((v, i) => ({ i, v }));
   const subtitle = [system.hostname, system.ip && system.ip !== "unknown" ? system.ip : undefined].filter(Boolean).join(" · ");
 

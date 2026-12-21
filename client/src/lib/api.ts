@@ -1846,6 +1846,7 @@ export const forwardingApi = {
 // ---------- Fleet ----------
 
 export interface FleetNode {
+  vpn_id?: string;
   id: string;
   name: string;
   hostname: string;
@@ -1864,6 +1865,12 @@ export interface FleetNode {
 }
 
 export interface FleetStatus {
+  vpn?: {
+    role: "primary" | "secondary" | "unconfigured";
+    node_id: string;
+    primary: string;
+    ready: boolean;
+  } | null;
   local_node: FleetNode;
   peers: FleetNode[];
 }
