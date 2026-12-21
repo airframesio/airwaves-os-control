@@ -5,6 +5,7 @@
  * Surfaces manager errors to callers. Demo fixtures are opt-in elsewhere.
  */
 
+import type { FeedRoute, RouteAction, RouteDetail, RoutePreview } from "./feedRoutes";
 import { demoOnly } from "./demoMode";
 
 const API_BASE = "/api/v1";
@@ -2097,5 +2098,19 @@ export const militaryApi = {
     apiFetch<MilitaryWatchEntry[]>("/military/watchlist", {
       method: "PUT",
       body: JSON.stringify({ entries }),
+    }),
+};
+
+export const feedRoutesApi = {
+  list: (signal: AbortSignal) => apiFetch<FeedRoute[]>("/feed-routes", { signal }),
+  inspect: (id: string, signal: AbortSignal) =>
+    apiFetch<RouteDetail>("/feed-routes/" + encodeURIComponent(id), { signal }),
+  preview: (id: string, action: RouteAction, signal: AbortSignal) =>
+    apiFetch<RoutePreview>("/feed-routes/" + encodeURIComponent(id) + "/preview", {
+      method: "POST", body: JSON.stringify({ action }), signal,
+    }),
+  apply: (id: string, action: RouteAction, revision: string, signal: AbortSignal) =>
+    apiFetch<FeedRoute | null>("/feed-routes/" + encodeURIComponent(id) + "/apply", {
+      method: "POST", body: JSON.stringify({ action, revision }), signal,
     }),
 };

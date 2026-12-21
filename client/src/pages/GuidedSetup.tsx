@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Check, ChevronLeft, ChevronRight, Loader2, Wand2 } from "lucide-react";
@@ -67,6 +68,7 @@ export default function GuidedSetup() {
       <PageHeader
         eyebrow="Optional"
         title="Guided setup"
+        actions={<Button asChild variant="outline" size="sm"><Link href="/feeds">Manage feeds</Link></Button>}
         badge={setup.demo ? <DemoBadge /> : undefined}
         description="Airwaves looks at this device and its radios, suggests what each radio should do, and sets it all up. Change anything before you apply."
       />
