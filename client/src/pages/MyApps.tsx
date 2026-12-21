@@ -85,7 +85,7 @@ import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice, EmptyState } from "@/components/DataStates";
 import { PageHeader } from "@/components/PageHeader";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
 import type { ConfigField, ContainerStats, SdrDevice } from "@/lib/api";
@@ -1140,13 +1140,13 @@ export default function MyApps() {
     }
   }, [liveContainers, liveStats, catalogApps, config]);
 
-  const [selectedAppId, setSelectedAppId] = useState<string>(apps[0]?.id);
+  const [, navigate] = useLocation();
+  const requestedId = new URLSearchParams(useSearch()).get("app");
   const [searchQuery, setSearchQuery] = useState("");
   const { toast } = useToast();
   // We use a custom breakpoint check here because this specific layout
   // switches to desktop mode at 'lg' (1024px), not the standard mobile breakpoint.
-  const [isCompact, setIsCompact] = useState(false);
-  const [showDetail, setShowDetail] = useState(false);
+  const [isCompact, setIsCompact] = useState(() => window.innerWidth < 1024);
 
   useEffect(() => {
     const checkCompact = () => setIsCompact(window.innerWidth < 1024);
@@ -1159,7 +1159,12 @@ export default function MyApps() {
     return () => window.removeEventListener("resize", checkCompact);
   }, []);
 
-  const selectedApp = apps.find((app) => app.id === selectedAppId);
+  // Resolve against live containers on every refresh. A stale link must
+  // leave the list accessible even if its app was removed on another device.
+  const requestedApp = apps.find((app) => app.id === requestedId);
+  const selectedApp = requestedApp ?? (isCompact || requestedId ? undefined : apps[0]);
+  const selectedAppId = selectedApp?.id;
+  const showDetail = !!selectedApp;
   const selectedContainerStats: ContainerStats | null = selectedApp
     ? ((selectedApp as any).stats ??
       statsByName.get(
@@ -1209,18 +1214,6 @@ export default function MyApps() {
           ? `Loading the ${appName} log...`
           : `No log output from ${appName}.`;
 
-  // Reset showDetail when switching to desktop
-  useEffect(() => {
-    if (!isCompact) {
-      setShowDetail(true);
-    } else {
-      // On mobile/tablet, if we have a selected app initially, we might not want to show it immediately
-      // unless user navigated there. But for simplicity, let's start with list view
-      // unless specifically requested.
-      if (!showDetail) setShowDetail(false);
-    }
-  }, [isCompact]);
-
   // Filter apps based on search
   const filteredApps = apps.filter(
     (app) =>
@@ -1229,26 +1222,16 @@ export default function MyApps() {
   );
 
   const handleAppSelect = (appId: string) => {
-    setSelectedAppId(appId);
-    if (isCompact) {
-      setShowDetail(true);
-    }
+    navigate(`/apps?app=${encodeURIComponent(appId)}`, { replace: !!requestedId });
   };
 
   const handleBackToList = () => {
-    setShowDetail(false);
+    navigate("/apps", { replace: true });
   };
 
   const removeAppFromList = (appId: string) => {
     setApps((prev) => prev.filter((a) => a.id !== appId));
-    const remaining = apps.filter((a) => a.id !== appId);
-    if (remaining.length === 0) {
-      setSelectedAppId("");
-      setShowDetail(false);
-    } else if (selectedAppId === appId) {
-      setSelectedAppId(remaining[0].id);
-      if (isCompact) setShowDetail(false);
-    }
+    if (requestedId === appId) handleBackToList();
   };
 
   const handleUninstall = (appId: string) => {
@@ -1381,7 +1364,7 @@ export default function MyApps() {
         className={cn(
           "w-full lg:w-80 flex flex-col gap-4 transition-all duration-300 absolute lg:relative inset-0 z-10 bg-background lg:bg-transparent",
           isCompact && showDetail
-            ? "-translate-x-full opacity-0 pointer-events-none"
+            ? "hidden"
             : "translate-x-0 opacity-100",
         )}
       >
@@ -1489,7 +1472,7 @@ export default function MyApps() {
         className={cn(
           "flex-1 flex flex-col bg-card/30 backdrop-blur-sm rounded-3xl border border-border/60 shadow-sm overflow-hidden transition-all duration-300 absolute lg:relative inset-0 z-20 bg-background lg:bg-card/30",
           isCompact && !showDetail
-            ? "translate-x-full opacity-0 pointer-events-none"
+            ? "hidden"
             : "translate-x-0 opacity-100",
         )}
       >
