@@ -1179,7 +1179,10 @@ export default function MyApps() {
   const selectedApp = requestedId || isCompact ? requestedApp : desktopDefault;
   // Containers refresh every 10 seconds. Allow two polls for a recreation,
   // then clear the stale selection before displaying a different app.
-  const missingDesktopApp = !isCompact && !selectedApp && apps.length > 0 && !containersError;
+  // Demo fixtures remain authoritative when no manager is available.
+  const usingFixtures = demoModeEnabled && !liveContainers && !apiAvailable;
+  const missingDesktopApp =
+    !isCompact && !selectedApp && apps.length > 0 && (usingFixtures || !containersError);
   useEffect(() => {
     if (!missingDesktopApp) return;
     const timer = window.setTimeout(() => {
