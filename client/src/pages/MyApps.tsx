@@ -1161,8 +1161,20 @@ export default function MyApps() {
 
   // Resolve against live containers on every refresh. A stale link must
   // leave the list accessible even if its app was removed on another device.
-  const requestedApp = apps.find((app) => app.id === requestedId);
-  const selectedApp = requestedApp ?? (isCompact || requestedId ? undefined : apps[0]);
+  const requestedApp = requestedId
+    ? apps.find((app) => catalogIdFor(app.id) === catalogIdFor(requestedId))
+    : undefined;
+
+  // Remember the desktop default by ID so polling cannot switch an open
+  // configuration or log view when the manager reorders containers.
+  const [defaultId, setDefaultId] = useState<string>();
+  const desktopDefault = apps.find((app) => app.id === defaultId) ?? apps[0];
+  const desktopDefaultId = desktopDefault?.id;
+  useEffect(() => {
+    if (!isCompact && !requestedId) setDefaultId(desktopDefaultId);
+  }, [isCompact, requestedId, desktopDefaultId]);
+
+  const selectedApp = isCompact || requestedId ? requestedApp : desktopDefault;
   const selectedAppId = selectedApp?.id;
   const showDetail = !!selectedApp;
   const selectedContainerStats: ContainerStats | null = selectedApp
@@ -1231,7 +1243,7 @@ export default function MyApps() {
 
   const removeAppFromList = (appId: string) => {
     setApps((prev) => prev.filter((a) => a.id !== appId));
-    if (requestedId === appId) handleBackToList();
+    if (requestedApp?.id === appId) handleBackToList();
   };
 
   const handleUninstall = (appId: string) => {
