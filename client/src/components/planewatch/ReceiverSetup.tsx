@@ -32,7 +32,7 @@ export default function ReceiverSetup({ id, name, onInstalled }: {
   }
 
   return (
-    <div className="rounded-xl border p-4 space-y-2">
+    <div id={"setup-" + id} tabIndex={-1} className="scroll-mt-20 rounded-xl border p-4 space-y-2">
       <h3 className="font-semibold">{name}</h3>
       <p className="text-sm text-muted-foreground">
         {id === "plane-watch" ? "Requires a Beast source and feeder key." : "Requires a Beast source. No account needed."}

@@ -6,6 +6,7 @@ import type { ReceiverStatus } from "@/lib/feedEvidence";
 import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { appsApi, configApi, feedRoutesApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
+import { planSizeLimit, readFeedPlan, reviewFeedPlan, type PlanNetwork } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
   const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
@@ -28,12 +29,82 @@ async function inventory(signal: AbortSignal) {
   const labels = sourceLabels(choices);
   choices
     .sort((a, b) => a.network.localeCompare(b.network) || label(a, labels).localeCompare(label(b, labels)));
-  return { choices, labels, unavailable: routes.length - choices.length };
+  return { choices, labels, routes, unavailable: routes.length - choices.length };
 }
 
-export default function FeedPicker({ revision = 0, receivers = {} }: {
+function FeedPlanImport({ data, installed, locked, onSelect }: {
+  data?: Awaited<ReturnType<typeof inventory>>;
+  installed: ReadonlySet<string>;
+  locked: boolean;
+  onSelect: (ids: string[]) => void;
+}) {
+  const [ids, setIds] = useState<PlanNetwork[]>([]);
+  const [reading, setReading] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const rows = data ? reviewFeedPlan(ids, installed, data.routes, data.choices) : [];
+  const resumes = rows.flatMap(row => row.resume ? [row.resume.route.id] : []);
+
+  async function load(file: File) {
+    setIds([]);
+    setInvalid(false);
+    setReading(true);
+    try {
+      if (file.size > planSizeLimit) throw Error();
+      setIds(readFeedPlan(await file.text()));
+    } catch {
+      setInvalid(true);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return (
+    <details className="rounded-lg border p-3 text-sm space-y-3">
+      <summary className="cursor-pointer font-medium">Import ADSB.world plan</summary>
+      <p className="text-muted-foreground">
+        Choose adsb-world-airwaves.json to review Airplanes.live and Plane.Watch on this device.
+        The file stays in this tab. Sharing starts when you confirm Install or Apply changes.
+      </p>
+      <input type="file" aria-label="Choose Airwaves plan" accept=".json,application/json"
+        className="w-full file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5"
+        disabled={reading || locked || !data}
+        onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void load(file);
+        }} />
+      {invalid && <p role="alert">Choose the separate Airwaves download from ADSB.world. The full station checklist cannot be imported.</p>}
+      {locked && <p>Finish or cancel your pending changes before importing another plan.</p>}
+      {!!ids.length && data && (
+        <div className="space-y-3">
+          <ul aria-live="polite" className="space-y-2">
+            {rows.map(row => (
+              <li key={row.id} className="space-y-1 break-words">
+                <strong>{row.resume ? label(row.resume, data.labels) : row.name}</strong>
+                <p>{row.detail}</p>
+                {row.setup && !locked && (
+                  <a className="underline" href={"#setup-" + row.id}>Review {row.name} setup</a>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p>Check the source, location sharing and MLAT settings before enabling a client.
+            Verify recent reports with the network. A shared IP alone cannot identify this station.</p>
+          <div className="flex flex-wrap gap-2">
+            {!!resumes.length && <Button size="sm" disabled={locked}
+              onClick={() => onSelect(resumes)}>Select paused routes for review ({resumes.length})</Button>}
+            <Button size="sm" variant="outline" disabled={locked} onClick={() => setIds([])}>Clear plan</Button>
+          </div>
+        </div>
+      )}
+    </details>
+  );
+}
+
+export default function FeedPicker({ revision = 0, receivers = {}, installed }: {
   revision?: number;
   receivers?: Record<string, ReceiverStatus | undefined>;
+  installed: ReadonlySet<string>;
 }) {
   const update = useUpdateAppConfig();
   const loaded = useRef(revision);
@@ -137,6 +208,10 @@ export default function FeedPicker({ revision = 0, receivers = {} }: {
       <p className="text-sm text-muted-foreground">
         Checked routes are configured to share or have a running client. Check connections below for activity.
       </p>
+      <FeedPlanImport data={data} installed={installed} locked={busy || !!selected.length} onSelect={ids => {
+        setResults([]);
+        setSelected(ids);
+      }} />
       {error || (!data && "Checking destinations…")}
       {data && !data.choices.length && <p>No compatible routes found. Set up a network below.</p>}
       {data?.choices.map(choice => {
