@@ -764,9 +764,15 @@ export default function Backups() {
   const [done, setDone] = useState<{ apps: string[]; errors: string[] } | null>(null);
   const onError = (e: unknown) =>
     toast({ title: "Something went wrong", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+  const [localPreview, setLocalPreview] = useState<StagedRestore | null>(null);
   const onStaged = async (s: StagedRestore) => {
     await qc.cancelQueries({ queryKey: ["backups"] });
     qc.setQueryData<BackupsState>(["backups"], (old) => (old ? { ...old, staged: s } : old));
+    if (!qc.getQueryData(["backups"])) {
+      // Local restore also works when the first status request failed.
+      setLocalPreview(s);
+      void qc.invalidateQueries({ queryKey: ["backups"] });
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
@@ -780,6 +786,7 @@ export default function Backups() {
     mutationKey: ["station-restore"],
     mutationFn: backupsApi.applyRestore,
     onSuccess: (r) => {
+      setLocalPreview(null);
       setDone({ apps: r.apps, errors: r.errors });
       qc.invalidateQueries();
     },
@@ -788,11 +795,15 @@ export default function Backups() {
   const discard = useMutation({
     mutationKey: ["station-restore"],
     mutationFn: backupsApi.discardRestore,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["backups"] }),
+    onSuccess: () => {
+      setLocalPreview(null);
+      return qc.invalidateQueries({ queryKey: ["backups"] });
+    },
     onError,
   });
 
   const state = query.data;
+  const staged = state ? state.staged : localPreview;
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
       <div>
@@ -839,18 +850,18 @@ export default function Backups() {
         </Card>
       )}
 
-      {state?.staged && (
+      {staged && (
         <RestorePreview
-          key={state.staged.token}
-          staged={state.staged}
+          key={staged.token}
+          staged={staged}
           busy={restoring}
-          onApply={() => state.staged && apply.mutate(state.staged.token)}
+          onApply={() => apply.mutate(staged.token)}
           onDiscard={() => discard.mutate()}
         />
       )}
 
       {state && <CloudCard state={state} onError={onError} onStaged={onStaged} />}
-      {state && <LocalCard onError={onError} onStaged={onStaged} />}
+      <LocalCard onError={onError} onStaged={onStaged} />
     </div>
   );
 }
