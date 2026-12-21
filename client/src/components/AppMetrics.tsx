@@ -1,3 +1,4 @@
+import { savedEndpoint } from "@/lib/feedEvidence";
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -553,12 +554,12 @@ export default function AppMetrics({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{feed.name}</span>
-                      <Badge variant={feed.enabled ? "default" : "secondary"}>
-                        {feed.enabled ? "Enabled" : "Disabled"}
+                      <Badge variant="secondary">
+                        {feed.enabled ? "Saved only" : "Disabled"}
                       </Badge>
                     </div>
                     <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                      {feed.protocol.toUpperCase()} {feed.host}:{feed.port}
+                      {savedEndpoint(feed)}
                     </p>
                   </div>
                 ))}

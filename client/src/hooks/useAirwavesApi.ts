@@ -411,6 +411,16 @@ export function useAppSources(appId: string | undefined, enabled = true) {
   });
 }
 
+export function useAirplanesLiveStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: ["apps", "airplanes-live", "status"],
+    queryFn: appsApi.airplanesLiveStatus,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
 export function usePlaneWatchStatus(enabled = true) {
   return useQuery<PlaneWatchStatus>({
     queryKey: ["apps", "plane-watch", "status"],

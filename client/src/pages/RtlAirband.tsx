@@ -1,3 +1,4 @@
+import { savedEndpoint } from "@/lib/feedEvidence";
 import { useMemo, type ComponentType } from "react";
 import { Link } from "wouter";
 import {
@@ -291,8 +292,7 @@ export default function RtlAirband() {
             <CardHeader>
               <CardTitle>Linked feed records</CardTitle>
               <CardDescription>
-                Feed records connected to rtl_airband. These are managed from
-                the install wizard or Feeds page.
+                Saved records alone do not start or verify a stream.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -305,20 +305,19 @@ export default function RtlAirband() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-medium">{feed.name}</span>
-                        <Badge variant={feed.enabled ? "default" : "secondary"}>
-                          {feed.enabled ? "Enabled" : "Disabled"}
+                        <Badge variant="secondary">
+                          {feed.enabled ? "Saved only" : "Disabled"}
                         </Badge>
                       </div>
                       <div className="mt-1 font-mono text-xs text-muted-foreground">
-                        {feed.protocol.toUpperCase()} {feed.host}:{feed.port}
+                        {savedEndpoint(feed)}
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div className="rounded-md border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
-                  No Airband feed records exist yet. Add one from the Feeds page
-                  if you forward or publish this stream externally.
+                  No saved Airband feed records.
                 </div>
               )}
             </CardContent>

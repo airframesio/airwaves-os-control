@@ -1,3 +1,4 @@
+import { savedEndpoint } from "@/lib/feedEvidence";
 import {
   Card,
   CardContent,
@@ -812,20 +813,19 @@ function InstalledAppConfiguration({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">{feed.name}</span>
-                  <Badge variant={feed.enabled ? "default" : "secondary"}>
-                    {feed.enabled ? "Enabled" : "Disabled"}
+                  <Badge variant="secondary">
+                    {feed.enabled ? "Saved only" : "Disabled"}
                   </Badge>
                 </div>
                 <div className="mt-1 font-mono text-xs text-muted-foreground">
-                  {feed.protocol.toUpperCase()} {feed.host}:{feed.port}
+                  {savedEndpoint(feed)}
                 </div>
               </div>
             ))}
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-border/60 p-3 text-sm text-muted-foreground">
-            No feeds are linked yet. Add one from the install wizard or the
-            Feeds page.
+            No saved feed records. Check the app settings for active destinations.
           </p>
         )}
       </div>

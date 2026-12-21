@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -26,7 +25,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Network,
   Settings,
   SlidersHorizontal,
 } from "lucide-react";
@@ -34,7 +32,7 @@ import { useSdrDevices } from "@/hooks/useAirwavesApi";
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import PlaneWatchInstallWizard from "@/components/planewatch/PlaneWatchInstallWizard";
 import AutoRxInstallWizard from "@/components/autorx/AutoRxInstallWizard";
-import type { CatalogApp, ConfigField, FeedConfig, SdrDevice } from "@/lib/api";
+import type { CatalogApp, ConfigField, SdrDevice } from "@/lib/api";
 
 const SDR_ID_ENV_PREFIX = "AIRWAVES_SDR_ID__";
 const sdrIdEnvKey = (fieldKey: string) => `${SDR_ID_ENV_PREFIX}${fieldKey}`;
@@ -75,9 +73,7 @@ const usbPathLabel = (deviceId: string) => {
 /**
  * Pre-install configuration wizard. For apps that declare `config_fields`
  * (e.g. acarsdec: SDR, frequencies, feed ID), this collects values and composes
- * the environment overrides passed to install. The wizard is data-driven from
- * catalog metadata: apps that need an SDR get an SDR step, apps that output
- * messages/audio/tracking can offer an optional feed setup step.
+ * the environment overrides passed to install. Only app settings can start feeds.
  */
 interface WizardProps {
   app: CatalogApp | null;
@@ -87,7 +83,6 @@ interface WizardProps {
   onConfirm: (
     env: Record<string, string>,
     imageTag: string,
-    feed?: FeedConfig,
     /** Radios to take from apps that aren't using them (xng only). */
     reclaim?: string[],
   ) => void;
@@ -102,7 +97,7 @@ export default function AppInstallWizard(props: WizardProps) {
         open={props.open}
         onOpenChange={props.onOpenChange}
         installing={props.installing}
-        onConfirm={(env, imageTag, reclaim) => props.onConfirm(env, imageTag, undefined, reclaim)}
+        onConfirm={(env, imageTag, reclaim) => props.onConfirm(env, imageTag, reclaim)}
       />
     );
   }
@@ -143,7 +138,6 @@ function GenericInstallWizard({
   const fields: ConfigField[] = app?.config_fields ?? [];
   const sdrFields = fields.filter((f) => f.kind === "sdr");
   const configFields = fields.filter((f) => f.kind !== "sdr");
-  const suggestedFeeds = app?.suggested_feeds ?? [];
   const { data: sdrDevices } = useSdrDevices();
 
   // Form state keyed by field key; initialized from field defaults.
@@ -157,19 +151,6 @@ function GenericInstallWizard({
   // Image tag/version to install (defaults to the catalog version, e.g. latest).
   const [imageTag, setImageTag] = useState<string>(app?.version ?? "latest");
   const [stepIndex, setStepIndex] = useState(0);
-  const defaultFeed = suggestedFeeds[0];
-  const [feedEnabled, setFeedEnabled] = useState(false);
-  const [selectedFeedId, setSelectedFeedId] = useState(defaultFeed?.id ?? "");
-  const selectedFeed =
-    suggestedFeeds.find((f) => f.id === selectedFeedId) ?? defaultFeed;
-  const [feedName, setFeedName] = useState(defaultFeed?.name ?? "");
-  const [feedHost, setFeedHost] = useState(defaultFeed?.host ?? "");
-  const [feedPort, setFeedPort] = useState(
-    defaultFeed?.port ? String(defaultFeed.port) : "",
-  );
-  const [feedProtocol, setFeedProtocol] = useState(
-    defaultFeed?.protocol ?? "tcp",
-  );
 
   // Reset only when a different app is opened. A catalog refetch (every
   // install or config save triggers one) returns new array identities for
@@ -178,13 +159,6 @@ function GenericInstallWizard({
     setValues(initial);
     setImageTag(app?.version ?? "latest");
     setStepIndex(0);
-    setFeedEnabled(false);
-    const nextFeed = app?.suggested_feeds?.[0];
-    setSelectedFeedId(nextFeed?.id ?? "");
-    setFeedName(nextFeed?.name ?? "");
-    setFeedHost(nextFeed?.host ?? "");
-    setFeedPort(nextFeed?.port ? String(nextFeed.port) : "");
-    setFeedProtocol(nextFeed?.protocol ?? "tcp");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app?.id]);
 
@@ -194,24 +168,18 @@ function GenericInstallWizard({
     .filter((f) => f.required && !hasRequiredValue(f, values[f.key] ?? ""))
     .map((f) => f.label);
 
-  const feedMissing =
-    feedEnabled && (!feedName.trim() || !feedHost.trim() || !feedPort.trim());
-
   const steps = useMemo(() => {
     const base = [{ id: "basics", label: "Basics", icon: Settings }];
     if (app?.requires_sdr || sdrFields.length > 0)
       base.push({ id: "sdr", label: "SDR", icon: Radio });
     if (configFields.length > 0)
       base.push({ id: "settings", label: "Settings", icon: SlidersHorizontal });
-    if (suggestedFeeds.length > 0)
-      base.push({ id: "feed", label: "Feed", icon: Network });
     base.push({ id: "confirm", label: "Confirm", icon: Check });
     return base;
   }, [
     app?.requires_sdr,
     sdrFields.length,
     configFields.length,
-    suggestedFeeds.length,
   ]);
 
   const activeStep =
@@ -227,22 +195,6 @@ function GenericInstallWizard({
             (f) => f.required && !hasRequiredValue(f, values[f.key] ?? ""),
           )
         : false;
-  const canContinue =
-    activeStep === "feed" ? !feedMissing : !requiredMissing;
-
-  const buildFeed = (): FeedConfig | undefined => {
-    if (!app || !feedEnabled || !selectedFeed || feedMissing) return undefined;
-    return {
-      id: `${app.id}-${selectedFeed.id}`,
-      name: feedName.trim(),
-      feed_type: selectedFeed.feed_type,
-      protocol: feedProtocol.toLowerCase(),
-      host: feedHost.trim(),
-      port: Number(feedPort),
-      enabled: true,
-      app_id: app.id,
-    };
-  };
 
   const submit = () => {
     // Only send non-empty values as overrides; the backend merges over defaults.
@@ -253,7 +205,7 @@ function GenericInstallWizard({
       const sdrId = (values[sdrIdEnvKey(f.key)] ?? "").trim();
       if (v && sdrId) env[sdrIdEnvKey(f.key)] = sdrId;
     }
-    onConfirm(env, (imageTag ?? "").trim(), buildFeed());
+    onConfirm(env, (imageTag ?? "").trim());
   };
 
   return (
@@ -262,8 +214,7 @@ function GenericInstallWizard({
         <DialogHeader>
           <DialogTitle>Install {app?.name}</DialogTitle>
           <DialogDescription>
-            Confirm the app, link radios when needed, choose key defaults, and
-            optionally create a feed.
+            Confirm the app, link radios when needed, and review settings.
           </DialogDescription>
         </DialogHeader>
 
@@ -427,115 +378,6 @@ function GenericInstallWizard({
             </div>
           )}
 
-          {activeStep === "feed" && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="font-semibold">Optional feed setup</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  If this app produces data, Airwaves can create a Feed record
-                  now so forwarding is documented and ready to manage.
-                </p>
-              </div>
-
-              <div className="flex items-start gap-3 rounded-lg border border-border/60 p-4">
-                <Checkbox
-                  checked={feedEnabled}
-                  onCheckedChange={(v) => setFeedEnabled(Boolean(v))}
-                  id="create-feed"
-                />
-                <div className="space-y-1">
-                  <label
-                    htmlFor="create-feed"
-                    className="text-sm font-semibold"
-                  >
-                    Create a feed after install
-                  </label>
-                  <p className="text-xs text-muted-foreground">
-                    You can skip this and add feeds later from the Feeds page.
-                  </p>
-                </div>
-              </div>
-
-              {feedEnabled && (
-                <div className="space-y-4 rounded-lg border border-border/60 bg-card/70 p-4">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Feed template</label>
-                    <Select
-                      value={selectedFeedId}
-                      onValueChange={(id) => {
-                        const feed = suggestedFeeds.find((f) => f.id === id);
-                        setSelectedFeedId(id);
-                        setFeedName(feed?.name ?? "");
-                        setFeedHost(feed?.host ?? "");
-                        setFeedPort(feed?.port ? String(feed.port) : "");
-                        setFeedProtocol(feed?.protocol ?? "tcp");
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select a feed template" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {suggestedFeeds.map((feed) => (
-                          <SelectItem key={feed.id} value={feed.id}>
-                            {feed.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {selectedFeed?.description && (
-                      <p className="text-xs text-muted-foreground">
-                        {selectedFeed.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">Feed name</label>
-                      <Input
-                        value={feedName}
-                        onChange={(e) => setFeedName(e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">Protocol</label>
-                      <Select
-                        value={feedProtocol}
-                        onValueChange={setFeedProtocol}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="tcp">TCP</SelectItem>
-                          <SelectItem value="udp">UDP</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">
-                        Destination host
-                      </label>
-                      <Input
-                        value={feedHost}
-                        onChange={(e) => setFeedHost(e.target.value)}
-                        placeholder="feed.example.net or 192.168.1.50"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">Port</label>
-                      <Input
-                        value={feedPort}
-                        onChange={(e) => setFeedPort(e.target.value)}
-                        type="number"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
           {activeStep === "confirm" && (
             <div className="space-y-4">
               <h3 className="font-semibold">Confirm install</h3>
@@ -559,10 +401,6 @@ function GenericInstallWizard({
                         value={values[f.key]}
                       />
                     ))}
-                  <SummaryRow
-                    label="Feed"
-                    value={buildFeed()?.name ?? "None"}
-                  />
                 </dl>
               </div>
             </div>
@@ -572,12 +410,6 @@ function GenericInstallWizard({
             <div className="mt-4 text-xs text-amber-600 flex items-center gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5" />
               Required: {missingRequired.join(", ")}
-            </div>
-          )}
-          {feedMissing && (
-            <div className="mt-4 text-xs text-amber-600 flex items-center gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Complete feed name, host, and port or skip feed creation.
             </div>
           )}
         </div>
@@ -603,7 +435,7 @@ function GenericInstallWizard({
                 onClick={() =>
                   setStepIndex((i) => Math.min(steps.length - 1, i + 1))
                 }
-                disabled={!canContinue}
+                disabled={requiredMissing}
               >
                 Next <ChevronRight className="ml-2 h-4 w-4" />
               </Button>
@@ -611,7 +443,7 @@ function GenericInstallWizard({
               <Button
                 onClick={submit}
                 disabled={
-                  installing || missingRequired.length > 0 || feedMissing
+                  installing || missingRequired.length > 0
                 }
               >
                 {installing ? (

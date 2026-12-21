@@ -31,10 +31,9 @@ import {
   useContainers,
   useInstallApp,
   useUninstallApp,
-  useUpsertFeed,
 } from "@/hooks/useAirwavesApi";
 import AppInstallWizard from "@/components/AppInstallWizard";
-import type { CatalogApp, FeedConfig } from "@/lib/api";
+import type { CatalogApp } from "@/lib/api";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
 import { AppScreenshots } from "@/components/AppScreenshots";
 
@@ -57,7 +56,6 @@ export default function AppDetails() {
   const { data: containers } = useContainers();
   const installMutation = useInstallApp();
   const uninstallMutation = useUninstallApp();
-  const upsertFeed = useUpsertFeed();
   const [wizardOpen, setWizardOpen] = useState(false);
 
   const { data: nodeData } = useNodeStore();
@@ -165,29 +163,16 @@ export default function AppDetails() {
   const confirmInstall = (
     env: Record<string, string>,
     imageTag: string,
-    feed?: FeedConfig,
     reclaim?: string[],
   ) => {
     installMutation.mutate(
       { appId: app.id, env, imageTag, reclaim },
       {
         onSuccess: () => {
-          if (feed) {
-            upsertFeed.mutate(feed, {
-              onError: (e) =>
-                toast({
-                  title: "Feed setup failed",
-                  description: String(e),
-                  variant: "destructive",
-                }),
-            });
-          }
           setWizardOpen(false);
           toast({
             title: "Installing",
-            description: feed
-              ? `${app.name} is being installed and the feed was queued.`
-              : `${app.name} is being installed.`,
+            description: `${app.name} is being installed.`,
           });
         },
         onError: (e) =>
