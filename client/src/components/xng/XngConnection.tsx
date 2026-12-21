@@ -32,7 +32,7 @@ const DEMO_GATEWAY: XngGatewayResponse = {
 };
 
 const FEED_STATE: Record<string, { label: string; tone: string }> = {
-  open: { label: "Feeding", tone: "text-emerald-500" },
+  open: { label: "Open", tone: "text-emerald-500" },
   opening: { label: "Opening", tone: "text-amber-500" },
   refused: { label: "Refused", tone: "text-destructive" },
   not_taken: { label: "Starts once Airframes takes it", tone: "text-muted-foreground" },
@@ -72,15 +72,18 @@ function FeedRow({ f }: { f: XngGatewayFeed }) {
  * xng's connection to Airframes (xng 0.38+): connected or not, the account
  * it is linked to and each feed with its radio's health.
  */
-export function AirframesConnectionCard({ setup }: { setup: XngSetup }) {
+export function AirframesConnectionCard({ setup }: { setup: Pick<XngSetup, "installed" | "demo"> }) {
   const query = useXngAirframes(setup.installed && !setup.demo);
   const data = setup.demo ? DEMO_GATEWAY : query.data;
   if (!setup.installed && !setup.demo) return null;
-  // Older managers (404) and xng before 0.38 say nothing useful: no card.
-  if (!data || data.state === "unsupported") return null;
+  if (!data || data.state === "unsupported") {
+    return <p className="text-sm text-muted-foreground">
+      {query.isLoading ? "Checking gateway…" : "Gateway status unavailable. Delivery is unknown."}
+    </p>;
+  }
   const g = data.gateway;
-  // The last answer stays on screen when a poll fails, marked as stale.
-  const stale = !setup.demo && query.isError;
+  // Hide cached sessions when a status poll fails.
+  const stale = !setup.demo && (query.isError || query.isPaused || query.failureCount > 0);
   const connected = !stale && data.state === "ok" && !!g?.connected;
   const title = stale
     ? "Connection status isn't updating"
@@ -92,9 +95,9 @@ export function AirframesConnectionCard({ setup }: { setup: XngSetup }) {
           ? "Connected to Airframes"
           : "Connecting to Airframes";
   const detail = stale
-    ? "Showing the last status the device reported. This updates on its own once it answers again."
+    ? "Delivery is unknown until the device answers again."
     : data.state === "off"
-      ? "Sharing is off, so xng keeps everything on this device."
+      ? "Direct feeds may still be active. Check the sharing settings."
       : data.state === "unreachable"
         ? "It may still be starting. This updates on its own."
         : connected
@@ -106,7 +109,7 @@ export function AirframesConnectionCard({ setup }: { setup: XngSetup }) {
               .filter(Boolean)
               .join(" · ")
           : "Feeds open as soon as the connection is up.";
-  const feeds = g?.feeds ?? [];
+  const feeds = connected ? g?.feeds ?? [] : [];
   return (
     <section className="rounded-xl border border-border/70 bg-card p-5">
       <div className="flex items-start gap-4">

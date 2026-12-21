@@ -1184,6 +1184,17 @@ export interface AppSources extends AppRequirement {
   current?: { host: string; port?: string; app_id?: string };
 }
 
+/** GET /apps/airplanes-live/status */
+export interface AirplanesLiveStatus {
+  installed: boolean;
+  state?: string;
+  source?: { reachable: boolean };
+  network?: { adsb_connected: boolean; mlat_connected: boolean };
+  network_error?: string;
+  checked_at?: string;
+  mlat_enabled: boolean;
+}
+
 /** GET /apps/plane-watch/status */
 export interface PlaneWatchStatus {
   installed: boolean;
@@ -1328,6 +1339,7 @@ export const appsApi = {
   sources: (appId: string) =>
     apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),
   /** Whether Plane.Watch receives this device's feed. */
+  airplanesLiveStatus: () => apiFetch<AirplanesLiveStatus>("/apps/airplanes-live/status"),
   planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status"),
   /** radiosonde_auto_rx: radios, sondes in the air and recent frames. */
   autoRxStatus: () => apiFetch<AutoRxStatus>("/apps/radiosonde-auto-rx/status"),

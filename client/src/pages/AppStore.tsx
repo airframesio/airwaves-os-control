@@ -17,7 +17,6 @@ import {
   useAppCatalog,
   useContainers,
   useInstallApp,
-  useUpsertFeed,
 } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
@@ -25,7 +24,7 @@ import { LiveDataErrorNotice } from "@/components/DataStates";
 import { StatCardSkeleton } from "@/components/LoadingSkeleton";
 import { demoModeEnabled } from "@/lib/demoMode";
 import AppInstallWizard from "@/components/AppInstallWizard";
-import type { CatalogApp, FeedConfig } from "@/lib/api";
+import type { CatalogApp } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
 import { PageHeader } from "@/components/PageHeader";
@@ -81,7 +80,6 @@ export default function AppStore() {
   const { data: catalogApps, isLoading: catalogLoading, isError: catalogError, refetch: refetchCatalog } = useAppCatalog();
   const { data: containers } = useContainers();
   const installMutation = useInstallApp();
-  const upsertFeed = useUpsertFeed();
   const { toast } = useToast();
 
   // App being configured in the pre-install wizard (null = closed).
@@ -91,29 +89,16 @@ export default function AppStore() {
     app: { id: string; name: string },
     env?: Record<string, string>,
     imageTag?: string,
-    feed?: FeedConfig,
     reclaim?: string[],
   ) => {
     installMutation.mutate(
       { appId: app.id, env, imageTag, reclaim },
       {
         onSuccess: () => {
-          if (feed) {
-            upsertFeed.mutate(feed, {
-              onError: (err) =>
-                toast({
-                  title: "Feed setup failed",
-                  description: String(err),
-                  variant: "destructive",
-                }),
-            });
-          }
           setWizardApp(null);
           toast({
             title: "App installed",
-            description: feed
-              ? `${app.name} is ready and the feed was queued.`
-              : `${app.name} is ready.`,
+            description: `${app.name} is ready.`,
           });
         },
         onError: (err) =>
@@ -358,8 +343,8 @@ export default function AppStore() {
           installMutation.isPending &&
           installMutation.variables?.appId === wizardApp?.id
         }
-        onConfirm={(env, imageTag, feed, reclaim) =>
-          wizardApp && doInstall(wizardApp, env, imageTag, feed, reclaim)
+        onConfirm={(env, imageTag, reclaim) =>
+          wizardApp && doInstall(wizardApp, env, imageTag, reclaim)
         }
       />
     </div>

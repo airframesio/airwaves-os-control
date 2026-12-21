@@ -16,7 +16,7 @@ export function useApiStatus() {
  * so callers can distinguish "API down" from "still checking".
  */
 export function useApiStatusState() {
-  const { data: available = false, isFetched: resolved } = useQuery({
+  const { data: available = false, isFetched: resolved, refetch } = useQuery({
     queryKey: ['api-status'],
     queryFn: isApiAvailable,
     staleTime: 30_000,
@@ -24,5 +24,5 @@ export function useApiStatusState() {
     retry: false,
   });
 
-  return { available, resolved };
+  return { available, resolved, refetch };
 }

@@ -367,7 +367,9 @@ export function useSetAutoUpdate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: appsApi.setAutoUpdate,
-    onSuccess: (status) => {
+    onSuccess: async (status) => {
+      // A preview requested before this write may still be in flight.
+      await queryClient.cancelQueries({ queryKey: ["apps", "auto-update"], exact: true });
       queryClient.setQueryData(["apps", "auto-update"], status);
       queryClient.invalidateQueries({ queryKey: ["config"] });
     },
@@ -378,7 +380,11 @@ export function useRunAutoUpdate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: appsApi.runAutoUpdate,
-    onSuccess: (status) => queryClient.setQueryData(["apps", "auto-update"], status),
+    onSuccess: async (status) => {
+      // A preview requested before this write may still be in flight.
+      await queryClient.cancelQueries({ queryKey: ["apps", "auto-update"], exact: true });
+      queryClient.setQueryData(["apps", "auto-update"], status);
+    },
   });
 }
 
@@ -410,6 +416,16 @@ export function useAppSources(appId: string | undefined, enabled = true) {
     queryFn: () => appsApi.sources(appId ?? ""),
     enabled: enabled && !!appId,
     refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
+export function useAirplanesLiveStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: ["apps", "airplanes-live", "status"],
+    queryFn: appsApi.airplanesLiveStatus,
+    enabled,
+    refetchInterval: 30_000,
     retry: 1,
   });
 }

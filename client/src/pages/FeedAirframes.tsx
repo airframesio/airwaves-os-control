@@ -33,7 +33,7 @@ export default function FeedAirframes() {
       onSuccess: () =>
         toast({
           title: setup.installed ? "xng restarted with the new settings" : "xng is starting",
-          description: `Feeding as ${setup.env.XNG_STATION_ID}.`,
+          description: setup.feed ? `Airframes sharing enabled for ${setup.env.XNG_STATION_ID}.` : "Airframes message sharing is off.",
         }),
       onError: (e: Error) => toast({ title: "Couldn't apply the settings", description: e.message, variant: "destructive" }),
     };
@@ -47,7 +47,7 @@ export default function FeedAirframes() {
       <PageHeader
         title="Feed Airframes"
         badge={setup.installed ? <Badge variant="secondary">xng installed</Badge> : undefined}
-        description="xng decodes every radio you give it in one app and shares the results under your station ID."
+        description="xng decodes every radio you give it in one app and lets you choose what to share."
         actions={
           setup.webUiLive ? (
             <Button asChild variant="outline" className="gap-2">
@@ -96,9 +96,9 @@ export default function FeedAirframes() {
                 setup.reclaim.length ? `, ${setup.reclaim.length} taken from other apps` : ""
               }.`}
           </span>
-          <Button onClick={save} disabled={!!problem || busy || setup.demo} size="lg">
+          <Button onClick={save} disabled={!!problem || !setup.settingsReady || busy || setup.demo} size="lg">
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            {setup.installed ? "Save and restart xng" : "Start feeding"}
+            {setup.installed ? "Save and restart xng" : "Start xng"}
           </Button>
         </CardContent>
         </Card>
