@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -156,7 +156,11 @@ function CloudProblemNotice({ problem, stale }: { problem: CloudProblem; stale?:
   const left = useCountdown(problem.retry_after, round);
   const retry = useMutation({
     mutationFn: () => backupsApi.get(true),
-    onSuccess: (s) => qc.setQueryData(["backups"], s),
+    // A retry refreshes only the remote list. Its snapshot of local state
+    // may predate a preview, cancellation or a completed restore.
+    onSuccess: (s) => qc.setQueryData<BackupsState>(["backups"], (old) =>
+      old ? { ...old, cloud: s.cloud } : old,
+    ),
     onSettled: () => setRound((r) => r + 1),
   });
   // Ask again by itself once Airframes' wait is over.
@@ -282,6 +286,7 @@ function RestorePreview({
   onApply: () => void;
   onDiscard: () => void;
 }) {
+  const [confirmed, setConfirmed] = useState(false);
   const m = staged.manifest;
   return (
     <Card className="border-primary/40 bg-primary/5" data-testid="restore-preview">
@@ -324,8 +329,14 @@ function RestorePreview({
           Restoring replaces this device's settings and apps with the backup's. A copy of the current settings is kept on
           the device first. Apps not in the backup are removed.
         </p>
+        <label className="flex items-start gap-2 rounded-lg border p-3">
+          <input type="checkbox" className="mt-1" checked={confirmed} disabled={busy}
+            onChange={(event) => setConfirmed(event.target.checked)} />
+          <span>I want this receiver to use the saved station identity and restart its feeds.
+            I’ve stopped any duplicate feeds on the old receiver.</span>
+        </label>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button onClick={onApply} disabled={busy}>
+          <Button onClick={onApply} disabled={busy || !confirmed}>
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />} Restore now
           </Button>
           <Button variant="ghost" onClick={onDiscard} disabled={busy}>Cancel</Button>
@@ -408,11 +419,13 @@ function CloudCard({
     },
     onError,
   });
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
   const restore = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: ({ id, passphrase }: { id: string; passphrase?: string }) => backupsApi.restoreCloud(id, passphrase),
     onSuccess: (s) => {
       setAskPass(null);
-      onStaged(s);
+      return onStaged(s);
     },
     onError,
   });
@@ -493,7 +506,7 @@ function CloudCard({
               <CloudRow
                 key={b.id}
                 b={b}
-                busy={restore.isPending || remove.isPending}
+                busy={restoring || remove.isPending}
                 onRestore={() => (b.encryption === "passphrase" ? setAskPass(b.id) : restore.mutate({ id: b.id }))}
                 onDelete={() => remove.mutate(b.id)}
               />
@@ -568,7 +581,7 @@ function CloudCard({
               <CloudRow
                 key={b.id}
                 b={b}
-                busy={restore.isPending || remove.isPending}
+                busy={restoring || remove.isPending}
                 onRestore={() => (b.encryption === "passphrase" ? setAskPass(b.id) : restore.mutate({ id: b.id }))}
                 onDelete={() => remove.mutate(b.id)}
               />
@@ -643,7 +656,7 @@ function CloudCard({
         description="This backup was encrypted with a passphrase only."
         confirm={false}
         action="Open backup"
-        busy={restore.isPending}
+        busy={restoring}
         onClose={() => setAskPass(null)}
         onSubmit={(p) => askPass && restore.mutate({ id: askPass, passphrase: p })}
       />
@@ -671,12 +684,14 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
     },
     onError,
   });
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
   const upload = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: ({ f, p }: { f: File; p: string }) => backupsApi.restoreLocal(f, p),
     onSuccess: (s) => {
       setMode(null);
       setFile(null);
-      onStaged(s);
+      return onStaged(s);
     },
     onError,
   });
@@ -697,7 +712,7 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
         <Button variant="outline" onClick={() => setMode("download")}>
           <Download className="mr-2 h-4 w-4" /> Download backup
         </Button>
-        <Button variant="outline" onClick={() => input.current?.click()}>
+        <Button variant="outline" disabled={restoring} onClick={() => input.current?.click()}>
           <Upload className="mr-2 h-4 w-4" /> Restore from file
         </Button>
         <input
@@ -731,7 +746,7 @@ function LocalCard({ onError, onStaged }: { onError: (e: unknown) => void; onSta
         description={file ? `${file.name}, ${size(file.size)}` : ""}
         confirm={false}
         action="Open backup"
-        busy={upload.isPending}
+        busy={restoring}
         onClose={() => {
           setMode(null);
           setFile(null);
@@ -753,25 +768,46 @@ export default function Backups() {
   const [done, setDone] = useState<{ apps: string[]; errors: string[] } | null>(null);
   const onError = (e: unknown) =>
     toast({ title: "Something went wrong", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
-  const onStaged = (s: StagedRestore) => {
+  const [localPreview, setLocalPreview] = useState<StagedRestore | null>(null);
+  const onStaged = async (s: StagedRestore) => {
+    await qc.cancelQueries({ queryKey: ["backups"] });
     qc.setQueryData<BackupsState>(["backups"], (old) => (old ? { ...old, staged: s } : old));
+    if (!qc.getQueryData(["backups"])) {
+      // Local restore also works when the first status request failed.
+      setLocalPreview(s);
+      void qc.invalidateQueries({ queryKey: ["backups"] });
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const restoring = useIsMutating({ mutationKey: ["station-restore"] }) > 0;
+  const previous = useMutation({
+    mutationKey: ["station-restore"],
+    mutationFn: backupsApi.previewPrevious,
+    onSuccess: onStaged,
+    onError,
+  });
   const apply = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: backupsApi.applyRestore,
     onSuccess: (r) => {
+      setLocalPreview(null);
       setDone({ apps: r.apps, errors: r.errors });
       qc.invalidateQueries();
     },
     onError,
   });
   const discard = useMutation({
+    mutationKey: ["station-restore"],
     mutationFn: backupsApi.discardRestore,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["backups"] }),
+    onSuccess: () => {
+      setLocalPreview(null);
+      return qc.invalidateQueries({ queryKey: ["backups"] });
+    },
     onError,
   });
 
   const state = query.data;
+  const staged = state ? state.staged : localPreview;
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
       <div>
@@ -804,11 +840,26 @@ export default function Backups() {
         </Card>
       )}
 
-      {state?.staged && (
+      {state?.previous_available && !state.staged && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Previous settings</CardTitle>
+            <CardDescription>Review the safety copy made before your last restore. Previewing it changes nothing.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" disabled={restoring} onClick={() => previous.mutate()}>
+              Preview previous settings
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {staged && (
         <RestorePreview
-          staged={state.staged}
-          busy={apply.isPending || discard.isPending}
-          onApply={() => state.staged && apply.mutate(state.staged.token)}
+          key={staged.token}
+          staged={staged}
+          busy={restoring}
+          onApply={() => apply.mutate(staged.token)}
           onDiscard={() => discard.mutate()}
         />
       )}
