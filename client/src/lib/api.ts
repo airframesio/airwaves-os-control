@@ -1017,7 +1017,7 @@ export interface DetectedLocation {
 }
 
 export const locationApi = {
-  get: () => apiFetch<StationLocation>("/location"),
+  get: () => apiFetch<StationLocation>("/location", { cache: "no-store" }),
   update: (body: LocationUpdate) =>
     apiFetch<StationLocation>("/location", { method: "PUT", body: JSON.stringify(body) }),
   detect: () => apiFetch<DetectedLocation>("/location/detect"),
@@ -1187,6 +1187,7 @@ export interface AppSources extends AppRequirement {
 
 /** GET /apps/airplanes-live/status */
 export interface AirplanesLiveStatus {
+  receiver_revision?: string;
   installed: boolean;
   state?: string;
   source?: { reachable: boolean };
@@ -1198,6 +1199,7 @@ export interface AirplanesLiveStatus {
 
 /** GET /apps/plane-watch/status */
 export interface PlaneWatchStatus {
+  receiver_revision?: string;
   installed: boolean;
   state?: string;
   api_key_set: boolean;
@@ -1322,6 +1324,7 @@ export const appsApi = {
     env?: Record<string, string>,
     imageTag?: string,
     reclaim?: string[],
+    receiverRevision?: string,
   ) =>
     apiFetch<ContainerInfo>("/apps/install", {
       method: "POST",
@@ -1330,6 +1333,7 @@ export const appsApi = {
         ...(env && Object.keys(env).length ? { env } : {}),
         ...(imageTag && imageTag.trim() ? { image_tag: imageTag.trim() } : {}),
         ...(reclaim && reclaim.length ? { reclaim } : {}),
+        ...(receiverRevision ? { receiver_revision: receiverRevision } : {}),
       }),
     }),
   /** Radios for the xng setup: modes, suggestions and who uses each. */
@@ -1340,8 +1344,8 @@ export const appsApi = {
   sources: (appId: string) =>
     apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),
   /** Whether Plane.Watch receives this device's feed. */
-  airplanesLiveStatus: () => apiFetch<AirplanesLiveStatus>("/apps/airplanes-live/status"),
-  planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status"),
+  airplanesLiveStatus: () => apiFetch<AirplanesLiveStatus>("/apps/airplanes-live/status", { cache: "no-store" }),
+  planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status", { cache: "no-store" }),
   /** radiosonde_auto_rx: radios, sondes in the air and recent frames. */
   autoRxStatus: () => apiFetch<AutoRxStatus>("/apps/radiosonde-auto-rx/status"),
   /** Update an installed app's config and recreate its container. */
@@ -1350,6 +1354,7 @@ export const appsApi = {
     env?: Record<string, string>,
     imageTag?: string,
     reclaim?: string[],
+    receiverRevision?: string,
   ) =>
     apiFetch<ContainerInfo>(`/apps/${encodeURIComponent(appId)}/config`, {
       method: "PUT",
@@ -1357,6 +1362,7 @@ export const appsApi = {
         ...(env && Object.keys(env).length ? { env } : {}),
         ...(imageTag && imageTag.trim() ? { image_tag: imageTag.trim() } : {}),
         ...(reclaim && reclaim.length ? { reclaim } : {}),
+        ...(receiverRevision ? { receiver_revision: receiverRevision } : {}),
       }),
     }),
   uninstall: (appId: string) =>

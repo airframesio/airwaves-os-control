@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { feedRoutesApi, isNotFound } from "@/lib/api";
-import { applyChoices, choiceFor, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
+import type { ReceiverStatus } from "@/lib/feedEvidence";
+import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
+import { appsApi, configApi, feedRoutesApi, isNotFound } from "@/lib/api";
+import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
   const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
@@ -29,7 +31,12 @@ async function inventory(signal: AbortSignal) {
   return { choices, labels, unavailable: routes.length - choices.length };
 }
 
-export default function FeedPicker() {
+export default function FeedPicker({ revision = 0, receivers = {} }: {
+  revision?: number;
+  receivers?: Record<string, ReceiverStatus | undefined>;
+}) {
+  const update = useUpdateAppConfig();
+  const loaded = useRef(revision);
   const query = useQueryClient();
   const controller = useRef<AbortController | null>(null);
   const [generation, refresh] = useState(0);
@@ -54,6 +61,55 @@ export default function FeedPicker() {
     });
     return () => request.abort();
   }, [generation]);
+
+  // An install can complete while other routes have staged changes.
+  useEffect(() => {
+    if (loaded.current !== revision && !busy && !selected.length) {
+      loaded.current = revision;
+      refresh(n => n + 1);
+    }
+  }, [revision, busy, selected]);
+
+  async function changeMlat(choice: Choice, before: ReceiverStatus) {
+    const signal = controller.current?.signal;
+    if (!signal || busy || selected.length) return;
+    const enable = !before.mlat_enabled;
+    const action = enable ? "Enable" : "Disable";
+    const impact = choice.enabled ? "The client restarts, briefly interrupting ADS-B." : "The client stays paused.";
+    if (!window.confirm(action + " MLAT for " + choice.network + "? " + impact +
+      (enable ? " MLAT shares receiver timing, exact antenna position and altitude with this network." :
+        " ADS-B sharing and its location settings stay configured."))) return;
+    setBusy(true);
+    setResults([]);
+    const status = choice.owner === "plane-watch" ? appsApi.planeWatchStatus : appsApi.airplanesLiveStatus;
+    try {
+      const [latest, config, plan] = await Promise.all([
+        status(), configApi.get(), feedRoutesApi.preview(choice.route.id, "pause", signal),
+      ]);
+      if (signal.aborted) return;
+      const patch = mlatUpdate(choice, plan, config.apps, enable);
+      if (!before.receiver_revision || latest.receiver_revision !== before.receiver_revision ||
+          !patch || !latest.installed || latest.mlat_enabled !== before.mlat_enabled ||
+          latest.state !== plan.current.container_state) {
+        setResults([choice.network + " settings could not be verified. Check the client and manager version."]);
+        return;
+      }
+      await update.mutateAsync({ ...patch, receiverRevision: before.receiver_revision });
+      const after = await status();
+      if (after.mlat_enabled !== enable || !after.installed) throw new Error();
+      setResults([choice.network + " MLAT " + (enable ? "enabled." : "disabled.")]);
+    } catch {
+      if (!signal.aborted) setResults([choice.network +
+        " MLAT change unconfirmed. Check the receiver clock and precise antenna location in Settings."]);
+    } finally {
+      void query.invalidateQueries({ queryKey: ["apps", choice.owner] });
+      void query.invalidateQueries({ queryKey: ["location"] });
+      if (!signal.aborted) {
+        setBusy(false);
+        refresh(n => n + 1);
+      }
+    }
+  }
 
   async function apply() {
     const signal = controller.current?.signal;
@@ -85,6 +141,8 @@ export default function FeedPicker() {
       {data && !data.choices.length && <p>No compatible routes found. Set up a network below.</p>}
       {data?.choices.map(choice => {
         const { route, enabled } = choice;
+        const receiver = route.adapter === "dedicated" ? receivers[choice.owner] : undefined;
+        const unverifiedClock = route.source_app === "xng" && !receiver?.mlat_enabled;
         const changed = selected.includes(route.id);
         const blocked = !enabled && (!!route.issues.length || needsKey(choice));
         return (
@@ -103,6 +161,21 @@ export default function FeedPicker() {
                 {changed && <span className="font-medium text-primary">{enabled ? "Will pause" : "Will resume"}</span>}
               </span>
             </label>
+            {receiver?.installed && typeof receiver.mlat_enabled === "boolean" && (
+              <div className="ml-7 mt-2 flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" disabled={busy || !!selected.length || !receiver.receiver_revision || unverifiedClock ||
+                  (!receiver.mlat_enabled && needsKey(choice))}
+                  aria-label={(receiver.mlat_enabled ? "Disable" : "Enable") + " MLAT for " + choice.network}
+                  onClick={() => void changeMlat(choice, receiver)}>
+                  {receiver.mlat_enabled ? "Disable MLAT" : "Enable MLAT"}
+                </Button>
+                <span className="text-muted-foreground">{!receiver.receiver_revision
+                  ? "Update the manager to change MLAT here."
+                  : unverifiedClock
+                  ? "XNG timing is unverified."
+                  : "MLAT shares timing and exact antenna location."}</span>
+              </div>
+            )}
             {needsKey(choice) && <Link className="ml-7 underline" href="/plane-watch">Enter key</Link>}
           </div>
         );

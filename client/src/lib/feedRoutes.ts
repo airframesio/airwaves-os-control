@@ -131,3 +131,24 @@ export async function applyChoices(
     }
   }
 }
+
+// Probe the read-only pause preview to identify managers with dedicated
+// client lifecycle support. A settings update on older versions may start
+// a paused receiver. Never apply the pause preview to change MLAT.
+export function mlatUpdate(choice: Choice, plan: RoutePreview, apps: unknown, enabled: boolean) {
+  const { current, effect } = plan;
+  const { route, owner } = choice;
+  if (route.adapter !== "dedicated" || plan.action !== "pause" ||
+      current.owner_app !== owner || !sameRoute(route, current.route) ||
+      choiceFor(current.route, current.container_state)?.enabled !== choice.enabled ||
+      effect !== (choice.enabled ? "pause_client_including_mlat" : "unchanged")) return;
+  const records = Array.isArray(apps) ? apps.filter(a => a?.id === owner) : [];
+  if (records.length !== 1) return;
+  const { env, image, pinned } = records[0];
+  if (!env?.BEASTHOST || (enabled && (needsKey(choice) ||
+      String(env.BEASTHOST).trim().toLowerCase().replace(/\.+$/, "") === "airwaves-xng"))) return;
+  const imageTag = pinned && typeof image === "string" && !image.includes("@")
+    ? image.match(/:([^/:]+)$/)?.[1] : undefined;
+  if (pinned && !imageTag) return;
+  return { appId: owner, env: { ENABLE_MLAT: String(enabled) }, imageTag };
+}
