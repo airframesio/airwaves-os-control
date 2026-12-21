@@ -72,11 +72,11 @@ export default function Feeds() {
   const containers = useContainers();
   const feeds = useFeeds();
   const stats = useMessageStats(60, 60);
-  const feedsUnavailable = feeds.isError || feeds.isPaused || feeds.failureCount > 0;
+  const feedsUnavailable = feeds.isError || feeds.isPaused;
   const remove = useDeleteFeed();
   const demo = demoModeEnabled && resolved && !available;
   const installed = new Set(containers.data?.map((c) => c.name.replaceAll("_", "-").replace(/^\/?airwaves-/, "")));
-  const ready = available && !containers.isPaused && !containers.isError && containers.failureCount === 0 && !!containers.data;
+  const ready = available && !containers.isPaused && !containers.isError && !!containers.data;
   const planeWatch = usePlaneWatchStatus(ready && installed.has("plane-watch"));
   const airplanes = useAirplanesLiveStatus(ready && installed.has("airplanes-live"));
 
