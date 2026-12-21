@@ -156,7 +156,11 @@ function CloudProblemNotice({ problem, stale }: { problem: CloudProblem; stale?:
   const left = useCountdown(problem.retry_after, round);
   const retry = useMutation({
     mutationFn: () => backupsApi.get(true),
-    onSuccess: (s) => qc.setQueryData(["backups"], s),
+    // A retry refreshes only the remote list. Its snapshot of local state
+    // may predate a preview, cancellation or a completed restore.
+    onSuccess: (s) => qc.setQueryData<BackupsState>(["backups"], (old) =>
+      old ? { ...old, cloud: s.cloud } : old,
+    ),
     onSettled: () => setRound((r) => r + 1),
   });
   // Ask again by itself once Airframes' wait is over.
