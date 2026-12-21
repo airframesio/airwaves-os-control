@@ -126,6 +126,7 @@ export default function Dashboard() {
             <Button variant="outline" asChild>
               <Link href="/messages">Live messages</Link>
             </Button>
+            <Button asChild variant="outline" size="sm"><Link href="/feeds">Manage feeds</Link></Button>
             <Button asChild>
               <Link href="/store">Add an app</Link>
             </Button>

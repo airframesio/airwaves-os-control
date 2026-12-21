@@ -1410,6 +1410,7 @@ export default function MyApps() {
           </Badge>
         </div>
 
+        <Button asChild variant="outline" size="sm"><Link href="/feeds">Manage feeds</Link></Button>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input

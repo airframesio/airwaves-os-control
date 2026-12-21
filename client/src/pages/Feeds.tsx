@@ -1,3 +1,4 @@
+import FeedPicker from "@/components/FeedPicker";
 import { Link } from "wouter";
 import { Activity, ArrowUpRight, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,7 @@ export default function Feeds() {
               />
             </div>
           )}
+          {!demo && <FeedPicker />}
           <section className="space-y-3" data-testid="xng-airframes-feed">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">XNG to Airframes</h2>
