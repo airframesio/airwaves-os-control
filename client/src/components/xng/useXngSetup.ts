@@ -1,3 +1,4 @@
+import { optedIn, plannedModes } from "@/lib/xngSharing";
 import { type AirbandRoom, MAX_SPAN_MHZ, airbandSpanMhz } from "@/components/feed/airbandAllocation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -109,9 +110,9 @@ export function useXngSetup(enabled = true) {
   const [plans, setPlans] = useState<Record<string, RadioPlan>>({});
   const [reclaimed, setReclaimed] = useState<Record<string, boolean>>({});
   const [stationId, setStationId] = useState("");
-  const [feed, setFeed] = useState(true);
+  const [feed, setFeed] = useState(false);
   const [channels, setChannels] = useState<AirbandChannel[]>([]);
-  const [atcFeed, setAtcFeed] = useState(true);
+  const [atcFeed, setAtcFeed] = useState(false);
   const [atcName, setAtcName] = useState("");
   const [transcribe, setTranscribe] = useState(false);
   const [sondeCallsign, setSondeCallsign] = useState("");
@@ -121,7 +122,7 @@ export function useXngSetup(enabled = true) {
   const [aprsCallsign, setAprsCallsign] = useState("");
   const [webUi, setWebUi] = useState(true);
   // On by default: drones go only once Airframes takes them.
-  const [feedDrones, setFeedDrones] = useState(true);
+  const [feedDrones, setFeedDrones] = useState(false);
   const [forgotten, setForgotten] = useState<string[]>([]);
   const settingsLoaded = useRef(false);
   const stationTouched = useRef(false);
@@ -134,18 +135,18 @@ export function useXngSetup(enabled = true) {
       setStationId(recorded.XNG_STATION_ID);
       stationTouched.current = true;
     }
-    setFeed(isTrue(recorded.XNG_FEED_AIRFRAMES, true));
+    setFeed(optedIn(recorded.XNG_FEED_AIRFRAMES));
     setChannels(parseChannels(recorded.XNG_AIRBAND_CHANNELS ?? ""));
-    setAtcFeed(isTrue(recorded.XNG_ATC_FEED, true));
+    setAtcFeed(optedIn(recorded.XNG_ATC_FEED));
     setAtcName(recorded.XNG_ATC_STATION_NAME ?? "");
     setTranscribe(isTrue(recorded.XNG_TRANSCRIBE, false));
     setSondeCallsign(recorded.XNG_SONDE_CALLSIGN ?? "");
-    setSondehub(isTrue(recorded.XNG_SONDEHUB, false));
+    setSondehub(optedIn(recorded.XNG_SONDEHUB));
     setSondehubEmail(recorded.XNG_SONDEHUB_EMAIL ?? "");
-    setAprs(isTrue(recorded.XNG_APRS, false));
+    setAprs(optedIn(recorded.XNG_APRS));
     setAprsCallsign(recorded.XNG_APRS_CALLSIGN ?? "");
     setWebUi(isTrue(recorded.XNG_WEB_UI, true));
-    setFeedDrones(isTrue(recorded.XNG_AIRFRAMES_DRONES, true));
+    setFeedDrones(optedIn(recorded.XNG_AIRFRAMES_DRONES));
   }, [config, recorded, demo]);
 
   // A plan for each radio as it shows up; choices already made stay.
@@ -173,8 +174,8 @@ export function useXngSetup(enabled = true) {
 
   // Prefill from the linked station when nothing was saved or typed.
   useEffect(() => {
-    if (!stationTouched.current && !stationId && stationSuggestions[0]) setStationId(stationSuggestions[0]);
-  }, [stationSuggestions, stationId]);
+    if (feed && !stationTouched.current && !stationId && stationSuggestions[0]) setStationId(stationSuggestions[0]);
+  }, [feed, stationSuggestions, stationId]);
 
   const updateStationId = (v: string) => {
     stationTouched.current = true;
@@ -292,7 +293,7 @@ export function useXngSetup(enabled = true) {
     }
     return null;
   })();
-  const stationProblem = !STATION_ID_RE.test(env.XNG_STATION_ID)
+  const stationProblem = (feed || env.XNG_STATION_ID !== "") && !STATION_ID_RE.test(env.XNG_STATION_ID)
     ? "Enter a station ID: letters, digits, - and _."
     : null;
   // Each airband radio with its room; kept stable so the channel picker
@@ -384,6 +385,8 @@ export function useXngSetup(enabled = true) {
     accountName: account.data?.username ?? null,
     deviceName: config?.device.name ?? "",
     location,
+    sharing: config?.station.sharing,
+    planned: plannedModes(env.XNG_MODES),
     env,
     radiosProblem,
     stationProblem,

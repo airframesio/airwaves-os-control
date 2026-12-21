@@ -276,25 +276,21 @@ export function listJoin(items: string[]): string {
 
 /** Step 2: station ID, sharing and the optional account. */
 export function StationStep({ setup }: { setup: XngSetup }) {
-  // Several radios can run the same mode: name each mode once.
-  const modesGoingTo = (destination: string) =>
-    setup.active
-      .map((r) => modeInfo(setup.plans[r.id]?.mode))
-      .filter((m) => m && m.destination === destination)
-      .map((m) => m!.short)
-      .filter((short, i, all) => all.indexOf(short) === i);
-  const shared = modesGoingTo("airframes");
-  // Shared drone modes go to Airframes once it takes them (the switch below
-  // says so), so they aren't listed as staying here.
-  const localOnly = modesGoingTo("local").filter(
-    (short) => !(setup.feed && setup.feedDrones && DRONE_SHORTS.has(short)),
-  );
+  const shared: string[] = [];
+  const excluded: string[] = [];
+  for (const id of setup.planned) {
+    const mode = modeInfo(id);
+    if (id === "airband") continue;
+    const short = mode?.short ?? id;
+    const allowed = mode?.destination === "airframes" || (setup.feedDrones && DRONE_SHORTS.has(short));
+    (setup.feed && allowed ? shared : excluded).push(short);
+  }
 
   return (
     <div className="space-y-8">
       <Section
         title="Name your station"
-        description="Your station ID tells your feed apart from everyone else's. xng adds the mode to it, so XX-KSEA is sent as XX-KSEA-ACARS, XX-KSEA-VDL2 and so on."
+        description="Leave this blank for local decoding. Sharing messages requires an ID. xng adds the mode to it, so XX-KSEA is sent as XX-KSEA-ACARS, XX-KSEA-VDL2 and so on."
       >
         <div className="max-w-md space-y-2">
           <Label htmlFor="xng-station-id">Station ID</Label>
@@ -343,15 +339,20 @@ export function StationStep({ setup }: { setup: XngSetup }) {
           onChange={setup.setFeed}
           description={
             <>
-              {shared.length > 0
-                ? `${listJoin(shared)} ${shared.length === 1 ? "goes" : "go"} to Airframes under your station ID, where you can follow your coverage.`
-                : "None of the modes you picked are shared with Airframes."}
-              {localOnly.length > 0 && ` ${listJoin(localOnly)} ${localOnly.length === 1 ? "stays" : "stay"} on this device.`} Turn this off to decode for
-              yourself only; you can add other networks under Feeds at any time.
+              {shared.length ? `Selected for Airframes uploads — ${listJoin(shared)}. ` : "No message modes selected for upload. "}
+              {excluded.length > 0 && `Excluded from Airframes messages — ${listJoin(excluded)}. `}
+              Saved modes also apply when a radio returns. Audio and other networks have separate switches.
             </>
           }
         />
-        {setup.drones && (
+        {setup.planned.includes("airband") && (
+          <p className="text-sm">ATC audio · {setup.atcFeed ? (setup.signedIn ? "Enabled" : "Enabled after sign-in") : "Off"}</p>
+        )}
+        {setup.planned.includes("sonde") && (
+          <p className="text-sm">SondeHub · {setup.sondehub ? "Enabled" : "Off"} · APRS-IS · {setup.aprs ? "Enabled" : "Off"}</p>
+        )}
+        {setup.sharing && <p className="text-sm">Station location · Airframes {setup.sharing.airframes} · Other networks {setup.sharing.feeders}</p>}
+        {setup.planned.some((id) => DRONE_MODES.some((mode) => mode === id)) && (
           <ToggleRow
             id="xng-feed-drones"
             icon={Plane}
@@ -394,7 +395,7 @@ export function StationStep({ setup }: { setup: XngSetup }) {
               </div>
               <p className="mt-0.5 text-muted-foreground">
                 {setup.signedIn
-                  ? "Your station is linked to your account."
+                  ? "You are signed in to Airframes."
                   : "Optional. Message sharing only needs the station ID."}
               </p>
             </div>
@@ -605,13 +606,13 @@ export function ReviewStep({ setup }: { setup: XngSetup }) {
             <dd className="mt-1 font-mono text-base">{setup.env.XNG_STATION_ID || "Not set"}</dd>
           </div>
           <div className="rounded-xl border border-border/70 p-4">
-            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sharing</dt>
-            <dd className="mt-1 text-base">{setup.feed ? "Airframes" : "This device only"}</dd>
+            <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Airframes messages</dt>
+            <dd className="mt-1 text-base">{setup.feed ? "Enabled" : "Off"}</dd>
           </div>
           <div className="rounded-xl border border-border/70 p-4">
             <dt className="text-xs font-medium uppercase tracking-wider text-muted-foreground">ATC audio</dt>
             <dd className="mt-1 text-base">
-              {!setup.airband ? "Off" : setup.atcFeed ? (setup.signedIn ? "Streaming" : "After sign-in") : "Local only"}
+              {!setup.airband ? "Off" : setup.atcFeed ? (setup.signedIn ? "Enabled" : "After sign-in") : "Local only"}
             </dd>
           </div>
         </dl>

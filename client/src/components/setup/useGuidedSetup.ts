@@ -177,7 +177,7 @@ export function useGuidedSetup() {
   };
 
   const applyProblem =
-    setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem ?? (serialProblem ? `Serials: ${serialProblem}` : null);
+    setup.radiosProblem ?? setup.stationProblem ?? (setup.sonde ? setup.sondeProblem : null) ?? setup.atcProblem ?? (serialProblem ? `Serials: ${serialProblem}` : null);
 
   return {
     setup,
