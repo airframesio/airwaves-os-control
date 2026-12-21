@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { appsApi, type CatalogApp } from "@/lib/api";
+import { appsApi, locationApi, type CatalogApp } from "@/lib/api";
 import { useAppCatalog, useAppSources, useInstallApp } from "@/hooks/useAirwavesApi";
 import { useToast } from "@/hooks/use-toast";
 import AppInstallWizard from "@/components/AppInstallWizard";
@@ -29,7 +29,11 @@ import {
   candidateFor,
   describeChoice,
   initialChoice,
+  isXngSource,
+  reviewReceiver,
   sourceProblem,
+  validReceiverLocation,
+  type ReceiverReview,
   type SourceChoice,
 } from "./planeWatchModel";
 
@@ -63,8 +67,8 @@ export default function ReceiverInstallWizard({
   const sources = useAppSources(app.id, open);
   const req = sources.data?.[0];
   const locQuery = useStationLocation(open);
-  const loc = locQuery.data;
-  const locFailed = locQuery.isError;
+  const loc = !guarded || validReceiverLocation(locQuery.data) ? locQuery.data : undefined;
+  const locFailed = locQuery.isError || (locQuery.isSuccess && !loc);
   const { data: catalog } = useAppCatalog();
   const installSource = useInstallApp();
 
@@ -98,39 +102,32 @@ export default function ReceiverInstallWizard({
   const steps = STEPS.filter(id => keyed || id !== "account");
   const current = steps[Math.min(step, steps.length - 1)];
   // Fetch a new revision on each visit to Review, after any nested source install.
-  const [revision, setRevision] = useState("");
-  const [reviewError, setReviewError] = useState("");
+  const [review, setReview] = useState<ReceiverReview>();
   useEffect(() => {
-    setRevision("");
-    setReviewError("");
+    setReview(undefined);
     if (!open || !guarded || current !== "review") return;
     let active = true;
     const status = keyed ? appsApi.planeWatchStatus : appsApi.airplanesLiveStatus;
-    void status().then(result => {
-      if (!active) return;
-      if (result.installed !== false || result.state) {
-        setReviewError("Receiver already present. Check My apps before continuing.");
-      } else if (!result.receiver_revision) {
-        setReviewError("Update the manager to set up this receiver here, or open the catalog.");
-      } else {
-        setRevision(result.receiver_revision);
-      }
-    }).catch(() => {
-      if (active) setReviewError("Could not check the receiver. Go back and try again.");
+    void reviewReceiver(status, locationApi.get).then(result => {
+      if (active) setReview(result);
     });
     return () => { active = false; };
   }, [current, open, guarded, keyed]);
 
+  const snapshot = review && "revision" in review ? review : undefined;
+  const reviewedLocation = guarded ? snapshot?.location : loc;
+  const reviewError = guarded && !snapshot
+    ? review && "error" in review ? review.error : "Checking receiver and location…"
+    : null;
   const problems: Record<StepId, string | null> = {
     source: sourceProblem(req, choice),
     account: keyed ? apiKeyProblem(apiKey) : null,
-    mlat: mlat && choice?.kind === "app" && choice.appId === "xng"
+    mlat: mlat && isXngSource(choice)
       ? "Turn off MLAT for xng. Its sample clock is unverified."
-      : mlatProblem(mlat, loc, locFailed),
+      : mlatProblem(mlat, current === "review" ? reviewedLocation : loc, locFailed),
     review: null,
   };
-  problems.review = problems.source ?? problems.account ?? problems.mlat ??
-    (guarded && !revision ? reviewError || "Checking receiver…" : null);
+  problems.review = problems.source ?? problems.account ?? reviewError ?? problems.mlat;
   const problem = sources.isError
     ? "This device's manager didn't answer. Try again in a moment."
     : problems[current];
@@ -255,9 +252,11 @@ export default function ReceiverInstallWizard({
                     ["MLAT", mlat ? "On" : "Off"],
                     [
                       "Location",
-                      !mlat && loc?.sharing.feeders === "approximate"
+                      guarded && !snapshot ? "Unverified" :
+                      !reviewedLocation?.set ? locationSummary(reviewedLocation) :
+                      reviewedLocation.sharing.feeders === "approximate"
                         ? "Approximate, as set for feeders in Settings"
-                        : locationSummary(loc),
+                        : "Precise · " + locationSummary(reviewedLocation),
                     ],
                   ].map(([k, v]) => (
                     <div key={k} className="flex flex-wrap justify-between gap-3 px-5 py-3.5">
@@ -285,7 +284,7 @@ export default function ReceiverInstallWizard({
                 </Button>
               )}
               {last ? (
-                <Button onClick={() => env && onConfirm(env, app.version ?? "", revision || undefined)} disabled={!env || !!problem || installing}>
+                <Button onClick={() => env && onConfirm(env, app.version ?? "", snapshot?.revision)} disabled={!env || !!problem || installing}>
                   {installing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   Install {network}
                 </Button>

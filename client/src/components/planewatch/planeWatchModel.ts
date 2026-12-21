@@ -1,4 +1,4 @@
-import type { AppSources, SourceCandidate } from "@/lib/api";
+import type { AppSources, SourceCandidate, StationLocation } from "@/lib/api";
 
 export const PLANE_WATCH_ID = "plane-watch";
 export const ATC_URL = "https://atc.plane.watch";
@@ -103,16 +103,63 @@ export function ago(iso: string | undefined, now = Date.now()): string | null {
   return `${Math.round(s / 86400)} d ago`;
 }
 
+export function isXngSource(choice: SourceChoice | null) {
+  return choice?.kind === "app" ? choice.appId === "xng" :
+    choice?.host.trim().toLowerCase().replace(/\.+$/, "") === "airwaves-xng";
+}
+
 /** Only Plane.Watch takes a user-supplied key. Leave feeder ID generation to the manager. */
 export function receiverEnv(appId: string, req: AppSources, choice: SourceChoice, key: string, mlat: boolean) {
   if (req.host_key !== "BEASTHOST" || req.port_key !== "BEASTPORT" || sourceProblem(req, choice)) return null;
   if (appId !== PLANE_WATCH_ID && appId !== "airplanes-live") return null;
   if (appId === PLANE_WATCH_ID && apiKeyProblem(key)) return null;
   const source = sourceEnv(req, choice);
-  if (mlat && source.BEASTHOST.toLowerCase().replace(/\.+$/, "") === "airwaves-xng") return null;
+  if (mlat && (isXngSource(choice) || source.BEASTHOST.toLowerCase().replace(/\.+$/, "") === "airwaves-xng")) return null;
   return {
     ...source,
     ...(appId === PLANE_WATCH_ID ? { API_KEY: key.trim() } : {}),
     ENABLE_MLAT: String(mlat),
   };
+}
+
+type ReceiverCheck = { installed: boolean; state?: string; receiver_revision?: string };
+export type ReceiverReview = { revision: string; location: StationLocation } | { error: string };
+
+export function validReceiverLocation(loc: StationLocation | undefined): loc is StationLocation {
+  if (!loc || typeof loc.set !== "boolean" ||
+      (loc.sharing?.feeders !== "approximate" && loc.sharing?.feeders !== "precise") ||
+      !Array.isArray(loc.mlat?.problems) || !loc.mlat.problems.every(p => typeof p === "string")) return false;
+  if (!loc.set) return loc.latitude == null && loc.longitude == null;
+  return typeof loc.latitude === "number" && Math.abs(loc.latitude) <= 90 &&
+    typeof loc.longitude === "number" && Math.abs(loc.longitude) <= 180 &&
+    (loc.latitude !== 0 || loc.longitude !== 0) && Number.isFinite(loc.altitude_m);
+}
+
+// A revision covers station settings. Read the disclosure between identical
+// revisions so a cached location can never authorize a different sharing level.
+export async function reviewReceiver(
+  status: () => Promise<ReceiverCheck>,
+  readLocation: () => Promise<StationLocation>,
+): Promise<ReceiverReview> {
+  try {
+    const before = await status();
+    if (before.installed !== false || before.state != null) {
+      return { error: "Receiver already present. Check My apps before continuing." };
+    }
+    const revision = before.receiver_revision;
+    if (typeof revision !== "string" || !revision.trim()) {
+      return { error: "Update the manager to set up this receiver here, or open the catalog." };
+    }
+    const location = await readLocation();
+    if (!validReceiverLocation(location)) {
+      return { error: "Could not verify location sharing. Go back and try again." };
+    }
+    const after = await status();
+    if (after.installed !== false || after.state != null || after.receiver_revision !== revision) {
+      return { error: "Receiver or station settings changed. Go back and review them again." };
+    }
+    return { revision, location };
+  } catch {
+    return { error: "Could not check the receiver and location. Go back and try again." };
+  }
 }
