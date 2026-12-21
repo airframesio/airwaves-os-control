@@ -1846,6 +1846,7 @@ export const forwardingApi = {
 // ---------- Fleet ----------
 
 export interface FleetNode {
+  vpn_id?: string;
   id: string;
   name: string;
   hostname: string;
@@ -1864,6 +1865,13 @@ export interface FleetNode {
 }
 
 export interface FleetStatus {
+  vpn?: {
+    role: "primary" | "secondary" | "unconfigured";
+    node_id: string;
+    primary: string;
+    ready: boolean;
+    paused?: boolean;
+  } | null;
   local_node: FleetNode;
   peers: FleetNode[];
 }
@@ -1879,6 +1887,9 @@ export interface DiscoveredNode {
 
 export const fleetApi = {
   getStatus: () => apiFetch<FleetStatus>("/fleet"),
+  setPaused: (paused: boolean) => apiFetch<{ paused: boolean }>(
+    `/fleet/vpn/${paused ? "pause" : "resume"}`, { method: "POST" }
+  ),
   discover: () => apiFetch<DiscoveredNode[]>("/fleet/discover"),
   pair: (ip: string, name?: string) =>
     apiFetch<FleetNode>("/fleet/pair", {
@@ -1886,7 +1897,7 @@ export const fleetApi = {
       body: JSON.stringify({ ip, name }),
     }),
   unpair: (id: string) =>
-    apiFetch<{ status: string }>(`/fleet/${encodeURIComponent(id)}`, {
+    apiFetch<{ status: string; secondary_paused?: boolean | null }>(`/fleet/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
 };
