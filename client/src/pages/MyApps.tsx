@@ -57,7 +57,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { mockApps } from "@/lib/mockData";
-import { demoModeEnabled } from "@/lib/demoMode";
+import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -1179,10 +1179,11 @@ export default function MyApps() {
   const selectedApp = requestedId || isCompact ? requestedApp : desktopDefault;
   // Containers refresh every 10 seconds. Allow two polls for a recreation,
   // then clear the stale selection before displaying a different app.
-  // Demo fixtures remain authoritative when no manager is available.
-  const usingFixtures = demoModeEnabled && !liveContainers && !apiAvailable;
+  // Only the public demo is guaranteed to use fixtures. In a hybrid build,
+  // wait for the manager before discarding a link to a live app.
+  const hasInstalledList = demoOnly || (!!liveContainers && !containersError);
   const missingDesktopApp =
-    !isCompact && !selectedApp && apps.length > 0 && (usingFixtures || !containersError);
+    !isCompact && !selectedApp && apps.length > 0 && hasInstalledList;
   useEffect(() => {
     if (!missingDesktopApp) return;
     const timer = window.setTimeout(() => {
