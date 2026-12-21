@@ -354,8 +354,11 @@ export function useAutoUpdate(enabled = true) {
     queryKey: ["apps", "auto-update"],
     queryFn: appsApi.getAutoUpdate,
     enabled,
-    // Poll while a check is running so the result shows up when it ends.
-    refetchInterval: (query) => (query.state.data?.running ? 3_000 : false),
+    // Catalog changes have no socket event. Refresh the preview on return
+    // and once a minute while visible, polling faster during an update.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => (query.state.data?.running ? 3_000 : 60_000),
     retry: 1,
   });
 }
@@ -364,7 +367,9 @@ export function useSetAutoUpdate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: appsApi.setAutoUpdate,
-    onSuccess: (status) => {
+    onSuccess: async (status) => {
+      // A preview requested before this write may still be in flight.
+      await queryClient.cancelQueries({ queryKey: ["apps", "auto-update"], exact: true });
       queryClient.setQueryData(["apps", "auto-update"], status);
       queryClient.invalidateQueries({ queryKey: ["config"] });
     },
@@ -375,7 +380,11 @@ export function useRunAutoUpdate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: appsApi.runAutoUpdate,
-    onSuccess: (status) => queryClient.setQueryData(["apps", "auto-update"], status),
+    onSuccess: async (status) => {
+      // A preview requested before this write may still be in flight.
+      await queryClient.cancelQueries({ queryKey: ["apps", "auto-update"], exact: true });
+      queryClient.setQueryData(["apps", "auto-update"], status);
+    },
   });
 }
 

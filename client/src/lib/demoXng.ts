@@ -5,7 +5,7 @@ import type { XngRadiosResponse } from "@/lib/api";
 const VHF = [
   "airband", "acars", "vdl2", "hfdl", "adsb", "uat", "ads-l", "aero", "iridium", "std-c",
   "ais", "vdes", "dsc", "navtex", "sonde", "sarsat", "vor", "ils", "dme", "aprs",
-  "meshtastic", "meshcore", "fanet", "pocsag", "flex", "eot", "atcs", "itc", "time",
+  "meshtastic", "meshcore", "fanet", "pocsag", "flex", "eot", "atcs", "itc", "time", "ft8", "ft4", "wspr",
 ];
 
 export const DEMO_XNG_RADIOS: XngRadiosResponse = {
@@ -47,7 +47,7 @@ export const DEMO_XNG_RADIOS: XngRadiosResponse = {
       serial: "3b52ab5dac1e9b52",
       key: "3b52ab5dac1e9b52",
       usb: "USB 2/2",
-      modes: ["airband", "acars", "vdl2", "hfdl", "ais", "vdes", "dsc", "navtex", "vor", "aprs", "time"],
+      modes: ["airband", "acars", "vdl2", "hfdl", "ais", "vdes", "dsc", "navtex", "vor", "aprs", "time", "ft8", "ft4", "wspr"],
       suggested_mode: "hfdl",
       usage: { state: "free" },
     },
@@ -60,7 +60,7 @@ export const DEMO_XNG_RADIOS: XngRadiosResponse = {
       serial: "AIRSPY SN:26A464DC28874393",
       key: "AIRSPY SN:26A464DC28874393",
       usb: "USB 2/3",
-      modes: VHF.filter((m) => !["hfdl", "dsc", "navtex", "time"].includes(m)),
+      modes: VHF.filter((m) => !["hfdl", "dsc", "navtex", "time", "ft8", "ft4", "wspr"].includes(m)),
       suggested_mode: "airband",
       usage: { state: "free" },
     },

@@ -1294,6 +1294,7 @@ export interface AppUpdateResult {
 }
 
 export interface AutoUpdateStatus {
+  pending?: CatalogChange[];
   enabled: boolean;
   check_interval_hours: number;
   running: boolean;

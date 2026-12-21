@@ -148,7 +148,7 @@ function AppVersionNotes({ c }: { c: CatalogChange }) {
   );
 }
 
-function CatalogChangeList({ changes }: { changes: CatalogChange[] }) {
+export function CatalogChangeList({ changes }: { changes: CatalogChange[] }) {
   return (
     <ul className="space-y-2.5 text-sm">
       {changes.map((c) => (

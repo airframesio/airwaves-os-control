@@ -1,3 +1,4 @@
+import { CatalogChangeList } from "./updates/ReleaseNotes";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -80,6 +81,13 @@ export default function AutoUpdateSetting({ apiAvailable }: { apiAvailable: bool
           }
         />
       </div>
+
+      {apiAvailable && !!status?.pending?.length && (
+        <div className="space-y-2 rounded-md border p-3">
+          <p className="text-sm font-medium">Check now will install these app updates</p>
+          <CatalogChangeList changes={status.pending} />
+        </div>
+      )}
 
       {apiAvailable && status && (
         <div className="flex flex-wrap items-center gap-3 pl-0.5">
