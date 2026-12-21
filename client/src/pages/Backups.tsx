@@ -850,7 +850,7 @@ export default function Backups() {
       )}
 
       {state && <CloudCard state={state} onError={onError} onStaged={onStaged} />}
-      <LocalCard onError={onError} onStaged={onStaged} />
+      {state && <LocalCard onError={onError} onStaged={onStaged} />}
     </div>
   );
 }
