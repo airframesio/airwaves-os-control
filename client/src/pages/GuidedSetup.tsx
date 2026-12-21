@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2, Wand2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/PageHeader";
 import DemoBadge from "@/components/DemoBadge";
-import { AtcStep, StationStep } from "@/components/xng/XngSteps";
+import { AtcStep, SondeStep, StationStep } from "@/components/xng/XngSteps";
 import { ApplyStep, CheckStep, ModesStep, PlanStep } from "@/components/setup/SetupSteps";
 import { useGuidedSetup } from "@/components/setup/useGuidedSetup";
 
@@ -56,7 +56,7 @@ export default function GuidedSetup() {
           : current === "atc"
             ? setup.atcProblem
             : current === "station"
-              ? setup.stationProblem
+              ? setup.stationProblem ?? (setup.sonde ? setup.sondeProblem : null)
               : current === "apply"
                 ? g.applyProblem
                 : null;
@@ -112,6 +112,7 @@ export default function GuidedSetup() {
         {current === "modes" && <ModesStep g={g} />}
         {current === "plan" && <PlanStep g={g} />}
         {current === "atc" && <AtcStep setup={setup} />}
+        {current === "station" && setup.sonde && <SondeStep setup={setup} />}
         {current === "station" && <StationStep setup={setup} />}
         {current === "apply" && <ApplyStep g={g} />}
       </div>

@@ -176,8 +176,10 @@ export function useGuidedSetup() {
     );
   };
 
-  const applyProblem =
-    setup.radiosProblem ?? setup.stationProblem ?? setup.atcProblem ?? (serialProblem ? `Serials: ${serialProblem}` : null);
+  const applyProblem = setup.configFailed ? "Could not load saved settings."
+    : !setup.settingsReady ? "Loading settings…"
+    :
+    setup.radiosProblem ?? setup.stationProblem ?? (setup.sonde ? setup.sondeProblem : null) ?? setup.atcProblem ?? (serialProblem ? `Serials: ${serialProblem}` : null);
 
   return {
     setup,

@@ -712,7 +712,7 @@ export function ApplyStep({ g }: { g: GuidedSetup }) {
         )}
         <ActionRow
           state={stateOf(3)}
-          title={setup.feed ? `Share decoded messages as ${setup.env.XNG_STATION_ID || "your station"}` : "Keep decoded messages on this device"}
+          title={setup.feed ? `Share decoded messages as ${setup.env.XNG_STATION_ID || "your station"}` : "Airframes message sharing is off"}
           detail={setup.feed ? "Change sharing at any time on the xng page." : undefined}
         />
       </ol>
