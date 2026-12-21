@@ -34,10 +34,12 @@ function ReceiverCard({
     isError: boolean;
     isPaused: boolean;
     failureCount: number;
+    dataUpdatedAt: number;
   };
   sharedAddress?: boolean;
 }) {
   const status = query.data;
+  const unavailable = query.isError || query.isPaused || query.failureCount > 0;
   return (
     <Card className="gap-2 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -49,20 +51,16 @@ function ReceiverCard({
       <div className="text-sm font-medium">
         {query.isLoading
           ? "Checking…"
-          : receiverEvidence(
-              status,
-              query.isError || query.isPaused || query.failureCount > 0,
-              Date.now(),
-            )}
+          : receiverEvidence(status, unavailable, Date.now() - query.dataUpdatedAt)}
       </div>
       <p className="text-sm text-muted-foreground">
         {sharedAddress
           ? "Airplanes.live checks your public IP. Another receiver on the same network can appear here."
           : "Plane.Watch checks the connection for this feeder key."}
       </p>
-      {status?.checked_at && !query.isError && (
+      {status?.checked_at && !unavailable && Number.isFinite(Date.parse(status.checked_at)) && (
         <p className="text-xs text-muted-foreground">
-          Last check · {new Date(status.checked_at).toLocaleString()}
+          Last check (device clock) · {new Date(status.checked_at).toLocaleString()}
         </p>
       )}
     </Card>
@@ -74,10 +72,11 @@ export default function Feeds() {
   const containers = useContainers();
   const feeds = useFeeds();
   const stats = useMessageStats(60, 60);
+  const feedsUnavailable = feeds.isError || feeds.isPaused || feeds.failureCount > 0;
   const remove = useDeleteFeed();
   const demo = demoModeEnabled && resolved && !available;
-  const installed = new Set(containers.data?.map((c) => c.name.replace(/^\/?airwaves-/, "")));
-  const ready = available && !containers.isPaused && !containers.isError && !!containers.data;
+  const installed = new Set(containers.data?.map((c) => c.name.replaceAll("_", "-").replace(/^\/?airwaves-/, "")));
+  const ready = available && !containers.isPaused && !containers.isError && containers.failureCount === 0 && !!containers.data;
   const planeWatch = usePlaneWatchStatus(ready && installed.has("plane-watch"));
   const airplanes = useAirplanesLiveStatus(ready && installed.has("airplanes-live"));
 
@@ -112,13 +111,13 @@ export default function Feeds() {
                 icon={Activity}
                 label="Decoded messages"
                 unit="/min"
-                value={decodedRate(stats.data?.per_minute.total, stats.isError || stats.isPaused)}
+                value={decodedRate(stats.data?.per_minute.total, stats.isError || stats.isPaused || stats.failureCount > 0)}
                 hint="Includes forwarded messages. Check network connections below."
               />
               <StatTile
                 icon={Radio}
                 label="Saved records"
-                value={feeds.isError ? "—" : (feeds.data?.length ?? "—")}
+                value={feedsUnavailable ? "—" : (feeds.data?.length ?? "—")}
                 hint="Saving a destination alone does not start a feed."
               />
             </div>
@@ -162,7 +161,7 @@ export default function Feeds() {
                 These older records cannot verify delivery. Removing a record leaves app settings
                 unchanged.
               </p>
-              {feeds.isError ? (
+              {feedsUnavailable ? (
                 <LiveDataErrorNotice
                   message="Could not load saved destinations."
                   onRetry={() => void feeds.refetch()}

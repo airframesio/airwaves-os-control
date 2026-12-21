@@ -3,7 +3,7 @@ import type { AirplanesLiveStatus, PlaneWatchStatus, FeedConfig } from "./api";
 export type ReceiverStatus = AirplanesLiveStatus | PlaneWatchStatus;
 
 // Both manager adapters cache network checks for one minute.
-export function receiverEvidence(status: ReceiverStatus | undefined, failed: boolean, now: number) {
+export function receiverEvidence(status: ReceiverStatus | undefined, failed: boolean, age: number) {
   if (failed || !status) return "Status unavailable";
   if (!status.installed) return "Setup incomplete";
   if (status.state !== "running") return status.state ? "App " + status.state : "App state unknown";
@@ -11,8 +11,9 @@ export function receiverEvidence(status: ReceiverStatus | undefined, failed: boo
   if (status.source?.reachable === false) return "Source unreachable";
   if (!status.source) return "Source unknown";
   if (status.network_error || !status.network) return "Network check unavailable";
-  const age = now - Date.parse(status.checked_at ?? "");
-  if (!Number.isFinite(age) || age > 120_000 || age < -30_000) return "Stale network check";
+  // Measure time since the browser received the cached check on its own clock.
+  if (!Number.isFinite(Date.parse(status.checked_at ?? ""))) return "Stale network check";
+  if (!Number.isFinite(age) || age > 120_000 || age < 0) return "Stale network check";
   const network = status.network;
   if ("adsb" in network) {
     return network.adsb.connected ? "Feeder connected" : "Feeder disconnected";

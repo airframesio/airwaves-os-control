@@ -20,28 +20,29 @@ const keyed = {
 };
 
 test("AW-001 network-wide visibility never verifies a receiver", () => {
-  assert.equal(receiverEvidence(shared, false, now), "Seen from your network");
-  assert.equal(receiverEvidence(keyed, false, now), "Feeder connected");
-  assert.equal(receiverEvidence({ ...keyed, api_key_set: false }, false, now), "Key required");
+  assert.equal(receiverEvidence(shared, false, 0), "Seen from your network");
+  assert.equal(receiverEvidence(keyed, false, 0), "Feeder connected");
+  assert.equal(receiverEvidence({ ...keyed, api_key_set: false }, false, 0), "Key required");
   assert.equal(
-    receiverEvidence({ ...shared, source: { reachable: false } }, false, now),
+    receiverEvidence({ ...shared, source: { reachable: false } }, false, 0),
     "Source unreachable",
   );
-  assert.equal(receiverEvidence({ ...shared, state: "exited" }, false, now), "App exited");
+  assert.equal(receiverEvidence({ ...shared, state: "exited" }, false, 0), "App exited");
 });
 
 test("AW-001 do not preserve positive network evidence after a failed or stale check", () => {
-  assert.equal(receiverEvidence(shared, true, now), "Status unavailable");
-  assert.equal(receiverEvidence(shared, false, now + 121000), "Stale network check");
+  assert.equal(receiverEvidence({ ...keyed, checked_at: "2020-01-01T00:00:00Z" }, false, 1000), "Feeder connected");
+  assert.equal(receiverEvidence(shared, true, 0), "Status unavailable");
+  assert.equal(receiverEvidence(shared, false, 121000), "Stale network check");
   assert.equal(
-    receiverEvidence({ ...shared, checked_at: undefined }, false, now),
+    receiverEvidence({ ...shared, checked_at: undefined }, false, 0),
     "Stale network check",
   );
   assert.equal(
-    receiverEvidence({ ...shared, network_error: "timeout" }, false, now),
+    receiverEvidence({ ...shared, network_error: "timeout" }, false, 0),
     "Network check unavailable",
   );
-  assert.equal(receiverEvidence(undefined, false, now), "Status unavailable");
+  assert.equal(receiverEvidence(undefined, false, 0), "Status unavailable");
 });
 
 test("AW-001 distinguish quiet, low rate, active and unmeasured decoders", () => {
