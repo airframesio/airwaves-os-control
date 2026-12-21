@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFeedPlan, reviewFeedPlan, planSizeLimit } from "../client/src/lib/feedPlan.ts";
+import { readFeedPlan, reviewFeedPlan, planSizeLimit, stationSummary } from "../client/src/lib/feedPlan.ts";
 import { applyChoices, choiceFor } from "../client/src/lib/feedRoutes.ts";
 
 const format = "adsb.world/airwaves/v1";
@@ -76,4 +76,49 @@ test("only the requested paused client goes through a fresh preview and revision
     async apply(id, action, revision) { calls.push(["apply", id, action, revision]); },
   }, new AbortController().signal, () => {});
   assert.deepEqual(calls, [["preview", watch.id, "resume"], ["apply", watch.id, "resume", "current"]]);
+});
+
+test("station summary includes only fixed labels and no private fields or observations", () => {
+  const installed = new Set([...ids, "xng", "ultrafeeder", "readsb", "dump1090", "private-serial", "airframes", "acarsdec"]);
+  const privateRoute = { ...watch, id: "internal-station", node: "192.168.1.5", account_ref: "private",
+    secret_ref: "private-key", sources: ["location"], checked_at: "2026-01-01T00:00:00Z" };
+  const summary = stationSummary(installed, [live, privateRoute],
+    [choiceFor(live, "running"), choiceFor(privateRoute, "exited")], 24808, 4000);
+  assert.deepEqual(summary, {
+    format: "airwaves/adsb.world/v1",
+    decoders: ["readsb", "ultrafeeder", "xng", "dump1090"],
+    feeds: { "airplanes-live": "enabled", "plane-watch": "paused" },
+    activity: "receiving",
+  });
+  const serialized = JSON.stringify(summary, null, 2);
+  assert.ok(Buffer.byteLength(serialized) <= 1024);
+  assert.throws(() => readFeedPlan(serialized));
+});
+
+test("recent activity requires a fresh positive current-minute ADS-B count", () => {
+  const summary = (count, age) => stationSummary(new Set(), [], [], count, age);
+  assert.deepEqual(summary(1, 30_000), {
+    format: "airwaves/adsb.world/v1", decoders: [],
+    feeds: { "airplanes-live": "absent", "plane-watch": "absent" }, activity: "receiving",
+  });
+  for (const count of [undefined, null, 0, -1, 0.1, NaN, Infinity, "45", {}]) {
+    assert.equal(summary(count, 0).activity, "unknown");
+  }
+  for (const age of [undefined, -1, 30001, Infinity, NaN]) {
+    assert.equal(summary(1, age).activity, "unknown");
+  }
+});
+
+test("unproven and ambiguous routes stay unknown even with an installed app", () => {
+  const noKey = { ...watch, secret_ref: null };
+  const inconsistent = { ...live, issues: ["loop"] };
+  const summary = (routes, choices) => stationSummary(apps, routes, choices, 0, 0);
+  const unknown = { "airplanes-live": "unknown", "plane-watch": "unknown" };
+  assert.deepEqual(summary([], []).feeds, unknown);
+  assert.deepEqual(summary([inconsistent, noKey],
+    [choiceFor(inconsistent, "running"), choiceFor(noKey, "running")]).feeds, unknown);
+  assert.deepEqual(summary([live, live, watch], [choiceFor(live, "running")]).feeds, unknown);
+  const native = { ...live, source_app: "ultrafeeder", adapter: "native", enabled: true };
+  assert.equal(stationSummary(new Set(["ultrafeeder"]), [native], [choiceFor(native)], undefined, 0)
+    .feeds["airplanes-live"], "enabled");
 });

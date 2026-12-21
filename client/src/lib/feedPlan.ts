@@ -26,6 +26,7 @@ export interface FeedReview {
   id: PlanNetwork;
   name: string;
   detail: string;
+  state: "absent" | "enabled" | "paused" | "unknown";
   setup?: boolean;
   resume?: Choice;
 }
@@ -34,11 +35,11 @@ export interface FeedReview {
 // install a second client, pause other feeds or choose MLAT settings.
 export function reviewFeedPlan(ids: PlanNetwork[], installed: ReadonlySet<string>,
   routes: FeedRoute[], choices: Choice[]): FeedReview[] {
-  return ids.map(id => {
+  return ids.map((id): FeedReview => {
     const network = { id, name: clients[id] };
     const matches = routes.filter(r => r.destination === id && !r.saved_only);
     if (!matches.length && !installed.has(id)) {
-      return { ...network, setup: true, detail: id === "plane-watch"
+      return { ...network, state: "absent", setup: true, detail: id === "plane-watch"
         ? "Choose a Beast source and enter this receiver’s ATC key during setup."
         : "Choose a Beast source during setup. The station generates a feeder ID." };
     }
@@ -49,11 +50,28 @@ export function reviewFeedPlan(ids: PlanNetwork[], installed: ReadonlySet<string
         !installed.has(id) && id === "airplanes-live");
     if (!managed || matches.length !== 1 || matchesUI.length !== 1 || choice.route.id !== matches[0].id ||
         routes.filter(r => r.id === choice.route.id).length !== 1 ||
-        choice.route.data_class !== "adsb" || choice.route.saved_only || choice.route.issues.length) {
-      return { ...network, detail: "Check for duplicate feeds or unavailable sources in My apps." };
+        typeof choice.enabled !== "boolean" || choice.route.data_class !== "adsb" || choice.route.saved_only || choice.route.issues.length) {
+      return { ...network, state: "unknown", detail: "Check for duplicate feeds or unavailable sources in My apps." };
     }
-    if (needsKey(choice)) return { ...network, detail: "Enter this receiver’s key in Plane.Watch first." };
-    if (choice.enabled) return { ...network, detail: "Already enabled. Verify receipt with the network." };
-    return { ...network, detail: "Paused. " + choice.impact, resume: choice };
+    if (needsKey(choice)) return { ...network, state: "unknown", detail: "Enter this receiver’s key in Plane.Watch first." };
+    if (choice.enabled) return { ...network, state: "enabled", detail: "Already enabled. Verify receipt with the network." };
+    return { ...network, state: "paused", detail: "Paused. " + choice.impact, resume: choice };
   });
+}
+
+// Generate the entire file from fixed labels. Route IDs, endpoint strings,
+// credentials and other manager data must never cross the file boundary.
+export function stationSummary(installed: ReadonlySet<string>, routes: FeedRoute[], choices: Choice[],
+  adsbThisMinute: number | undefined, ageMs: number) {
+  const [live, watch] = reviewFeedPlan(["airplanes-live", "plane-watch"], installed, routes, choices);
+  const fresh = Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 30_000;
+  return {
+    format: "airwaves/adsb.world/v1",
+    decoders: ["readsb", "ultrafeeder", "xng", "dump1090"].filter(id => installed.has(id)),
+    feeds: { "airplanes-live": live.state, "plane-watch": watch.state },
+    // Unlike a running route or an IP-based network check, this bucket
+    // records actual messages. They may have come from another receiver.
+    activity: fresh && typeof adsbThisMinute === "number" && Number.isSafeInteger(adsbThisMinute) &&
+      adsbThisMinute > 0 ? "receiving" : "unknown",
+  };
 }

@@ -4,9 +4,9 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import type { ReceiverStatus } from "@/lib/feedEvidence";
 import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
-import { appsApi, configApi, feedRoutesApi, isNotFound } from "@/lib/api";
+import { appsApi, configApi, containersApi, feedRoutesApi, forwardingApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
-import { planSizeLimit, readFeedPlan, reviewFeedPlan, type PlanNetwork } from "@/lib/feedPlan";
+import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, type PlanNetwork } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
   const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
@@ -30,6 +30,75 @@ async function inventory(signal: AbortSignal) {
   choices
     .sort((a, b) => a.network.localeCompare(b.network) || label(a, labels).localeCompare(label(b, labels)));
   return { choices, labels, routes, unavailable: routes.length - choices.length };
+}
+
+function StationExport() {
+  const [preview, setPreview] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function prepare() {
+    request.current?.abort();
+    request.current = new AbortController();
+    const { signal } = request.current;
+    setChecking(true);
+    setError(false);
+    setPreview("");
+    const start = Date.now();
+    try {
+      const [{ routes, choices }, containers, stats] = await Promise.all([
+        inventory(signal), containersApi.list(),
+        forwardingApi.getMessageStats(60, 60, signal).catch(() => undefined),
+      ]);
+      if (signal.aborted) return;
+      const installed = new Set(containers.map(c => c.name.replaceAll("_", "-").replace(/^\/?airwaves-/, "")));
+      const summary = stationSummary(installed, routes, choices, stats?.this_minute?.by_type?.adsb, Date.now() - start);
+      setPreview(JSON.stringify(summary, null, 2));
+    } catch {
+      if (!signal.aborted) setError(true);
+    } finally {
+      if (!signal.aborted) setChecking(false);
+    }
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([preview], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "airwaves-adsb-world.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  return (
+    <details className="rounded-lg border p-3 text-sm space-y-3">
+      <summary className="cursor-pointer font-medium">Export a station summary for ADSB.world</summary>
+      <p className="text-muted-foreground">
+        Review a local snapshot of installed decoder apps, two feed settings and recent ADS-B activity.
+        No station IDs, addresses, keys or timestamps are included. Nothing is uploaded.
+      </p>
+      <Button size="sm" variant="outline" disabled={checking} onClick={() => void prepare()}>
+        {checking ? "Checking device…" : preview ? "Refresh summary" : "Preview summary"}
+      </Button>
+      {error && <p role="alert">Could not read this station. Refresh the Feeds page and try again.</p>}
+      {preview && <>
+        <pre className="whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">{preview}</pre>
+        <p>
+          Installed apps may be idle. “Receiving” means the manager counted ADS-B messages this minute
+          when checked, possibly forwarded. Feed settings cannot confirm delivery. Check each network separately.
+        </p>
+        <p>Save this file and open it in the ADSB.world feed planner. Refresh to include later changes.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={download}>Download airwaves-adsb-world.json</Button>
+          <Button size="sm" variant="outline" onClick={() => setPreview("")}>Clear summary</Button>
+        </div>
+      </>}
+    </details>
+  );
 }
 
 function FeedPlanImport({ data, installed, locked, onSelect }: {
@@ -212,6 +281,7 @@ export default function FeedPicker({ revision = 0, receivers = {}, installed }: 
         setResults([]);
         setSelected(ids);
       }} />
+      {data && !busy && !selected.length && <StationExport />}
       {error || (!data && "Checking destinations…")}
       {data && !data.choices.length && <p>No compatible routes found. Set up a network below.</p>}
       {data?.choices.map(choice => {
