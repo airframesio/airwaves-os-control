@@ -34,6 +34,9 @@ export type ModeId =
   | "flex"
   | "eot"
   | "atcs"
+  | "ft8"
+  | "ft4"
+  | "wspr"
   | "time"
   | "fanet"
   | "itc"
@@ -66,7 +69,7 @@ export interface Preset {
   id: string;
   label: string;
   hint?: string;
-  /** MHz with three decimals; empty = xng's own plan. */
+  /** MHz with three or four decimals; empty = xng's own plan. */
   channels: string[];
 }
 
@@ -102,6 +105,34 @@ const AUTO_PRESET: Preset = {
   hint: "xng listens on the busiest channels of its built-in plan.",
   channels: [],
 };
+
+function weakSignalMode(
+  id: "ft8" | "ft4" | "wspr",
+  description: string,
+  low: number,
+  forty: string,
+  twenty: string,
+): ModeInfo {
+  return {
+    id,
+    group: "radio",
+    label: id.toUpperCase(),
+    short: id.toUpperCase(),
+    band: `${low} to 29.7 MHz`,
+    description,
+    destination: "local",
+    needs: "An HF receiver and antenna, with the device clock synchronized.",
+    span: 0.6,
+    range: [low, 29.7],
+    custom: true,
+    channelHint: `USB dial frequency in MHz, for example ${twenty}`,
+    presets: [
+      { ...AUTO_PRESET, hint: "Let xng select a band from its dial frequencies." },
+      { id: "40m", label: `40 m · ${forty} MHz`, channels: [forty] },
+      { id: "20m", label: `20 m · ${twenty} MHz`, channels: [twenty] },
+    ],
+  };
+}
 
 export const MODES: ModeInfo[] = [
   {
@@ -503,6 +534,9 @@ export const MODES: ModeInfo[] = [
     range: [219.5, 223.1],
     presets: [{ ...AUTO_PRESET, hint: "The common ITC base channels near 220.1 MHz." }],
   },
+  weakSignalMode("ft8", "Decode amateur radio contacts in 15-second intervals.", 1.8, "7.074", "14.074"),
+  weakSignalMode("ft4", "Decode short amateur radio contest exchanges.", 3.5, "7.0475", "14.080"),
+  weakSignalMode("wspr", "Hear low-power propagation beacons in two-minute intervals.", 1.8, "7.0386", "14.0956"),
   {
     id: "time",
     group: "radio",
@@ -664,6 +698,9 @@ export const MODE_BAND: Partial<Record<ModeId, [number, number]>> = {
   flex: [929, 932],
   eot: [452.9, 458],
   atcs: [896, 936],
+  ft8: [1.8, 29.7],
+  ft4: [3.5, 29.7],
+  wspr: [1.8, 29.7],
   time: [2.5, 20],
   fanet: [868, 921],
   itc: [219.5, 223.1],
@@ -871,7 +908,7 @@ export function channelProblem(mode: ModeId, channels: string[]): string | null 
   return null;
 }
 
-/** MHz with three decimals, or four when the channel needs them (2.1875 for DSC). */
+/** MHz with three or four decimals, or four when the channel needs them (2.1875 for DSC). */
 export const formatMhz = (n: number): string => {
   const three = n.toFixed(3);
   return Math.abs(Number(three) - n) > 1e-9 ? n.toFixed(4) : three;
