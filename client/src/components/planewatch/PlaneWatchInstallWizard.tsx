@@ -283,7 +283,7 @@ export default function PlaneWatchInstallWizard({
         open={sourceApp !== null}
         onOpenChange={(v) => !v && setSourceApp(null)}
         installing={installSource.isPending}
-        onConfirm={(srcEnv, imageTag, _feed, reclaim) => {
+        onConfirm={(srcEnv, imageTag, reclaim) => {
           if (!sourceApp) return;
           const name = sourceApp.name;
           installSource.mutate(
