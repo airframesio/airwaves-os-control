@@ -57,7 +57,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { mockApps } from "@/lib/mockData";
-import { demoModeEnabled } from "@/lib/demoMode";
+import { demoModeEnabled, demoOnly } from "@/lib/demoMode";
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -85,7 +85,7 @@ import { useApiStatus } from "@/hooks/useApiStatus";
 import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice, EmptyState } from "@/components/DataStates";
 import { PageHeader } from "@/components/PageHeader";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AppCatalogIcon } from "@/components/AppCatalogIcon";
 import type { ConfigField, ContainerStats, SdrDevice } from "@/lib/api";
@@ -1140,13 +1140,13 @@ export default function MyApps() {
     }
   }, [liveContainers, liveStats, catalogApps, config]);
 
-  const [selectedAppId, setSelectedAppId] = useState<string>(apps[0]?.id);
+  const [, navigate] = useLocation();
+  const requestedId = new URLSearchParams(useSearch()).get("app");
   const [searchQuery, setSearchQuery] = useState("");
   const { toast } = useToast();
   // We use a custom breakpoint check here because this specific layout
   // switches to desktop mode at 'lg' (1024px), not the standard mobile breakpoint.
-  const [isCompact, setIsCompact] = useState(false);
-  const [showDetail, setShowDetail] = useState(false);
+  const [isCompact, setIsCompact] = useState(() => window.innerWidth < 1024);
 
   useEffect(() => {
     const checkCompact = () => setIsCompact(window.innerWidth < 1024);
@@ -1159,7 +1159,41 @@ export default function MyApps() {
     return () => window.removeEventListener("resize", checkCompact);
   }, []);
 
-  const selectedApp = apps.find((app) => app.id === selectedAppId);
+  // Resolve against live containers on every refresh. A stale link must
+  // leave the list accessible even if its app was removed on another device.
+  const requestedApp = requestedId
+    ? apps.find((app) => catalogIdFor(app.id) === catalogIdFor(requestedId))
+    : undefined;
+
+  // Remember the desktop default by ID so polling cannot switch an open
+  // configuration or log view when the manager reorders containers.
+  const [defaultId, setDefaultId] = useState<string>();
+  // A partial refresh can omit the app. Wait for it to return instead of
+  // silently showing a different app's settings.
+  const desktopDefaultId = defaultId ?? apps[0]?.id;
+  const desktopDefault = apps.find((app) => app.id === desktopDefaultId);
+  useEffect(() => {
+    if (!isCompact && !requestedId) setDefaultId(desktopDefaultId);
+  }, [isCompact, requestedId, desktopDefaultId]);
+
+  const selectedApp = requestedId || isCompact ? requestedApp : desktopDefault;
+  // Containers refresh every 10 seconds. Allow two polls for a recreation,
+  // then clear the stale selection before displaying a different app.
+  // Only the public demo is guaranteed to use fixtures. In a hybrid build,
+  // wait for the manager before discarding a link to a live app.
+  const hasInstalledList = demoOnly || (!!liveContainers && !containersError);
+  const missingDesktopApp =
+    !isCompact && !selectedApp && apps.length > 0 && hasInstalledList;
+  useEffect(() => {
+    if (!missingDesktopApp) return;
+    const timer = window.setTimeout(() => {
+      setDefaultId(undefined);
+      if (requestedId) navigate("/apps", { replace: true });
+    }, 25_000);
+    return () => window.clearTimeout(timer);
+  }, [missingDesktopApp, requestedId, defaultId, navigate]);
+  const selectedAppId = selectedApp?.id;
+  const showDetail = !!selectedApp;
   const selectedContainerStats: ContainerStats | null = selectedApp
     ? ((selectedApp as any).stats ??
       statsByName.get(
@@ -1209,18 +1243,6 @@ export default function MyApps() {
           ? `Loading the ${appName} log...`
           : `No log output from ${appName}.`;
 
-  // Reset showDetail when switching to desktop
-  useEffect(() => {
-    if (!isCompact) {
-      setShowDetail(true);
-    } else {
-      // On mobile/tablet, if we have a selected app initially, we might not want to show it immediately
-      // unless user navigated there. But for simplicity, let's start with list view
-      // unless specifically requested.
-      if (!showDetail) setShowDetail(false);
-    }
-  }, [isCompact]);
-
   // Filter apps based on search
   const filteredApps = apps.filter(
     (app) =>
@@ -1229,25 +1251,21 @@ export default function MyApps() {
   );
 
   const handleAppSelect = (appId: string) => {
-    setSelectedAppId(appId);
-    if (isCompact) {
-      setShowDetail(true);
-    }
+    navigate(`/apps?app=${encodeURIComponent(appId)}`, { replace: !!requestedId });
   };
 
   const handleBackToList = () => {
-    setShowDetail(false);
+    navigate("/apps", { replace: true });
   };
 
   const removeAppFromList = (appId: string) => {
     setApps((prev) => prev.filter((a) => a.id !== appId));
-    const remaining = apps.filter((a) => a.id !== appId);
-    if (remaining.length === 0) {
-      setSelectedAppId("");
-      setShowDetail(false);
-    } else if (selectedAppId === appId) {
-      setSelectedAppId(remaining[0].id);
-      if (isCompact) setShowDetail(false);
+    setDefaultId((current) => current === appId ? undefined : current);
+    // Uninstall can finish after the user has opened a different app.
+    const { pathname, search } = window.location;
+    const currentId = new URLSearchParams(search).get("app");
+    if (pathname === "/apps" && currentId && catalogIdFor(currentId) === catalogIdFor(appId)) {
+      handleBackToList();
     }
   };
 
@@ -1381,7 +1399,7 @@ export default function MyApps() {
         className={cn(
           "w-full lg:w-80 flex flex-col gap-4 transition-all duration-300 absolute lg:relative inset-0 z-10 bg-background lg:bg-transparent",
           isCompact && showDetail
-            ? "-translate-x-full opacity-0 pointer-events-none"
+            ? "hidden"
             : "translate-x-0 opacity-100",
         )}
       >
@@ -1489,7 +1507,7 @@ export default function MyApps() {
         className={cn(
           "flex-1 flex flex-col bg-card/30 backdrop-blur-sm rounded-3xl border border-border/60 shadow-sm overflow-hidden transition-all duration-300 absolute lg:relative inset-0 z-20 bg-background lg:bg-card/30",
           isCompact && !showDetail
-            ? "translate-x-full opacity-0 pointer-events-none"
+            ? "hidden"
             : "translate-x-0 opacity-100",
         )}
       >
@@ -2028,10 +2046,9 @@ export default function MyApps() {
             <div className="w-20 h-20 bg-muted/50 rounded-full flex items-center justify-center mb-6">
               <Settings className="w-10 h-10 text-muted-foreground/50" />
             </div>
-            <h3 className="text-xl font-semibold mb-2">Select an App</h3>
+            <h3 className="text-xl font-semibold mb-2">App unavailable</h3>
             <p className="max-w-xs mx-auto text-muted-foreground">
-              Choose an application from the list to manage its settings, view
-              logs, and monitor performance.
+              Waiting for this app to return. You can select another app from the list.
             </p>
           </div>
         )}

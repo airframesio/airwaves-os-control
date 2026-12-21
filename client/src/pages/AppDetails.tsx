@@ -288,7 +288,7 @@ export default function AppDetails() {
                   )}
                   <Button
                     variant="outline"
-                    onClick={() => setLocation("/apps")}
+                    onClick={() => setLocation(`/apps?app=${encodeURIComponent(app.id)}`)}
                   >
                     Manage
                   </Button>
