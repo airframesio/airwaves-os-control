@@ -189,7 +189,7 @@ export default function PlaneWatch() {
   const status = usePlaneWatchStatus(apiAvailable);
   const sources = useAppSources(PLANE_WATCH_ID, apiAvailable);
   const req = sources.data?.[0];
-  const { data: config } = useConfig();
+  const { data: config, dataUpdatedAt } = useConfig();
   const locQuery = useStationLocation(apiAvailable);
   const loc = locQuery.data;
   const locFailed = locQuery.isError;
@@ -200,6 +200,7 @@ export default function PlaneWatch() {
     [config?.apps],
   );
   const [choice, setChoice] = useState<SourceChoice | null>(null);
+  const [savedAtRevision, setSavedAtRevision] = useState<number | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [mlat, setMlat] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -207,7 +208,7 @@ export default function PlaneWatch() {
   useEffect(() => {
     if (loaded || !config || !req) return;
     setChoice(initialChoice(req));
-    setApiKey(recorded.API_KEY ?? "");
+    setApiKey("");
     setMlat(isTrue(recorded.ENABLE_MLAT, true));
     setLoaded(true);
   }, [loaded, config, req, recorded]);
@@ -250,12 +251,15 @@ export default function PlaneWatch() {
   }
 
   const tiles = statusTiles(s!);
+  const savedKey = !!recorded.API_KEY || savedAtRevision === dataUpdatedAt;
+  const xngSource = choice?.kind === "app" && choice.appId === "xng";
   const problem =
     sourceProblem(req, choice) ??
-    apiKeyProblem(apiKey) ??
+    (savedKey && !apiKey.trim() ? null : apiKeyProblem(apiKey)) ??
+    (mlat && xngSource ? "Turn off MLAT for xng. Its sample clock is unverified." : null) ??
     mlatProblem(mlat, loc, locFailed);
   const env: Record<string, string> = {
-    API_KEY: apiKey.trim(),
+    ...(apiKey.trim() ? { API_KEY: apiKey.trim() } : {}),
     ENABLE_MLAT: mlat ? "true" : "false",
   };
   if (req && choice) Object.assign(env, sourceEnv(req, choice));
@@ -267,6 +271,8 @@ export default function PlaneWatch() {
       { appId: PLANE_WATCH_ID, env },
       {
         onSuccess: () => {
+          if (env.API_KEY) setSavedAtRevision(dataUpdatedAt);
+          setApiKey((value) => value === apiKey ? "" : value);
           toast({ title: "Plane.Watch restarted with the new settings" });
           status.refetch();
         },
@@ -354,6 +360,7 @@ export default function PlaneWatch() {
           </>
         }
       >
+        {savedKey && <p className="text-sm">A key is saved. Leave this blank to keep it or paste a replacement.</p>}
         <ApiKeyField value={apiKey} onChange={setApiKey} />
       </Section>
 

@@ -72,7 +72,7 @@ export default function PlaneWatchInstallWizard({
   const [choice, setChoice] = useState<SourceChoice | null>(null);
   const [touched, setTouched] = useState(false);
   const [apiKey, setApiKey] = useState("");
-  const [mlat, setMlat] = useState(true);
+  const [mlat, setMlat] = useState(false);
   const [sourceApp, setSourceApp] = useState<CatalogApp | null>(null);
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export default function PlaneWatchInstallWizard({
     setTouched(false);
     setChoice(null);
     setApiKey("");
-    setMlat(true);
+    setMlat(false);
   }, [open]);
 
   // Preselect the best ready source until the person picks one; a source
@@ -100,7 +100,9 @@ export default function PlaneWatchInstallWizard({
   const problems: Record<StepId, string | null> = {
     source: sourceProblem(req, choice),
     account: apiKeyProblem(apiKey),
-    mlat: mlatProblem(mlat, loc, locFailed),
+    mlat: mlat && choice?.kind === "app" && choice.appId === "xng"
+      ? "Turn off MLAT for xng. Its sample clock is unverified."
+      : mlatProblem(mlat, loc, locFailed),
     review: null,
   };
   problems.review = problems.source ?? problems.account ?? problems.mlat;
@@ -229,7 +231,7 @@ export default function PlaneWatchInstallWizard({
                 <dl className="divide-y divide-border/60 rounded-xl border border-border/70 text-sm">
                   {[
                     ["ADS-B source", describeChoice(req, choice)],
-                    ["API key", apiKey ? `${apiKey.slice(0, 8)}…${apiKey.slice(-4)}` : "Not set"],
+                    ["API key", apiKey ? "Entered" : "Not set"],
                     ["MLAT", mlat ? "On" : "Off"],
                     [
                       "Location",

@@ -31,6 +31,24 @@ export function decodedRate(rate: number | undefined, failed: boolean) {
 // a full URL, credentials, or the synthetic host:0 used for dedicated apps.
 export function savedEndpoint(feed: Pick<FeedConfig, "protocol" | "host" | "port">) {
   if (!feed.port) return "App-managed destination";
-  if (!/^[a-z0-9.:[\]_-]+$/i.test(feed.host)) return "Destination hidden";
+  if (!feed.protocol || !feed.host || !/^[a-z0-9.:[\]_-]+$/i.test(feed.host)) return "Destination hidden";
   return [feed.protocol.toUpperCase(), feed.host + ":" + feed.port].join(" ");
+}
+
+// Record identity is the saved ID, never the app name. Do not merge, delete
+// or enable anything when an older station is opened in Control.
+export function reviewSavedRoutes(feeds: FeedConfig[], installed: Set<string>) {
+  const routes = new Map<string, number>();
+  const route = (f: FeedConfig) => JSON.stringify([
+    f.app_id ?? "", f.feed_type, (f.protocol ?? "").toLowerCase(), (f.host ?? "").trim().toLowerCase(), f.port,
+  ]);
+  for (const f of feeds) routes.set(route(f), (routes.get(route(f)) ?? 0) + 1);
+  return feeds.map((feed) => {
+    let reason = "";
+    if ((routes.get(route(feed)) ?? 0) > 1) reason = "Another record lists the same source and destination.";
+    else if (!feed.app_id || !installed.has(feed.app_id)) reason = "No matching app was found.";
+    else if (feed.feed_type === "dedicated_app" || !feed.port) reason = "Check the connection in the app before changing this record.";
+    else if (!feed.host?.trim() || savedEndpoint(feed) === "Destination hidden") reason = "Check the destination in the source app.";
+    return { feed, reason };
+  });
 }

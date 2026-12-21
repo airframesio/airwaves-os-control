@@ -76,6 +76,7 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
       else {
         assert.match(body, /Seen from your network/);
         assert.match(body, /Feeder disconnected/);
+        assert.equal(body.match(/Needs review/g)?.length, 2);
         assert.equal(body.match(/Saved only/g)?.length, 2);
         assert.match(body, mode === "unsupported" ? /Gateway status unavailable/ : /Refused/);
         assert.match(body, mode === "quiet" ? /\b0\s*\/min/ : /100\s*\/min/);

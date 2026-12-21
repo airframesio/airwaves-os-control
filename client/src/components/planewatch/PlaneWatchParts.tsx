@@ -192,6 +192,7 @@ export function ApiKeyField({ value, onChange }: { value: string; onChange: (v: 
       </Label>
       <Input
         id="pw-api-key"
+        type="password"
         value={value}
         onChange={(e) => onChange(e.target.value.trim())}
         placeholder="0a1b2c3d-1234-5678-9abc-0123456789ab"
