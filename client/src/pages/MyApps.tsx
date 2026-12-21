@@ -1168,8 +1168,10 @@ export default function MyApps() {
   // Remember the desktop default by ID so polling cannot switch an open
   // configuration or log view when the manager reorders containers.
   const [defaultId, setDefaultId] = useState<string>();
-  const desktopDefault = apps.find((app) => app.id === defaultId) ?? apps[0];
-  const desktopDefaultId = desktopDefault?.id;
+  // A partial refresh can omit the app. Wait for it to return instead of
+  // silently showing a different app's settings.
+  const desktopDefaultId = defaultId ?? apps[0]?.id;
+  const desktopDefault = apps.find((app) => app.id === desktopDefaultId);
   useEffect(() => {
     if (!isCompact && !requestedId) setDefaultId(desktopDefaultId);
   }, [isCompact, requestedId, desktopDefaultId]);
@@ -1243,6 +1245,7 @@ export default function MyApps() {
 
   const removeAppFromList = (appId: string) => {
     setApps((prev) => prev.filter((a) => a.id !== appId));
+    if (defaultId === appId) setDefaultId(undefined);
     if (requestedApp?.id === appId) handleBackToList();
   };
 
