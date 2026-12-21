@@ -28,7 +28,7 @@ import {
 const PRIORITY: ModeId[] = ["acars", "vdl2", "hfdl", "airband", "ais", "sonde", "iridium", "adsb", "uat", "std-c"];
 
 /** HF and MF modes: an HF receiver does them far better than an RTL-SDR's direct sampling. */
-const HF_MODES = new Set<ModeId>(["hfdl", "dsc", "navtex", "time"]);
+const HF_MODES = new Set<ModeId>(["hfdl", "dsc", "navtex", "time", "ft8", "ft4", "wspr"]);
 /** Radios built for HF. */
 const HF_RADIOS = new Set(["airspy_hf"]);
 
