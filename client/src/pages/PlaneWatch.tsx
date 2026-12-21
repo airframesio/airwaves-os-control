@@ -189,7 +189,7 @@ export default function PlaneWatch() {
   const status = usePlaneWatchStatus(apiAvailable);
   const sources = useAppSources(PLANE_WATCH_ID, apiAvailable);
   const req = sources.data?.[0];
-  const { data: config } = useConfig();
+  const { data: config, dataUpdatedAt } = useConfig();
   const locQuery = useStationLocation(apiAvailable);
   const loc = locQuery.data;
   const locFailed = locQuery.isError;
@@ -200,6 +200,7 @@ export default function PlaneWatch() {
     [config?.apps],
   );
   const [choice, setChoice] = useState<SourceChoice | null>(null);
+  const [savedAtRevision, setSavedAtRevision] = useState<number | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [mlat, setMlat] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -250,7 +251,7 @@ export default function PlaneWatch() {
   }
 
   const tiles = statusTiles(s!);
-  const savedKey = !!recorded.API_KEY;
+  const savedKey = !!recorded.API_KEY || savedAtRevision === dataUpdatedAt;
   const xngSource = choice?.kind === "app" && choice.appId === "xng";
   const problem =
     sourceProblem(req, choice) ??
@@ -270,7 +271,8 @@ export default function PlaneWatch() {
       { appId: PLANE_WATCH_ID, env },
       {
         onSuccess: () => {
-          setApiKey("");
+          if (env.API_KEY) setSavedAtRevision(dataUpdatedAt);
+          setApiKey((value) => value === apiKey ? "" : value);
           toast({ title: "Plane.Watch restarted with the new settings" });
           status.refetch();
         },
