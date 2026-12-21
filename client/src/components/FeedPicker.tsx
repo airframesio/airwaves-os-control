@@ -88,12 +88,13 @@ export default function FeedPicker({ revision = 0, receivers = {} }: {
       ]);
       if (signal.aborted) return;
       const patch = mlatUpdate(choice, plan, config.apps, enable);
-      if (!patch || !latest.installed || latest.mlat_enabled !== before.mlat_enabled ||
+      if (!before.receiver_revision || latest.receiver_revision !== before.receiver_revision ||
+          !patch || !latest.installed || latest.mlat_enabled !== before.mlat_enabled ||
           latest.state !== plan.current.container_state) {
         setResults([choice.network + " settings could not be verified. Check the client and manager version."]);
         return;
       }
-      await update.mutateAsync(patch);
+      await update.mutateAsync({ ...patch, receiverRevision: before.receiver_revision });
       const after = await status();
       if (after.mlat_enabled !== enable || !after.installed) throw new Error();
       setResults([choice.network + " MLAT " + (enable ? "enabled." : "disabled.")]);
@@ -162,13 +163,15 @@ export default function FeedPicker({ revision = 0, receivers = {} }: {
             </label>
             {receiver?.installed && typeof receiver.mlat_enabled === "boolean" && (
               <div className="ml-7 mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" disabled={busy || !!selected.length || unverifiedClock ||
+                <Button size="sm" variant="outline" disabled={busy || !!selected.length || !receiver.receiver_revision || unverifiedClock ||
                   (!receiver.mlat_enabled && needsKey(choice))}
                   aria-label={(receiver.mlat_enabled ? "Disable" : "Enable") + " MLAT for " + choice.network}
                   onClick={() => void changeMlat(choice, receiver)}>
                   {receiver.mlat_enabled ? "Disable MLAT" : "Enable MLAT"}
                 </Button>
-                <span className="text-muted-foreground">{unverifiedClock
+                <span className="text-muted-foreground">{!receiver.receiver_revision
+                  ? "Update the manager to change MLAT here."
+                  : unverifiedClock
                   ? "XNG timing is unverified."
                   : "MLAT shares timing and exact antenna location."}</span>
               </div>

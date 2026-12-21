@@ -467,12 +467,14 @@ export function useInstallApp() {
       env,
       imageTag,
       reclaim,
+      receiverRevision,
     }: {
       appId: string;
       env?: Record<string, string>;
       imageTag?: string;
       reclaim?: string[];
-    }) => appsApi.install(appId, env, imageTag, reclaim),
+      receiverRevision?: string;
+    }) => appsApi.install(appId, env, imageTag, reclaim, receiverRevision),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["containers"] });
       queryClient.invalidateQueries({ queryKey: ["apps", "catalog"] });
@@ -492,12 +494,14 @@ export function useUpdateAppConfig() {
       env,
       imageTag,
       reclaim,
+      receiverRevision,
     }: {
       appId: string;
       env?: Record<string, string>;
       imageTag?: string;
       reclaim?: string[];
-    }) => appsApi.updateConfig(appId, env, imageTag, reclaim),
+      receiverRevision?: string;
+    }) => appsApi.updateConfig(appId, env, imageTag, reclaim, receiverRevision),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["containers"] });
       queryClient.invalidateQueries({ queryKey: ["apps", "catalog"] });

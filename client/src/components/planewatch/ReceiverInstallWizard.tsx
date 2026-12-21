@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CatalogApp } from "@/lib/api";
+import { appsApi, type CatalogApp } from "@/lib/api";
 import { useAppCatalog, useAppSources, useInstallApp } from "@/hooks/useAirwavesApi";
 import { useToast } from "@/hooks/use-toast";
 import AppInstallWizard from "@/components/AppInstallWizard";
@@ -47,13 +47,15 @@ export default function ReceiverInstallWizard({
   open,
   onOpenChange,
   installing,
+  guarded = false,
   onConfirm,
 }: {
   app: CatalogApp;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   installing: boolean;
-  onConfirm: (env: Record<string, string>, imageTag: string) => void;
+  guarded?: boolean;
+  onConfirm: (env: Record<string, string>, imageTag: string, receiverRevision?: string) => void;
 }) {
   const keyed = app.id === "plane-watch";
   const network = keyed ? "Plane.Watch" : "Airplanes.live";
@@ -95,6 +97,30 @@ export default function ReceiverInstallWizard({
 
   const steps = STEPS.filter(id => keyed || id !== "account");
   const current = steps[Math.min(step, steps.length - 1)];
+  // Fetch a new revision on each visit to Review, after any nested source install.
+  const [revision, setRevision] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  useEffect(() => {
+    setRevision("");
+    setReviewError("");
+    if (!open || !guarded || current !== "review") return;
+    let active = true;
+    const status = keyed ? appsApi.planeWatchStatus : appsApi.airplanesLiveStatus;
+    void status().then(result => {
+      if (!active) return;
+      if (result.installed !== false || result.state) {
+        setReviewError("Receiver already present. Check My apps before continuing.");
+      } else if (!result.receiver_revision) {
+        setReviewError("Update the manager to set up this receiver here, or open the catalog.");
+      } else {
+        setRevision(result.receiver_revision);
+      }
+    }).catch(() => {
+      if (active) setReviewError("Could not check the receiver. Go back and try again.");
+    });
+    return () => { active = false; };
+  }, [current, open, guarded, keyed]);
+
   const problems: Record<StepId, string | null> = {
     source: sourceProblem(req, choice),
     account: keyed ? apiKeyProblem(apiKey) : null,
@@ -103,7 +129,8 @@ export default function ReceiverInstallWizard({
       : mlatProblem(mlat, loc, locFailed),
     review: null,
   };
-  problems.review = problems.source ?? problems.account ?? problems.mlat;
+  problems.review = problems.source ?? problems.account ?? problems.mlat ??
+    (guarded && !revision ? reviewError || "Checking receiver…" : null);
   const problem = sources.isError
     ? "This device's manager didn't answer. Try again in a moment."
     : problems[current];
@@ -258,7 +285,7 @@ export default function ReceiverInstallWizard({
                 </Button>
               )}
               {last ? (
-                <Button onClick={() => env && onConfirm(env, app.version ?? "")} disabled={!env || !!problem || installing}>
+                <Button onClick={() => env && onConfirm(env, app.version ?? "", revision || undefined)} disabled={!env || !!problem || installing}>
                   {installing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   Install {network}
                 </Button>

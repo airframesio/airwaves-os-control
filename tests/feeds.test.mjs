@@ -87,3 +87,31 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
     await server.close();
   }
 });
+
+test("AW-104 guarded writes forward receiver revisions without changing legacy requests", async () => {
+  const server = await createServer({
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  const original = globalThis.fetch;
+  const writes = [];
+  try {
+    const { appsApi } = await server.ssrLoadModule("/src/lib/api.ts");
+    globalThis.fetch = async (url, options) => {
+      writes.push([url, JSON.parse(options.body)]);
+      return Response.json({});
+    };
+    const env = { ENABLE_MLAT: "false" };
+    await appsApi.install("airplanes-live", env, undefined, undefined, "new");
+    await appsApi.updateConfig("plane-watch", env, "1.2.3", undefined, "existing");
+    await appsApi.updateConfig("xng", { OTHER: "x" });
+    assert.deepEqual(writes, [
+      ["/api/v1/apps/install", { app_id: "airplanes-live", env, receiver_revision: "new" }],
+      ["/api/v1/apps/plane-watch/config", { env, image_tag: "1.2.3", receiver_revision: "existing" }],
+      ["/api/v1/apps/xng/config", { env: { OTHER: "x" } }],
+    ]);
+  } finally {
+    globalThis.fetch = original;
+    await server.close();
+  }
+});
