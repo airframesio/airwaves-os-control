@@ -122,6 +122,7 @@ export function useXngSetup(enabled = true) {
   const [aprsCallsign, setAprsCallsign] = useState("");
   const [webUi, setWebUi] = useState(true);
   // On by default: drones go only once Airframes takes them.
+  const [feedStdc, setFeedStdc] = useState(false);
   const [feedDrones, setFeedDrones] = useState(false);
   const [forgotten, setForgotten] = useState<string[]>([]);
   const settingsLoaded = useRef(false);
@@ -146,6 +147,7 @@ export function useXngSetup(enabled = true) {
     setAprs(optedIn(recorded.XNG_APRS));
     setAprsCallsign(recorded.XNG_APRS_CALLSIGN ?? "");
     setWebUi(isTrue(recorded.XNG_WEB_UI, true));
+    setFeedStdc(optedIn(recorded.XNG_AIRFRAMES_STDC));
     setFeedDrones(optedIn(recorded.XNG_AIRFRAMES_DRONES));
   }, [config, recorded, demo]);
 
@@ -245,10 +247,11 @@ export function useXngSetup(enabled = true) {
       XNG_APRS: String(aprs),
       XNG_APRS_CALLSIGN: aprsCallsign.trim().toUpperCase(),
       XNG_WEB_UI: String(webUi),
+      XNG_AIRFRAMES_STDC: String(feedStdc),
       XNG_AIRFRAMES_DRONES: String(feedDrones),
     };
   }, [radios, plans, reclaimed, recorded, forgotten, stationId, feed, channels, atcFeed, atcName, transcribe,
-    sondeCallsign, sondehub, sondehubEmail, aprs, aprsCallsign, webUi, feedDrones]);
+    sondeCallsign, sondehub, sondehubEmail, aprs, aprsCallsign, webUi, feedDrones, feedStdc]);
 
   // Saved modes of radios that aren't plugged in; kept unless forgotten.
   const absent = useMemo(() => {
@@ -344,6 +347,8 @@ export function useXngSetup(enabled = true) {
     sonde: active.some((r) => planModes(plans[r.id]).some((m) => m.mode === "sonde")),
     /** Some radio looks for drones. */
     drones: active.some((r) => planModes(plans[r.id]).some((m) => DRONE_MODES.includes(m.mode))),
+    feedStdc,
+    setFeedStdc,
     feedDrones,
     setFeedDrones,
     webUi,

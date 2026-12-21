@@ -15,7 +15,6 @@ import { sharedSerials } from "@/lib/radioOrder";
 import type { XngSetup } from "./useXngSetup";
 import { DRONE_MODES, SDR_TYPE_LABELS, isUsable, modeInfo, planModes, radioFit } from "./xngModel";
 
-const DRONE_SHORTS = new Set(DRONE_MODES.map((m) => modeInfo(m)?.short).filter(Boolean) as string[]);
 import { USABLE_FRACTION, USB2_BUDGET_MBPS, radioCapture, usbMBps } from "@/lib/sdrCapabilities";
 
 function Section({
@@ -282,7 +281,9 @@ export function StationStep({ setup }: { setup: XngSetup }) {
     const mode = modeInfo(id);
     if (id === "airband") continue;
     const short = mode?.short ?? id;
-    const allowed = mode?.destination === "airframes" || (setup.feedDrones && DRONE_SHORTS.has(short));
+    const allowed = mode?.destination === "airframes"
+      || (setup.feedStdc && id === "std-c")
+      || (setup.feedDrones && DRONE_MODES.some((mode) => mode === id));
     (setup.feed && allowed ? shared : excluded).push(short);
   }
 
@@ -352,6 +353,17 @@ export function StationStep({ setup }: { setup: XngSetup }) {
           <p className="text-sm">SondeHub · {setup.sondehub ? "Enabled" : "Off"} · APRS-IS · {setup.aprs ? "Enabled" : "Off"}</p>
         )}
         {setup.sharing && <p className="text-sm">Station location · Airframes {setup.sharing.airframes} · Other networks {setup.sharing.feeders}</p>}
+        {setup.planned.includes("std-c") && (
+          <ToggleRow
+            id="xng-feed-stdc"
+            icon={Send}
+            title="Share Inmarsat STD-C messages"
+            description="Allow maritime STD-C messages when the Airframes gateway accepts them. Requires message sharing."
+            checked={setup.feed && setup.feedStdc}
+            disabled={!setup.feed || !setup.settingsReady}
+            onChange={setup.setFeedStdc}
+          />
+        )}
         {setup.planned.some((id) => DRONE_MODES.some((mode) => mode === id)) && (
           <ToggleRow
             id="xng-feed-drones"
