@@ -72,7 +72,7 @@ export default function Dashboard() {
         name: n.name || n.hostname || "This device",
         ip: n.ip && n.ip !== "unknown" ? n.ip : n.hostname,
         online: n.status === "online",
-        primary: n.role === "primary",
+        primary: n === fleet.local_node,
         lastSeen: n.last_seen,
       }))
     : demo

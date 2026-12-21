@@ -1870,6 +1870,7 @@ export interface FleetStatus {
     node_id: string;
     primary: string;
     ready: boolean;
+    paused?: boolean;
   } | null;
   local_node: FleetNode;
   peers: FleetNode[];
@@ -1886,6 +1887,9 @@ export interface DiscoveredNode {
 
 export const fleetApi = {
   getStatus: () => apiFetch<FleetStatus>("/fleet"),
+  setPaused: (paused: boolean) => apiFetch<{ paused: boolean }>(
+    `/fleet/vpn/${paused ? "pause" : "resume"}`, { method: "POST" }
+  ),
   discover: () => apiFetch<DiscoveredNode[]>("/fleet/discover"),
   pair: (ip: string, name?: string) =>
     apiFetch<FleetNode>("/fleet/pair", {
@@ -1893,7 +1897,7 @@ export const fleetApi = {
       body: JSON.stringify({ ip, name }),
     }),
   unpair: (id: string) =>
-    apiFetch<{ status: string }>(`/fleet/${encodeURIComponent(id)}`, {
+    apiFetch<{ status: string; secondary_paused?: boolean | null }>(`/fleet/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
 };

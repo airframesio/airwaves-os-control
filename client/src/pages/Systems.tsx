@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import FleetTopology from "@/components/FleetTopology";
 import { mockSystems, System, NodeHealth } from "@/lib/mockData";
-import type { FleetNode } from "@/lib/api";
+import { fleetApi, type FleetNode } from "@/lib/api";
 import { PageHeader, StatTile } from "@/components/PageHeader";
 import { formatUptime, perMinute } from "@/lib/formatters";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
@@ -30,6 +30,7 @@ export default function Systems() {
   const apiAvailable = useApiStatus();
   const { data: fleetData, isLoading: fleetLoading, isError: fleetError, refetch: refetchFleet } = useFleetStatus();
   const vpn = fleetData?.vpn;
+  const [changingAccess, setChangingAccess] = useState(false);
   const pairMutation = usePairNode();
   const unpairMutation = useUnpairNode();
   const { data: discoveredNodes, refetch: runDiscovery, isFetching: isDiscovering } = useDiscoverNodes();
@@ -150,7 +151,13 @@ export default function Systems() {
   const handleRemove = (id: string) => {
     if (apiAvailable) {
       unpairMutation.mutate(id, {
-        onSuccess: () => toast({ title: "System removed", description: "Node removed from fleet." }),
+        onSuccess: (result) => toast({
+          title: "Device unpaired",
+          description: result.secondary_paused === false
+            ? "The secondary could not confirm the pause. Revoke its VPN access at the coordinator."
+            : result.secondary_paused ? "VPN sharing paused on the secondary." : "Device removed from Fleet.",
+          variant: result.secondary_paused === false ? "destructive" : "default",
+        }),
         onError: (err) => toast({ title: "Remove failed", description: String(err), variant: "destructive" }),
       });
     } else if (demoModeEnabled) {
@@ -206,7 +213,7 @@ export default function Systems() {
               <Plus className="w-4 h-4" /> Pair a device
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Pair a device</DialogTitle>
               <DialogDescription>
@@ -214,6 +221,23 @@ export default function Systems() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
+              {apiAvailable && !demoModeEnabled && (
+                <details className="rounded-lg border p-3 text-sm" open={!!vpn}>
+                  <summary className="cursor-pointer font-medium">{vpn ? "Invite a new secondary" : "Pair over the internet with Fleet VPN"}</summary>
+                  <div className="mt-3 space-y-3 text-muted-foreground">
+                    <p>Run these commands on the devices over SSH or at their consoles. Keep keys and invitations private.</p>
+                    {!vpn && <>
+                      <p>On a new primary, enter a single-use Tailscale key at the prompt. For Headscale, add your HTTPS server URL after <code>self</code>.</p>
+                      <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll self &amp;&amp; sudo docker restart airwaves-manager</code>
+                      <p>Wait until Fleet VPN connects. Enabling VPN stops LAN polling on this device.</p>
+                    </>}
+                    <p>On the primary, use a new single-use key to create a 15-minute invitation.</p>
+                    <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll invite</code>
+                    <p>On the secondary, paste the invitation when prompted. It will appear here automatically after connecting.</p>
+                    <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll join &amp;&amp; sudo docker restart airwaves-manager</code>
+                  </div>
+                </details>
+              )}
               {/* Auto-discovery */}
               {apiAvailable && (
                 <div className="space-y-3">
@@ -308,16 +332,27 @@ export default function Systems() {
           <div className="flex flex-wrap items-center gap-2">
             <strong>Fleet VPN</strong>
             <Badge variant={vpn.ready ? "secondary" : "destructive"}>
-              {vpn.ready ? "Connected" : "Check enrollment"}
+              {vpn.paused ? "Paused" : vpn.ready ? "Connected" : "Check enrollment"}
             </Badge>
             <span className="capitalize">{vpn.role}</span>
+            <Button className="ml-auto" variant="outline" size="sm" disabled={changingAccess} onClick={async () => {
+              setChangingAccess(true);
+              try {
+                await fleetApi.setPaused(!vpn.paused);
+                await refetchFleet();
+              } catch (err) {
+                toast({ title: "Couldn’t change VPN access", description: String(err), variant: "destructive" });
+              } finally {
+                setChangingAccess(false);
+              }
+            }}>{vpn.paused ? "Resume locally" : "Pause sharing"}</Button>
           </div>
           {vpn.node_id && <div>Node ID <code className="select-all">{vpn.node_id}</code></div>}
           {vpn.role === "secondary" && <div>Trusted primary <code>{vpn.primary}</code></div>}
           <p className="text-muted-foreground">
             {vpn.role === "primary"
-              ? "Use this ID when enrolling secondaries. Pair them here to read health and message counts."
-              : "Only the designated primary can read fleet health and message counts over the VPN."}
+              ? "Choose Pair a device to invite a secondary or select an enrolled device."
+              : "Only your designated primary can read health, counts and any decoded messages you choose to share."}
             {" "}LAN polling is off. Data forwarding has separate settings.
           </p>
           {fleetData?.peers.some(p => !p.vpn_id) && <p>Pair existing LAN devices again over the VPN to resume polling.</p>}
@@ -436,14 +471,14 @@ export default function Systems() {
       </Dialog>
 
       {/* Data Forwarding Configuration */}
-      {apiAvailable && (
+      {apiAvailable && (!vpn || vpn.role === "secondary") && (
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ArrowRight className="w-5 h-5 text-primary" /> Data forwarding
             </CardTitle>
             <CardDescription>
-              Configure how decoded messages are shared between fleet nodes.
+              {vpn ? "Share local decoder events only with your trusted primary. Forwarding waits while sharing is paused." : "Configure how decoded messages are shared between fleet nodes."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -460,7 +495,12 @@ export default function Systems() {
                 value={fwdConfig?.mode ?? 'disabled'}
                 onValueChange={(mode) => {
                   if (fwdConfig) {
-                    updateFwdConfig.mutate({ ...fwdConfig, enabled: mode !== 'disabled', mode: mode as any });
+                    updateFwdConfig.mutate({
+                      ...fwdConfig,
+                      ...(vpn ? { target_ip: "fleet-vpn", target_port: 9443 } : {}),
+                      enabled: mode !== "disabled",
+                      mode: mode as typeof fwdConfig.mode,
+                    }, { onError: (err) => toast({ title: "Forwarding unchanged", description: String(err), variant: "destructive" }) });
                   }
                 }}
               >
@@ -475,7 +515,19 @@ export default function Systems() {
               </Select>
             </div>
 
-            {fwdConfig?.mode !== 'disabled' && (
+            {fwdConfig?.mode === "selective" && (
+              <div className="space-y-2">
+                <Label htmlFor="decoder-ids">Decoder IDs to share, separated by commas</Label>
+                <Input id="decoder-ids" key={fwdConfig.decoders.join(",")} defaultValue={fwdConfig.decoders.join(", ")}
+                  placeholder="acarsdec, dumpvdl2, dumphfdl"
+                  onBlur={(e) => {
+                    const decoders = Array.from(new Set(e.target.value.split(",").map(s => s.trim()).filter(Boolean)));
+                    if (decoders.join(",") !== fwdConfig.decoders.join(",")) updateFwdConfig.mutate({ ...fwdConfig, decoders });
+                  }} />
+                {!fwdConfig.decoders.length && <p className="text-xs text-muted-foreground">No decoders selected. Nothing will be shared.</p>}
+              </div>
+            )}
+            {!vpn && fwdConfig?.mode !== 'disabled' && (
               <>
                 <Separator />
                 <div className="grid gap-2">
