@@ -15,9 +15,11 @@ import {
   configApi,
   appsApi,
   adsbNetworksApi,
+  datalinkNetworksApi,
   type AdsbNetworksOverview,
   aisNetworksApi,
   type AisNetworksOverview,
+  type DatalinkNetworksOverview,
   feedsApi,
   trackingApi,
   fleetApi,
@@ -462,6 +464,16 @@ export function useAisNetworks(enabled = true) {
     queryFn: aisNetworksApi.overview,
     enabled,
     refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+export function useDatalinkNetworks(enabled = true) {
+  return useQuery<DatalinkNetworksOverview>({
+    queryKey: ["datalink-networks"],
+    queryFn: () => datalinkNetworksApi.overview(),
+    enabled,
+    refetchInterval: 60_000,
     retry: 1,
   });
 }

@@ -11,6 +11,7 @@ import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AirframesConnectionCard } from "@/components/xng/XngConnection";
+import { DatalinkNetworks } from "@/components/feeds/DatalinkNetworks";
 import { StatusChip } from "@/components/adsb/NetworkCard";
 import { AdsbNetworksPanel } from "@/pages/AdsbNetworks";
 import { AisNetworksPanel } from "@/pages/AisNetworks";
@@ -158,6 +159,7 @@ function FeedsOverview() {
               </p>
             )}
           </section>
+          <DatalinkNetworks demo={demo} />
           <AdsbSummary demo={demo} />
           <AisSummary demo={demo} />
           {!demo && (

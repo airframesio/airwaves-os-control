@@ -75,6 +75,8 @@ export default function RelaySetupDialog({
   const [error, setError] = useState("");
 
   const [ready, setReady] = useState(false);
+  // The ADS-B source host in the settings this opening started from.
+  const [savedHost, setSavedHost] = useState("");
   // When this opening asked for the feeder's settings (null while closed).
   const [openedAt, setOpenedAt] = useState<number | null>(null);
 
@@ -115,6 +117,7 @@ export default function RelaySetupDialog({
     }
     if (preselect && !current.networks.includes(preselect)) current.networks = [...current.networks, preselect];
     setSel(current);
+    setSavedHost(env[req?.host_key ?? "BEASTHOST"]?.trim() ?? "");
     setChoice(null);
     setChangeSource(!installed);
     setQuery("");
@@ -128,13 +131,11 @@ export default function RelaySetupDialog({
   }, [open, req, choice]);
 
   // The source picked counts only when saving a new source; otherwise the
-  // feeder keeps the one it runs with: the host in the settings just read,
-  // else what the device's source list or the last sample says it uses.
+  // feeder keeps the one it runs with: the host in the settings this opening
+  // started from (kept with the choices, so a later background read doesn't
+  // change it), else what the device's source list or the last sample says.
   // The host key is the catalog's (BEASTHOST), so a source list from an
   // earlier opening, or none yet, doesn't change which saved value is read.
-  const savedHost = configLoaded
-    ? recordedEnv(config.data?.apps, RELAY_APP)[req?.host_key ?? "BEASTHOST"]?.trim()
-    : undefined;
   const kept: { host?: string; app_id?: string } | undefined = savedHost
     ? { host: savedHost }
     : (req?.current ?? overview.relay.source ?? undefined);
