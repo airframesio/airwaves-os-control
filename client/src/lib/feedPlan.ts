@@ -1,25 +1,67 @@
 import { needsKey, type Choice, type FeedRoute } from "./feedRoutes.ts";
+import type { AdsbNetwork } from "./api";
 
 const clients = { "airplanes-live": "Airplanes.live", "plane-watch": "Plane.Watch" };
 export type PlanNetwork = keyof typeof clients;
 export const planSizeLimit = 1024;
+export const catalogPlanSizeLimit = 4096;
+export type FeedPlan =
+  | { version: 1; networks: PlanNetwork[] }
+  | { version: 2; networks: string[] };
 
 // Only accept the dedicated offline export. A full station checklist may
 // contain configuration, URLs and prices. Never use any of it here.
-export function readFeedPlan(text: string): PlanNetwork[] {
-  if (text.length > planSizeLimit) throw Error("Plan too large");
+export function readFeedPlan(text: string): FeedPlan {
+  if (text.length > catalogPlanSizeLimit) throw Error("Plan too large");
   const data = JSON.parse(text);
   const ids = data?.networks;
-  if (data?.format !== "adsb.world/airwaves/v1" || Object.keys(data).length !== 2 ||
-      !Array.isArray(ids) || !ids.length || ids.length > Object.keys(clients).length ||
-      !ids.every(id => typeof id === "string" && Object.hasOwn(clients, id)) ||
+  if (!Array.isArray(ids) || !ids.length || ids.length > 64 || Object.keys(data).length !== 2 ||
+      !ids.every(id => typeof id === "string" && id.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) ||
       new Set(ids).size !== ids.length ||
       // The only allowed strings are ASCII identifiers without spaces.
       // Reject duplicate object keys that JSON.parse would silently overwrite.
       JSON.stringify(data) !== text.replace(/[\t\n\r ]/g, "")) {
     throw Error("Unknown feed plan");
   }
-  return ids;
+  // Every accepted character is ASCII, so the length is also the UTF-8 size.
+  if (data.format === "adsb.world/airwaves/v1" && text.length <= planSizeLimit &&
+      ids.every(id => Object.hasOwn(clients, id))) {
+    return { version: 1, networks: ids };
+  }
+  if (data.format === "adsb.world/airwaves/v2") return { version: 2, networks: ids };
+  throw Error("Unknown feed plan");
+}
+
+interface CatalogReview {
+  id: string;
+  name: string;
+  detail: string;
+  setup?: boolean;
+  resume?: never;
+}
+
+// V2 requests navigation only. Resolve exact network IDs against this device,
+// never URLs, app IDs, display names or site slugs supplied by a file.
+export function reviewCatalogPlan(ids: string[], networks: AdsbNetwork[], routes: FeedRoute[]): CatalogReview[] {
+  return ids.map(id => {
+    const matches = networks.filter(n => n.id === id);
+    const n = matches[0];
+    if (matches.length !== 1 || !n.name || typeof n.enabled !== "boolean" ||
+        !(n.feed === "app" ? n.app_id === id : n.feed === "relay" && !n.app_id)) {
+      return { id, name: id, detail: "Unavailable in this station’s ADS-B catalog. Check for an Airwaves OS update." };
+    }
+    const destination = { id: n.id, name: n.name };
+    const outputs = routes.filter(r => !r.saved_only && r.destination === id);
+    const expected = n.feed === "app" ? "dedicated" : "relay";
+    if (outputs.length > 1 || outputs.some(r => !n.enabled || r.data_class !== "adsb" ||
+        r.adapter !== expected || r.issues.length > 0)) {
+      return { ...destination, detail: "Review existing outputs in My apps before adding another feed." };
+    }
+    const detail = n.enabled ? "Already configured. Check this station’s activity with the network."
+      : n.feed === "app" ? "Review the feeder app and its source on this station."
+      : "Review this destination in the ADS-B Networks Feeder.";
+    return { ...destination, setup: true, detail };
+  });
 }
 
 export interface FeedReview {

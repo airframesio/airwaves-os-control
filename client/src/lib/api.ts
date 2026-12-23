@@ -1296,6 +1296,7 @@ export interface AdsbNetwork {
   /** "from_site": the network hands out the feeder ID and needs it.
    *  "site_optional": it can hand one out (for an account or perks); the manager makes one otherwise. */
   feeder_id?: "from_site" | "site_optional" | string;
+  feeder_id_format?: "uuid" | string;
   region: string;
   /** Link templates; `links` holds them filled in for this device. */
   check_url?: string;

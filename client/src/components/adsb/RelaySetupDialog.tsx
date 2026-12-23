@@ -385,41 +385,25 @@ function NetworkRow({
           )}
         </label>
         <p className="mt-1 text-sm text-muted-foreground">{n.data_use}</p>
-        {on && n.feeder_id === "from_site" && (
-          <div className="mt-3 max-w-sm space-y-1.5">
-            <Label htmlFor={`${id}-fid`}>Feeder ID from {n.name}</Label>
-            <Input
-              id={`${id}-fid`}
-              value={sel.ids[n.id] ?? ""}
-              autoComplete="off"
-              placeholder="Paste it here"
-              onChange={(e) => onId(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              {n.claim_note ?? `Add your station on the ${n.name} website first.`}{" "}
-              <a href={n.check_url ?? n.website} target="_blank" rel="noreferrer noopener" className="underline">
-                Open {n.name}
-              </a>
-            </p>
-          </div>
-        )}
-        {on && n.feeder_id === "site_optional" && (
+        {on && (n.feeder_id === "from_site" || n.feeder_id === "site_optional") && (
           <div className="mt-3 max-w-sm space-y-1.5">
             <Label htmlFor={`${id}-fid`}>
-              Feeder ID <span className="font-normal text-muted-foreground">(optional)</span>
+              {n.feeder_id_format === "uuid" ? "Receiver UUID" : "Feeder ID"} for {n.name}
+              {n.feeder_id === "site_optional" && <span className="font-normal text-muted-foreground"> (optional)</span>}
             </Label>
             <Input
               id={`${id}-fid`}
+              aria-describedby={`${id}-instructions`}
               value={sel.ids[n.id] ?? ""}
               autoComplete="off"
               spellCheck={false}
-              placeholder={`Paste the ID ${n.name} gives you`}
+              placeholder={n.feeder_id_format === "uuid" ? "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" : "Paste the feeder ID"}
               onChange={(e) => onId(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              {sel.ids[n.id]?.trim() ? "This is the ID in use. " : "Left empty, Airwaves OS makes one. "}
-              {n.claim_note}{" "}
-              <a href={n.claim_url ?? n.website} target="_blank" rel="noreferrer noopener" className="underline">
+            <p id={`${id}-instructions`} className="text-xs text-muted-foreground">
+              {n.feeder_id === "site_optional" && !sel.ids[n.id]?.trim() && "Leave blank to generate an ID. "}
+              {n.claim_note ?? `Add your station on the ${n.name} website first.`}{" "}
+              <a href={n.signup_url ?? n.claim_url ?? n.check_url ?? n.website} target="_blank" rel="noreferrer noopener" className="underline">
                 Open {n.name}
               </a>
             </p>
