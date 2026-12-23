@@ -161,8 +161,9 @@ function GenericInstallWizard({
   // The catalog says which sources the app needs; the device's answer has to
   // cover each one, or the install would go out without it.
   const unlisted = sources.data ? requires.filter((r) => !sources.data?.some((s) => s.host_key === r.host_key)) : [];
+  // A failed refresh blocks too: older source data may no longer be true.
   const sourceProblems = requires.length
-    ? sources.data
+    ? sources.data && !sources.isError
       ? [
           ...sources.data.map((r) => sourceProblem(r, choiceFor(r.host_key))).filter((p): p is string => !!p),
           ...(unlisted.length ? ["This device didn't list a source for " + unlisted.map((r) => r.host_key).join(", ") + ". Update Airwaves OS or try again."] : []),
