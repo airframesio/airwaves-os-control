@@ -103,6 +103,8 @@ export default function RelaySetupDialog({
   useEffect(() => {
     if (!open) {
       setOpenedAt(null);
+      // A dismissed save error is not shown again on the next opening.
+      setError("");
       return;
     }
     setOpenedAt(Date.now());

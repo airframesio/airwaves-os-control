@@ -89,6 +89,8 @@ export default function AisSetupDialog({
     if (!open) {
       setOpenedAt(null);
       setReady(false);
+      // A dismissed save error is not shown again on the next opening.
+      setError("");
       return;
     }
     setOpenedAt(Date.now());
