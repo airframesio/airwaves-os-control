@@ -1604,17 +1604,17 @@ export const appsApi = {
 /** Every ADS-B network, with what this device sends to each. */
 export const adsbNetworksApi = {
   overview: () => apiFetch<AdsbNetworksOverview>("/adsb-networks", { cache: "no-store" }),
-  /** Register this station with AussieADSB. The details go to AussieADSB only. */
-  registerAussieAdsb: (details: AussieAdsbDetails) =>
+  /** Registration and lookup require explicit agreement to unencrypted transmission. */
+  registerAussieAdsb: (details: AussieAdsbDetails & { mlat: boolean; consent: true }) =>
     apiFetch<RegisteredStation>("/adsb-networks/aussieadsb/register", {
       method: "POST",
       body: JSON.stringify(details),
     }),
   /** The feed port and name of a station registered with AussieADSB before. */
-  lookupAussieAdsb: (key: string) =>
+  lookupAussieAdsb: (key: string, consent: true) =>
     apiFetch<RegisteredStation>("/adsb-networks/aussieadsb/lookup", {
       method: "POST",
-      body: JSON.stringify({ key }),
+      body: JSON.stringify({ key, consent }),
     }),
 };
 
