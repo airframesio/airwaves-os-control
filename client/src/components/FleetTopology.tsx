@@ -69,6 +69,7 @@ export default function FleetTopology({ nodes }: { nodes: FleetNode[] }) {
 
       </circle>
       <text x={cx} y={cy + 40} textAnchor="middle" className="fill-foreground text-[13px] font-medium">
+        <title>{local?.name || local?.hostname || local?.id}</title>
         {label(local)}
       </text>
       <text x={cx} y={cy + 4} textAnchor="middle" className="fill-primary text-[13px] font-bold">
@@ -80,6 +81,7 @@ export default function FleetTopology({ nodes }: { nodes: FleetNode[] }) {
         const online = (node.status ?? "online") === "online";
         return (
           <g key={`peer-${node.id ?? i}`}>
+            <title>{node.name || node.hostname || node.id} · {node.id} · {online ? "Online" : "Offline"}</title>
             <circle
               cx={x}
               cy={y}

@@ -46,7 +46,12 @@ export default function Systems() {
   const cache = useQueryClient();
   const checkpoint = useMutation({
     mutationFn: fleetApi.checkpoint,
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["forwarding", "config"] }),
+    onSuccess: async config => {
+      const queryKey = ["forwarding", "config"];
+      await cache.cancelQueries({ queryKey });
+      cache.setQueryData(queryKey, config);
+      await cache.invalidateQueries({ queryKey });
+    },
     onError: err => toast({ title: "Recovery setting unchanged", description: String(err), variant: "destructive" }),
   });
   const { data: fwdStats } = useForwardingStats();
