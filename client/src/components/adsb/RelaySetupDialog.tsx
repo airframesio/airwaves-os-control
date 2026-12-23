@@ -74,8 +74,8 @@ export default function RelaySetupDialog({
   // Only a newly issued key can be backed up. Never derive this state from saved settings.
   const [newKey, setNewKey] = useState("");
   const locked = busy || registering || !!newKey;
-  // A key just registered or looked up and not saved yet: like a failed
-  // save's error, it keeps the dialog open when the Feeds tab is left.
+  // A new or looked-up key stays unsaved until the owner saves or dismisses
+  // the dialog, even when another tab is active or they choose Use another key.
   const [unsavedStation, setUnsavedStation] = useState(false);
   useEffect(() => {
     if (!open || (!registering && !unsavedStation)) return;
