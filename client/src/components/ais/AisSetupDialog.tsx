@@ -90,6 +90,7 @@ export default function AisSetupDialog({
     }
     setOpenedAt(Date.now());
     void live.refetch();
+    void sources.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const fresh =
@@ -115,9 +116,13 @@ export default function AisSetupDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, fresh, ready]);
 
+  // The source to start from, also only from an answer read since opening:
+  // an older one may name a source the feeder no longer uses.
+  const sourcesFresh = openedAt !== null && !!sources.data && sources.dataUpdatedAt >= openedAt;
+  const sourcesFailed = !sourcesFresh && sources.isError && !sources.isFetching;
   useEffect(() => {
-    if (open && req && !choice) setChoice(initialChoice(req));
-  }, [open, req, choice]);
+    if (open && ready && sourcesFresh && req && !choice) setChoice(initialChoice(req));
+  }, [open, ready, sourcesFresh, req, choice]);
 
   // The source the feeder will use: the one being picked, else the one it has.
   const effective = changeSource ? choice : req ? initialChoice(req) : null;
@@ -129,7 +134,13 @@ export default function AisSetupDialog({
     : [
         ...selectionProblems(sel, networks, fromXng),
         ...(changeSource
-          ? [req ? sourceProblem(req, choice) : "Checking the AIS sources on this device…"].filter((p): p is string => !!p)
+          ? [
+              sourcesFailed
+                ? "Could not read the AIS sources on this device."
+                : req && sourcesFresh
+                  ? sourceProblem(req, choice)
+                  : "Checking the AIS sources on this device…",
+            ].filter((p): p is string => !!p)
           : []),
       ];
 
@@ -232,12 +243,17 @@ export default function AisSetupDialog({
                 <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
                   Change source
                 </Button>
-              ) : req ? (
+              ) : req && sourcesFresh ? (
                 <SourcePicker req={req} choice={choice} onChange={setChoice} />
-              ) : sources.isError ? (
-                <p className="text-sm text-amber-700 dark:text-amber-300">
-                  Could not read the AIS sources on this device. Close this and try again.
-                </p>
+              ) : sourcesFailed ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-sm text-amber-700 dark:text-amber-300">
+                    Could not read the AIS sources on this device.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => void sources.refetch()}>
+                    Try again
+                  </Button>
+                </div>
               ) : (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" /> Checking the AIS sources on this device…
