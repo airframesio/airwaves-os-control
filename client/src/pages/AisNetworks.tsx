@@ -91,7 +91,15 @@ export function AisNetworksPanel() {
               label="Working"
               value={s.connected}
               tone={!data.totals.enabled ? "default" : s.allUp ? "good" : "warn"}
-              hint={data.totals.enabled ? (s.allUp ? "Every network is connected or sending" : "Some need a look") : "Nothing fed yet"}
+              hint={
+                data.totals.enabled
+                  ? s.allUp
+                    ? "Every network is connected or sending"
+                    : "Some need a look"
+                  : s.viaXng
+                    ? "Only Airframes, fed by xng"
+                    : "Nothing fed yet"
+              }
             />
             <StatTile icon={Ship} label="Ships" value={s.ships} hint="Heard since the feeder started" />
             <StatTile icon={Send} label="Data sent" value={s.sent} hint="To all AIS networks together" />

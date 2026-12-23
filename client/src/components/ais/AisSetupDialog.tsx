@@ -134,12 +134,17 @@ export default function AisSetupDialog({
     isXngSource(effective) ||
     (!changeSource &&
       (keptSource?.app_id === "xng" || isXngSource(keptSource ? { kind: "custom", host: keptSource.host, port: "" } : null)));
+  // Airframes can't be offered until it's known whether the source is xng.
+  const sourceKnown = changeSource || !!keptSource || (sourcesFresh && !!req);
   const problems = !ready
     ? readFailed
       ? ["Could not read the feeder's current settings."]
       : []
     : [
         ...selectionProblems(sel, networks, fromXng),
+        ...(!sourceKnown && sel.networks.includes("airframes")
+          ? [sourcesFailed ? "Could not read the AIS sources on this device." : "Checking the AIS sources on this device…"]
+          : []),
         ...(changeSource
           ? [
               sourcesFailed
