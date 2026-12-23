@@ -79,10 +79,12 @@ export default function RelaySetupDialog({
   // Start from what the feeder runs with now, once per opening. Wait for the
   // saved settings: starting from an empty list would save over the networks
   // an installed feeder already feeds.
-  // A failed refresh keeps the last settings read, which are still good to
-  // start from; only no settings at all blocks the dialog.
-  const configLoaded = config.data !== undefined;
-  const configFailed = config.isError && !configLoaded;
+  // Start only from settings read just now: wait for any read in flight, and
+  // never from a copy kept after a failed read (newer settings may exist, and
+  // saving the old copy would put them back).
+  const settled = !config.isFetching;
+  const configLoaded = config.isSuccess && settled;
+  const configFailed = config.isError && settled;
   // The settings query outlives the dialog, so ask again on each opening
   // after a failure instead of showing the old error.
   useEffect(() => {
@@ -179,7 +181,7 @@ export default function RelaySetupDialog({
 
         {!ready ? (
           <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-            {installed && configFailed && !config.isFetching ? (
+            {installed && configFailed ? (
               <Button variant="outline" size="sm" onClick={() => void config.refetch()}>
                 Try again
               </Button>
