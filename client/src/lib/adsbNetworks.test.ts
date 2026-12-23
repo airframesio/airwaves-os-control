@@ -11,9 +11,12 @@ import {
   formatRate,
   relayEnv,
   relaySelection,
+  privateRelayField,
+  savedStationPort,
   selectionProblems,
   statusTone,
   toggle,
+  validStationReply,
 } from "./adsbNetworks.ts";
 import type { AdsbNetwork } from "./api.ts";
 
@@ -58,11 +61,12 @@ test("adding one relay preserves saved destinations, MLAT, feeder IDs and name",
     AIRWAVES_NETWORKS: "adsb-fi",
     AIRWAVES_MLAT_NETWORKS: "adsb-fi,arksignal",
     AIRWAVES_FEEDER_IDS: "adsb-fi=identifier-one;arksignal=identifier-two",
+    AIRWAVES_FEED_PORTS: "",
     MLAT_USER: "Roof",
   };
   assert.deepEqual(relaySelection(saved, net("adsb-fi")), relaySelection(saved));
   assert.deepEqual(relayEnv(relaySelection(saved, net("arksignal"))), {
-    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi", [PORTS_KEY]: "",
+    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi",
   });
 });
 
@@ -154,8 +158,47 @@ test("a registered station needs its key and assigned port", () => {
   assert.deepEqual(selectionProblems(done, networks), []);
   const env = relayEnv(done);
   assert.equal(env[PORTS_KEY], "aussieadsb=41234");
-  assert.equal(env[IDS_KEY], "aussieadsb=3f2a9c1e-77b0");
+  assert.equal(env[IDS_KEY], "");
+  assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
   assert.deepEqual(relaySelection(env).ports, { aussieadsb: "41234" });
+});
+
+test("registered ports and masked keys survive disable, unrelated edits and explicit re-enable without MLAT", () => {
+  const aussie = net("aussieadsb", { feeder_id: "registered" });
+  const saved = {
+    AIRWAVES_NETWORKS: "adsb-fi",
+    AIRWAVES_MLAT_NETWORKS: "adsb-fi,aussieadsb",
+    AIRWAVES_FEEDER_IDS: "adsb-fi=identifier-one",
+    AUSSIEADSB_KEY: REDACTED,
+    AIRWAVES_FEED_PORTS: "aussieadsb=41234",
+    MLAT_USER: "Roof",
+  };
+  const active = relaySelection(saved, aussie, ["aussieadsb"]);
+  assert.deepEqual(selectionProblems(active, [aussie, net("adsb-fi")]), []);
+  assert.deepEqual(relayEnv(active), { ...saved, AIRWAVES_NETWORKS: "adsb-fi,aussieadsb", AIRWAVES_MLAT_NETWORKS: "adsb-fi" });
+  assert.deepEqual(relayEnv(relaySelection(saved)), { ...saved, AIRWAVES_MLAT_NETWORKS: "adsb-fi" });
+  const fresh = relaySelection({}, aussie, ["aussieadsb"]);
+  assert.deepEqual(fresh.networks, ["aussieadsb"]);
+  assert.deepEqual(fresh.mlat, []);
+  assert.equal(selectionProblems(fresh, [aussie]).length, 1);
+});
+
+test("a network reply cannot replace a station with a placeholder, different key, invalid port or extra settings", () => {
+  const key = "test-station-key";
+  const station = { key, port: 41234, name: "Test" };
+  assert.equal(validStationReply(station), true);
+  assert.equal(validStationReply(station, "other-station"), false);
+  assert.equal(savedStationPort("__REDACTED__", "41234"), "41234");
+  for (const value of ["__REDACTED__", "tiny", "a;b=cdefg", "12345678,override", "x".repeat(65)])
+    assert.equal(validStationReply({ ...station, key: value }), false);
+  for (const port of [0, -1, 1.2, 65536, NaN]) {
+    assert.equal(validStationReply({ ...station, port }), false);
+    assert.equal(savedStationPort(key, String(port)), undefined);
+  }
+  for (const field of [IDS_KEY, "ULTRAFEEDER_CONFIG", "AUSSIEADSB_KEY"]) {
+    assert.equal(privateRelayField("adsb-networks", field), true);
+    assert.equal(privateRelayField("ultrafeeder", field), false);
+  }
 });
 
 test("a registered station's key is kept in its own secret setting", () => {
@@ -170,13 +213,21 @@ test("a registered station's key is kept in its own secret setting", () => {
   const env = relayEnv(sel, registered);
   assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
   assert.equal(env[IDS_KEY], "adsb-lol=0a1b2c3d-1234");
-  assert.deepEqual(relaySelection(env, undefined, registered), sel);
+  assert.deepEqual(relaySelection(env, undefined, registered), {
+    ...sel, ids: { ...sel.ids, aussieadsb: REDACTED },
+  });
   // The manager shows a saved key masked; sent back, it keeps the key.
   const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, undefined, registered);
   assert.equal(shown.ids.aussieadsb, REDACTED);
   assert.equal(relayEnv(shown, registered).AUSSIEADSB_KEY, REDACTED);
-  // "Use another key" with nothing new clears it.
-  assert.equal(relayEnv({ ...sel, ids: { "adsb-lol": "0a1b2c3d-1234" } }, registered).AUSSIEADSB_KEY, "");
+  // Absence is not a request to clear an existing station.
+  assert.equal(relayEnv({ ...sel, ids: { "adsb-lol": "0a1b2c3d-1234" } }, registered).AUSSIEADSB_KEY, undefined);
+  const legacy = { [IDS_KEY]: "aussieadsb=privatekey123;adsb-lol=another-id", [PORTS_KEY]: "aussieadsb=41234" };
+  const migrated = relayEnv(relaySelection(legacy));
+  assert.equal(migrated.AUSSIEADSB_KEY, REDACTED);
+  assert.equal(migrated[IDS_KEY], "adsb-lol=another-id");
+  assert.equal(migrated[PORTS_KEY], legacy[PORTS_KEY]);
+  assert.ok(!JSON.stringify(migrated).includes("privatekey123"));
 });
 
 test("filters put fed networks first", () => {
