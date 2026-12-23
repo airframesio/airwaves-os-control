@@ -246,7 +246,7 @@ export default function RelaySetupDialog({
                   />
                 </div>
                 <Badge variant="secondary">{sel.networks.length} chosen</Badge>
-                <Button variant="ghost" size="sm" onClick={() => set({ networks: [], mlat: [] })}>
+                <Button variant="ghost" size="sm" disabled={locked} onClick={() => set({ networks: [], mlat: [] })}>
                   Clear
                 </Button>
               </div>
@@ -257,6 +257,7 @@ export default function RelaySetupDialog({
                     network={n}
                     sel={sel}
                     mlatBlocked={xng}
+                    locked={locked}
                     onToggle={(on) =>
                       set({ networks: toggle(sel.networks, n.id, on), mlat: on ? sel.mlat : toggle(sel.mlat, n.id, false) })
                     }
@@ -381,6 +382,7 @@ function NetworkRow({
   network: n,
   sel,
   mlatBlocked,
+  locked,
   onToggle,
   onMlat,
   onId,
@@ -390,6 +392,8 @@ function NetworkRow({
   network: AdsbNetwork;
   sel: RelaySelection;
   mlatBlocked: boolean;
+  /** A save or a registration is on its way. */
+  locked: boolean;
   onToggle: (on: boolean) => void;
   onMlat: (on: boolean) => void;
   onId: (v: string) => void;
@@ -400,7 +404,7 @@ function NetworkRow({
   const id = `relay-${n.id}`;
   return (
     <div className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-start", on && "bg-primary/5")}>
-      <Checkbox id={id} checked={on} onCheckedChange={(v) => onToggle(v === true)} className="mt-0.5" />
+      <Checkbox id={id} checked={on} disabled={locked} onCheckedChange={(v) => onToggle(v === true)} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <label htmlFor={id} className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{n.name}</span>
@@ -417,6 +421,7 @@ function NetworkRow({
             network={n}
             stationKey={sel.ids[n.id] ?? ""}
             port={sel.ports[n.id] ?? ""}
+            locked={locked}
             onStation={onStation}
             onPending={onRegistering}
           />
@@ -471,12 +476,20 @@ function RegisterStation({
   network: n,
   stationKey,
   port,
+  locked,
   onStation,
   onPending,
 }: {
   network: AdsbNetwork;
   stationKey: string;
   port: string;
+  /**
+   * A save or a registration is on its way in the dialog. A search can hide
+   * this form during its own request and show a new one: the new form must
+   * not start a second request, and nothing may replace a key while a save
+   * that closes the dialog is running.
+   */
+  locked: boolean;
   onStation: (station: RegisteredStation | null) => void;
   /** Keeps the dialog open while a registration is on its way. */
   onPending: (pending: boolean) => void;
@@ -494,7 +507,7 @@ function RegisterStation({
   const supported = n.id === "aussieadsb";
 
   async function run(call: () => Promise<RegisteredStation>) {
-    if (inFlight.current) return;
+    if (inFlight.current || locked) return;
     inFlight.current = true;
     setPending(true);
     onPending(true);
@@ -530,7 +543,7 @@ function RegisterStation({
             </>
           )}
         </p>
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onStation(null)}>
+        <Button variant="link" size="sm" className="h-auto p-0" disabled={locked} onClick={() => onStation(null)}>
           Use another key
         </Button>
       </div>
@@ -581,7 +594,7 @@ function RegisterStation({
           </p>
           <Button
             size="sm"
-            disabled={!filled || pending}
+            disabled={!filled || pending || locked}
             onClick={() => void run(() => adsbNetworksApi.registerAussieAdsb(details))}
           >
             {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
@@ -606,7 +619,7 @@ function RegisterStation({
           </div>
           <Button
             size="sm"
-            disabled={!key.trim() || pending}
+            disabled={!key.trim() || pending || locked}
             onClick={() => void run(() => adsbNetworksApi.lookupAussieAdsb(key.trim()))}
           >
             {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
