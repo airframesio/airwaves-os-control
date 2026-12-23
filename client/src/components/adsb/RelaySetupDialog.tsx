@@ -128,8 +128,14 @@ export default function RelaySetupDialog({
   }, [open, req, choice]);
 
   // The source picked counts only when saving a new source; otherwise the
-  // feeder keeps the one it runs with.
-  const xng = changeSource ? isXngSource(choice) : overview.relay.source?.app_id === "xng";
+  // feeder keeps the one it runs with: the host in the settings just read,
+  // else what the device's source list or the last sample says it uses.
+  const savedHost = configLoaded && req ? recordedEnv(config.data?.apps, RELAY_APP)[req.host_key]?.trim() : undefined;
+  const kept: { host?: string; app_id?: string } | undefined = savedHost
+    ? { host: savedHost }
+    : (req?.current ?? overview.relay.source ?? undefined);
+  const keptXng = kept?.app_id === "xng" || (!!kept?.host && isXngSource({ kind: "custom", host: kept.host, port: "" }));
+  const xng = changeSource ? isXngSource(choice) : keptXng;
   const mlatProblems = location.data?.mlat.problems ?? overview.relay.mlat_problems;
   // xng's Beast can't be used for MLAT: keep the switches as chosen (in case the
   // source changes back) but save without MLAT.
