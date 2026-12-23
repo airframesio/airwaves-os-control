@@ -24,6 +24,29 @@ export default function ManagedFleet({ fleet, refresh }: { fleet: FleetStatus; r
   }, [ticket]);
   if (!window.isSecureContext) return <p>Open this receiver over HTTPS to approve managed pairing.</p>;
   if (fleet.vpn && (!primary || !fleet.vpn.ready)) return null;
+  const Detector = (window as Window & {
+    BarcodeDetector?: new (options: { formats: string[] }) => {
+      detect: (image: ImageBitmap) => Promise<Array<{rawValue: string}>>;
+    };
+  }).BarcodeDetector;
+  async function readCode(file: File) {
+    if (!Detector) return;
+    try {
+      if (file.size > 8 * 1024 * 1024) throw new Error();
+      const image = await createImageBitmap(file, { resizeWidth: 960 });
+      try {
+        const matches = await new Detector({ formats: ["qr_code"] }).detect(image);
+        if (matches.length !== 1 || !/^[0-9a-f]{20}$/.test(matches[0].rawValue)) throw new Error();
+        setCode(matches[0].rawValue);
+        setMessage("Code read locally. Confirm that you trust the primary before joining.");
+      } finally {
+        image.close();
+      }
+    } catch {
+      setCode("");
+      setMessage("Could not read a Fleet code. Enter it manually.");
+    }
+  }
   async function submit() {
     if (action === "revoke" && !window.confirm("Remove this receiver from the VPN? It will need fresh enrollment to reconnect.")) return;
     setBusy(true);
@@ -48,6 +71,13 @@ export default function ManagedFleet({ fleet, refresh }: { fleet: FleetStatus; r
     {!fleet.vpn && <p>Connecting disables LAN polling and forwarding. You can choose which messages to share after pairing.</p>}
     {!primary && <label className="block">Code from the primary
       <Input autoComplete="off" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} placeholder="Five groups of four characters" />
+    </label>}
+    {!primary && Detector && <label className="block">Read a QR photo on this device
+      <Input type="file" accept="image/*" capture="environment" onChange={e => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) void readCode(file);
+      }} />
     </label>}
     {primary && fleet.vpn && <select aria-label="Fleet action" className="w-full rounded border bg-background p-2" value={node} onChange={e => {setNode(e.target.value); setTicket("");}}>
       <option value="">Invite a secondary</option>
