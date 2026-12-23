@@ -522,6 +522,16 @@ export default function Systems() {
               </Select>
             </div>
 
+            {vpn?.role === "secondary" && fwdConfig?.enabled && fwdConfig.persist_queue !== undefined && (
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-1" checked={fwdConfig.persist_queue} disabled={updateFwdConfig.isPending}
+                  onChange={e => updateFwdConfig.mutate({ ...fwdConfig, persist_queue: e.target.checked },
+                    { onError: err => toast({ title: "Recovery setting unchanged", description: String(err), variant: "destructive" }) })} />
+                <span>Save undelivered events on this receiver
+                  <span className="block text-muted-foreground">Every 30 seconds, save up to 1,000 events (8 MiB) in a local, unencrypted file. Restarts can repeat or lose recent events. Pausing or changing sharing clears the queue.</span>
+                </span>
+              </label>
+            )}
             {fwdConfig?.mode === "selective" && (
               <div className="space-y-2">
                 <Label htmlFor="decoder-ids">Decoder IDs to share, separated by commas</Label>

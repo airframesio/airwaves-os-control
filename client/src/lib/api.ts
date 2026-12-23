@@ -2030,6 +2030,7 @@ export interface DecodedMessage {
 }
 
 export interface ForwardingConfig {
+  persist_queue?: boolean;
   enabled: boolean;
   target_ip: string;
   target_port: number;
