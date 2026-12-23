@@ -126,7 +126,13 @@ export default function AisSetupDialog({
 
   // The source the feeder will use: the one being picked, else the one it has.
   const effective = changeSource ? choice : req ? initialChoice(req) : null;
-  const fromXng = isXngSource(effective) || (!changeSource && overview.relay.source?.app_id === "xng");
+  // Kept sources count by their host too, as the manager checks it: the
+  // sources answer may not be in yet, or may have failed.
+  const keptSource = overview.relay.source;
+  const fromXng =
+    isXngSource(effective) ||
+    (!changeSource &&
+      (keptSource?.app_id === "xng" || isXngSource(keptSource ? { kind: "custom", host: keptSource.host, port: "" } : null)));
   const problems = !ready
     ? readFailed
       ? ["Could not read the feeder's current settings."]
