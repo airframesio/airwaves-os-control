@@ -3,11 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import type { ReceiverStatus } from "@/lib/feedEvidence";
-import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
+import { useAdsbNetworks, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { appsApi, configApi, containersApi, feedRoutesApi, forwardingApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
 import { requestReveal } from "@/lib/revealNetwork";
-import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, telemetrySnapshot, type PlanNetwork } from "@/lib/feedPlan";
+import { catalogPlanSizeLimit, readFeedPlan, reviewCatalogPlan, reviewFeedPlan, stationSummary, telemetrySnapshot, type FeedPlan } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
   const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
@@ -145,19 +145,22 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
   onSelect: (ids: string[]) => void;
 }) {
   const [, setLocation] = useLocation();
-  const [ids, setIds] = useState<PlanNetwork[]>([]);
+  const [plan, setPlan] = useState<FeedPlan>();
   const [reading, setReading] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const rows = data ? reviewFeedPlan(ids, installed, data.routes, data.choices) : [];
+  const catalog = useAdsbNetworks(plan?.version === 2);
+  const rows = !data || !plan ? [] : plan.version === 1
+    ? reviewFeedPlan(plan.networks, installed, data.routes, data.choices)
+    : catalog.isSuccess ? reviewCatalogPlan(plan.networks, catalog.data.networks, data.routes) : [];
   const resumes = rows.flatMap(row => row.resume ? [row.resume.route.id] : []);
 
   async function load(file: File) {
-    setIds([]);
+    setPlan(undefined);
     setInvalid(false);
     setReading(true);
     try {
-      if (file.size > planSizeLimit) throw Error();
-      setIds(readFeedPlan(await file.text()));
+      if (file.size > catalogPlanSizeLimit) throw Error();
+      setPlan(readFeedPlan(await file.text()));
     } catch {
       setInvalid(true);
     } finally {
@@ -169,8 +172,8 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
     <details className="rounded-lg border p-3 text-sm space-y-3">
       <summary className="cursor-pointer font-medium">Import ADSB.world plan</summary>
       <p className="text-muted-foreground">
-        Choose adsb-world-airwaves.json to review Airplanes.live and Plane.Watch on this device.
-        The file stays in this tab. Sharing starts when you confirm Install or Apply changes.
+        Choose the Airwaves plan from ADSB.world to review networks on this device.
+        The file stays in this tab. Importing it cannot start or change a feed.
       </p>
       <input type="file" aria-label="Choose Airwaves plan" accept=".json,application/json"
         className="w-full file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5"
@@ -182,8 +185,14 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
         }} />
       {invalid && <p role="alert">Choose the separate Airwaves download from ADSB.world. The full station checklist cannot be imported.</p>}
       {locked && <p>Finish or cancel your pending changes before importing another plan.</p>}
-      {!!ids.length && data && (
+      {plan && data && (
         <div className="space-y-3">
+          {plan.version === 2 && catalog.isPending && <p role="status">Checking this station’s ADS-B catalog…</p>}
+          {plan.version === 2 && catalog.isError && (
+            <p role="alert">Could not load this station’s ADS-B catalog. Check the connection or update Airwaves OS.{" "}
+              <button className="underline" disabled={catalog.isFetching} onClick={() => void catalog.refetch()}>Retry</button>
+            </p>
+          )}
           <ul aria-live="polite" className="space-y-2">
             {rows.map(row => (
               <li key={row.id} className="space-y-1 break-words">
@@ -206,7 +215,7 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
           <div className="flex flex-wrap gap-2">
             {!!resumes.length && <Button size="sm" disabled={locked}
               onClick={() => onSelect(resumes)}>Select paused routes for review ({resumes.length})</Button>}
-            <Button size="sm" variant="outline" disabled={locked} onClick={() => setIds([])}>Clear plan</Button>
+            <Button size="sm" variant="outline" disabled={locked} onClick={() => setPlan(undefined)}>Clear plan</Button>
           </div>
         </div>
       )}

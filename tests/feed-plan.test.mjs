@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFeedPlan, reviewFeedPlan, planSizeLimit, stationSummary } from "../client/src/lib/feedPlan.ts";
+import { readFeedPlan, reviewFeedPlan, reviewCatalogPlan, planSizeLimit, catalogPlanSizeLimit, stationSummary } from "../client/src/lib/feedPlan.ts";
 import { applyChoices, choiceFor } from "../client/src/lib/feedRoutes.ts";
 
 const format = "adsb.world/airwaves/v1";
@@ -8,16 +8,61 @@ const ids = ["airplanes-live", "plane-watch"];
 const file = (networks, extra) => JSON.stringify({ format, networks, ...extra }, null, 2);
 
 test("only the bounded, ID-only ADSB.world export is accepted", () => {
-  assert.deepEqual(readFeedPlan(file(ids)), ids);
-  for (const id of ids) assert.deepEqual(readFeedPlan(file([id])), [id]);
+  assert.deepEqual(readFeedPlan(file(ids)), { version: 1, networks: ids });
+  for (const id of ids) assert.deepEqual(readFeedPlan(file([id])), { version: 1, networks: [id] });
   for (const text of [
     "", "null", "[]", file([]), file("plane-watch"), file([ids[0], ids[0]]),
     file(["airframes"]), file(["__proto__"]), file([["plane-watch"]]), file(["PLANE-WATCH"]),
-    file(ids, { format: "adsb.world/station/v1" }), file(ids, { format: "adsb.world/airwaves/v2" }),
+    file(ids, { format: "adsb.world/station/v1" }), file(ids, { format: "adsb.world/airwaves/v3" }),
+    file(["adsbexchange"]), file(["adsbexchange", ...ids]),
     file(ids, { key: "private" }), file(ids, { enabled: true }), file(ids, { url: "https://example.org" }),
     file(ids, { sources: ["radio"] }), file(ids, { mlat: false }), file(ids) + " ".repeat(planSizeLimit),
     file(ids).replace("{", '{"networks":["other"],'),
   ]) assert.throws(() => readFeedPlan(text));
+});
+
+const catalogFile = (networks, extra) => file(networks, { format: "adsb.world/airwaves/v2", ...extra });
+
+test("v2 only accepts bounded unique catalog IDs without extra data, escaped values or duplicate keys", () => {
+  const networks = Array.from({ length: 64 }, (_, i) => "test-network-" + i);
+  const max = catalogFile(networks).padEnd(catalogPlanSizeLimit);
+  assert.deepEqual(readFeedPlan(max), { version: 2, networks });
+  for (const text of [
+    max + " ", catalogFile([...networks, "extra"]), catalogFile([]), catalogFile([1]),
+    catalogFile([["x"]]), catalogFile(["x", "x"]), catalogFile(["x"], { url: "https://example.com" }),
+    catalogFile(["x"], { mlat: true }), catalogFile(["x"], { key: "private" }),
+    catalogFile(["x"]).replace("{", '{"networks":["other"],'),
+    catalogFile(["x"]).replace('"x"', '"\\u0078"'),
+    ...["", "a".repeat(65), "UPPER", "a--b", "a-", "-a", "a b", "../x", "a.b", "a#b", "á", "__proto__"]
+      .map(id => catalogFile([id])),
+  ]) assert.throws(() => readFeedPlan(text));
+});
+
+const relay = { id: "adsbexchange", feed: "relay", enabled: false, name: "ADS-B Exchange" };
+const dedicated = { id: "planefinder", feed: "app", app_id: "planefinder", enabled: true, name: "Plane Finder" };
+const output = { destination: "planefinder", adapter: "dedicated", data_class: "adsb", issues: [] };
+
+test("v2 resolves only unambiguous local catalog IDs and never stages changes, even for v1 clients", () => {
+  const plan = readFeedPlan(catalogFile(["adsbexchange", "planefinder", "plane-watch", "adsb-exchange", "adsb-networks", "new-id"]));
+  const client = { ...dedicated, id: "plane-watch", app_id: "plane-watch", name: "Plane.Watch" };
+  const rows = reviewCatalogPlan(plan.networks, [dedicated, client, relay], [output, { ...output, destination: "plane-watch" }]);
+  assert.deepEqual(rows.filter(r => r.setup).map(r => r.name), [relay.name, dedicated.name, client.name]);
+  assert.match(rows[0].detail, /ADS-B Networks Feeder/);
+  assert.match(rows[1].detail, /Already configured/);
+  assert.ok(rows.slice(3).every(r => /Unavailable/.test(r.detail)));
+  assert.ok(rows.every(r => !r.resume));
+});
+
+test("duplicate, inconsistent or manually routed destinations never offer another setup", () => {
+  for (const catalog of [[], [dedicated, dedicated], [{ ...dedicated, app_id: "other" }], [{ ...dedicated, feed: "unknown" }]]) {
+    assert.equal(reviewCatalogPlan([dedicated.id], catalog, [output])[0].setup, undefined);
+  }
+  for (const routes of [[output, output], [{ ...output, adapter: "native" }], [{ ...output, issues: ["loop"] }],
+    [{ ...output, data_class: "ais" }]]) {
+    assert.equal(reviewCatalogPlan([dedicated.id], [dedicated], routes)[0].setup, undefined);
+  }
+  const native = { ...output, destination: relay.id, adapter: "native", source_app: "ultrafeeder" };
+  assert.equal(reviewCatalogPlan([relay.id], [relay], [native])[0].setup, undefined);
 });
 
 const apps = new Set(ids);
@@ -61,7 +106,7 @@ test("a configured Ultrafeeder output avoids a duplicate installation", () => {
 });
 
 test("only the requested paused client goes through a fresh preview and revision on Apply", async () => {
-  const selections = reviewFeedPlan(readFeedPlan(file(["plane-watch"])), apps, [live, watch],
+  const selections = reviewFeedPlan(readFeedPlan(file(["plane-watch"])).networks, apps, [live, watch],
     [choiceFor(live, "exited"), choiceFor(watch, "exited")]);
   assert.equal(selections.length, 1);
   assert.match(selections[0].detail, /MLAT/);
