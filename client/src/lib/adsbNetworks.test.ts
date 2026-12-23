@@ -38,6 +38,32 @@ const net = (id: string, extra: Partial<AdsbNetwork> = {}): AdsbNetwork => ({
   ...extra,
 });
 
+test("first setup shares with nobody until the owner chooses a relay", () => {
+  const networks = [net("adsb-lol"), net("adsb-fi"), net("arksignal")];
+  const empty = relaySelection({});
+  assert.deepEqual(empty.networks, []);
+  assert.deepEqual(empty.mlat, []);
+  assert.deepEqual(selectionProblems(empty, networks), ["Pick at least one network."]);
+  assert.equal(relayEnv(empty).AIRWAVES_NETWORKS, "");
+  assert.deepEqual(relaySelection({}, net("flightaware", { feed: "app" })), empty);
+  const add = relaySelection({ AIRWAVES_MLAT_NETWORKS: "arksignal" }, networks[2]);
+  assert.equal(relayEnv(add).AIRWAVES_NETWORKS, "arksignal");
+  assert.equal(relayEnv(add).AIRWAVES_MLAT_NETWORKS, "");
+});
+
+test("adding one relay preserves saved destinations, MLAT, feeder IDs and name", () => {
+  const saved = {
+    AIRWAVES_NETWORKS: "adsb-fi",
+    AIRWAVES_MLAT_NETWORKS: "adsb-fi,arksignal",
+    AIRWAVES_FEEDER_IDS: "adsb-fi=identifier-one;arksignal=identifier-two",
+    MLAT_USER: "Roof",
+  };
+  assert.deepEqual(relaySelection(saved, net("adsb-fi")), relaySelection(saved));
+  assert.deepEqual(relayEnv(relaySelection(saved, net("arksignal"))), {
+    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi",
+  });
+});
+
 test("rates and percentages read like people write them", () => {
   assert.equal(formatRate(undefined), "—");
   assert.equal(formatRate(820), "820 B/s");
