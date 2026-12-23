@@ -267,7 +267,7 @@ export default function RelaySetupDialog({
                   />
                 </div>
                 <Badge variant="secondary">{sel.networks.length} chosen</Badge>
-                <Button variant="ghost" size="sm" onClick={() => set({ networks: [], mlat: [] })}>
+                <Button variant="ghost" size="sm" disabled={locked} onClick={() => set({ networks: [], mlat: [] })}>
                   Clear
                 </Button>
               </div>
@@ -278,6 +278,7 @@ export default function RelaySetupDialog({
                     network={n}
                     sel={sel}
                     mlatBlocked={xng}
+                    locked={locked}
                     onToggle={(on) =>
                       set({ networks: toggle(sel.networks, n.id, on), mlat: on ? sel.mlat : toggle(sel.mlat, n.id, false) })
                     }
@@ -396,6 +397,7 @@ function NetworkRow({
   network: n,
   sel,
   mlatBlocked,
+  locked,
   onToggle,
   onMlat,
   onId,
@@ -405,6 +407,8 @@ function NetworkRow({
   network: AdsbNetwork;
   sel: RelaySelection;
   mlatBlocked: boolean;
+  /** A save or a registration is on its way. */
+  locked: boolean;
   onToggle: (on: boolean) => void;
   onMlat: (on: boolean) => void;
   onId: (v: string) => void;
@@ -415,7 +419,7 @@ function NetworkRow({
   const id = `relay-${n.id}`;
   return (
     <div className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-start", on && "bg-primary/5")}>
-      <Checkbox id={id} checked={on} onCheckedChange={(v) => onToggle(v === true)} className="mt-0.5" />
+      <Checkbox id={id} checked={on} disabled={locked} onCheckedChange={(v) => onToggle(v === true)} className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <label htmlFor={id} className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{n.name}</span>
@@ -431,6 +435,7 @@ function NetworkRow({
           <RegisterStation
             network={n}
             port={savedStationPort(sel.ids[n.id], sel.ports[n.id])}
+            locked={locked}
             mlat={!!n.mlat && !mlatBlocked && sel.mlat.includes(n.id)}
             onStation={onStation}
             onPending={onRegistering}
@@ -465,7 +470,7 @@ function NetworkRow({
         <label className={cn("flex shrink-0 items-center gap-2 text-sm", (!on || mlatBlocked) && "opacity-50")}>
           <Switch
             checked={on && !mlatBlocked && sel.mlat.includes(n.id)}
-            disabled={!on || mlatBlocked}
+            disabled={locked || !on || mlatBlocked}
             onCheckedChange={onMlat}
           />
           MLAT
@@ -498,12 +503,14 @@ function RegisterStation({
   network: n,
   mlat,
   port,
+  locked,
   onStation,
   onPending,
 }: {
   network: AdsbNetwork;
   mlat: boolean;
   port?: string;
+  locked: boolean;
   onStation: (station: RegisteredStation, created: boolean) => void;
   /** Keeps the dialog open while a registration is on its way. */
   onPending: (pending: boolean) => void;
@@ -525,7 +532,7 @@ function RegisterStation({
   const ready = consent && (mode === "register" ? !!filled : !feederIdProblem(key));
 
   async function run() {
-    if (!ready || inFlight.current || n.id !== "aussieadsb") return;
+    if (locked || !ready || inFlight.current || n.id !== "aussieadsb") return;
     inFlight.current = true;
     setPending(true);
     onPending(true);
@@ -563,7 +570,7 @@ function RegisterStation({
         <p className="text-xs text-muted-foreground">
           Your station key stays hidden here. The feeder and status checks send it to AussieADSB over an unencrypted connection.
         </p>
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { setMode("key"); setReplacing(true); }}>
+        <Button variant="link" size="sm" className="h-auto p-0" disabled={locked} onClick={() => { setMode("key"); setReplacing(true); }}>
           Use another key
         </Button>
       </div>
@@ -578,7 +585,7 @@ function RegisterStation({
       <Input
         id={`${id}-${k}`}
         value={details[k]}
-        disabled={pending}
+        disabled={pending || locked}
         onChange={(e) => { setConsent(false); setDetails((d) => ({ ...d, [k]: e.target.value })); }}
         {...extra}
       />
@@ -624,7 +631,7 @@ function RegisterStation({
               type="password"
               maxLength={64}
               value={key}
-              disabled={pending}
+              disabled={pending || locked}
               autoComplete="off"
               spellCheck={false}
               placeholder="The key it gave you when you registered"
@@ -639,10 +646,10 @@ function RegisterStation({
         Lookup and status checks send your private key and Airwaves OS version. The feeder sends the key with your data.
       </p>
       <label className="flex items-start gap-2 text-sm">
-        <Checkbox checked={consent} disabled={pending} onCheckedChange={(v) => setConsent(v === true)} />
+        <Checkbox checked={consent} disabled={pending || locked} onCheckedChange={(v) => setConsent(v === true)} />
         I agree to send {mode === "register" ? "these registration details" : "my station key"} to AussieADSB over this connection.
       </label>
-      <Button size="sm" disabled={!ready || pending} onClick={() => void run()}>
+      <Button size="sm" disabled={!ready || pending || locked} onClick={() => void run()}>
         {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
         {mode === "register" ? "Register with AussieADSB" : "Look up the station"}
       </Button>
