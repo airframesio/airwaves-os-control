@@ -137,7 +137,11 @@ test("monitor export keeps shared IP and feeder evidence distinct and excludes i
   assert.equal(snap.feeds["plane-watch"].status,"unseen");
   assert.doesNotMatch(JSON.stringify(snap),/private|SECRET|host|address/);
   assert.deepEqual(telemetrySnapshot(summary,10,at-31000,at,ip,key).samples,[]);
-  for (const delta of [{checked_at:new Date(at-125000).toISOString()},{network_error:"fail"},{source:null},{state:"stopped"}]) {
+  const skew = { ...ip, checked_at:new Date(at+10000).toISOString() };
+  const bounded = telemetrySnapshot(summary,10,at,at,skew).feeds["airplanes-live"];
+  assert.equal(bounded.status, "connected");
+  assert.equal(bounded.checked, Math.floor(at/1000)-60);
+  for (const delta of [{checked_at:new Date(at+35000).toISOString()},{checked_at:new Date(at-125000).toISOString()},{network_error:"fail"},{source:null},{state:"stopped"}]) {
     assert.equal(telemetrySnapshot(summary,10,at,at,{...ip,...delta}).feeds["airplanes-live"].status,undefined);
   }
 });

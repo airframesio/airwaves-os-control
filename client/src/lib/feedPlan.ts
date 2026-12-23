@@ -88,9 +88,13 @@ export function telemetrySnapshot(summary: ReturnType<typeof stationSummary>,
   function evidence(id: PlanNetwork, info?: AirplanesLiveStatus | PlaneWatchStatus) {
     const state = fresh ? summary.feeds[id] : "unknown";
     const settings = { setting: state };
-    const checked = Math.floor(Date.parse(info?.checked_at ?? "") / 1000);
+    // The gateway and the exporting browser use independent clocks. Allow
+    // modest positive skew, but never move expiry into the future. If the
+    // gateway is ahead, age the observation by its full 60s cache lifetime.
+    const observed = Math.floor(Date.parse(info?.checked_at ?? "") / 1000);
+    const checked = observed > at ? Math.floor(started / 1000) - 60 : observed;
     if (state !== "enabled" || !info?.installed || info.state !== "running" || info.network_error ||
-        !info.network || !Number.isFinite(checked) || checked < at - 120 || checked > at ||
+        !info.network || !Number.isFinite(checked) || checked < at - 120 || observed > at + 30 ||
         info.source?.reachable !== true) return settings;
     if ("api_key_set" in info && !info.api_key_set) return settings;
     const scoped = "adsb" in info.network;
