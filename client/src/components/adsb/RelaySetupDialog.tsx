@@ -130,7 +130,11 @@ export default function RelaySetupDialog({
   // The source picked counts only when saving a new source; otherwise the
   // feeder keeps the one it runs with: the host in the settings just read,
   // else what the device's source list or the last sample says it uses.
-  const savedHost = configLoaded && req ? recordedEnv(config.data?.apps, RELAY_APP)[req.host_key]?.trim() : undefined;
+  // The host key is the catalog's (BEASTHOST), so a source list from an
+  // earlier opening, or none yet, doesn't change which saved value is read.
+  const savedHost = configLoaded
+    ? recordedEnv(config.data?.apps, RELAY_APP)[req?.host_key ?? "BEASTHOST"]?.trim()
+    : undefined;
   const kept: { host?: string; app_id?: string } | undefined = savedHost
     ? { host: savedHost }
     : (req?.current ?? overview.relay.source ?? undefined);
