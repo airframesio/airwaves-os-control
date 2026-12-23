@@ -69,6 +69,15 @@ export function AdsbNetworksPanel() {
         />
       ) : (
         <>
+          {!demo && query.isRefetchError && (
+            <LiveDataErrorNotice
+              message="Could not refresh the ADS-B networks. Showing the last status read."
+              onRetry={() => {
+                void refetch();
+                void query.refetch();
+              }}
+            />
+          )}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatTile icon={Share2} label="Networks fed" value={s.fed} unit={s.of} hint="Each one gets its own copy" />
             <StatTile

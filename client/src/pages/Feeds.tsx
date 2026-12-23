@@ -5,7 +5,7 @@ import { Activity, ArrowRight, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader, StatTile } from "@/components/PageHeader";
 import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice } from "@/components/DataStates";
@@ -65,8 +65,12 @@ export default function Feeds() {
           </Button>
         }
       />
-      <div className="-mx-1 overflow-x-auto px-1">
-        <Tabs value={tab.id} onValueChange={(id) => setLocation(FEED_TABS.find((t) => t.id === id)?.path ?? "/feeds")}>
+      <Tabs
+        value={tab.id}
+        onValueChange={(id) => setLocation(FEED_TABS.find((t) => t.id === id)?.path ?? "/feeds")}
+        className="space-y-6"
+      >
+        <div className="-mx-1 overflow-x-auto px-1">
           <TabsList>
             {FEED_TABS.map((t) => (
               <TabsTrigger key={t.id} value={t.id}>
@@ -74,9 +78,11 @@ export default function Feeds() {
               </TabsTrigger>
             ))}
           </TabsList>
-        </Tabs>
-      </div>
-      <Panel />
+        </div>
+        <TabsContent value={tab.id} className="mt-0">
+          <Panel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -240,6 +246,12 @@ function AdsbSummary({ demo }: { demo: boolean }) {
   return (
     <section className="space-y-3" data-testid="adsb-summary">
       {header}
+      {!demo && query.isRefetchError && (
+        <LiveDataErrorNotice
+          message="Could not refresh the ADS-B networks. This is the last status read."
+          onRetry={() => void query.refetch()}
+        />
+      )}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span>
