@@ -97,6 +97,11 @@ export default function RelaySetupDialog({
     () => overview.networks.filter((n) => n.feed === "relay").sort((a, b) => a.name.localeCompare(b.name)),
     [overview.networks],
   );
+  // Networks that register the station: their keys are secret settings.
+  const registered = useMemo(
+    () => relayNetworks.filter((n) => n.feeder_id === "registered").map((n) => n.id),
+    [relayNetworks],
+  );
 
   const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, ports: {}, name: "" });
   const [choice, setChoice] = useState<SourceChoice | null>(null);
@@ -148,7 +153,7 @@ export default function RelaySetupDialog({
     }
     if (ready || !configLoaded) return;
     const env = recordedEnv(config.data?.apps, RELAY_APP);
-    setSel(relaySelection(env, relayNetworks.find((n) => n.id === preselect)));
+    setSel(relaySelection(env, registered, relayNetworks.find((n) => n.id === preselect)));
     setSavedHost(env[req?.host_key ?? "BEASTHOST"]?.trim() ?? "");
     setChoice(null);
     setChangeSource(!installed);
@@ -205,7 +210,7 @@ export default function RelaySetupDialog({
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
-      ...relayEnv(effective),
+      ...relayEnv(effective, registered),
     };
     try {
       if (installed) await update.mutateAsync({ appId: RELAY_APP, env });
@@ -556,7 +561,7 @@ function RegisterStation({
       <div className="mt-3 max-w-md space-y-1.5 rounded-lg border bg-background/60 p-3 text-sm">
         <p>Station key configured for port {port}.</p>
         <p className="text-xs text-muted-foreground">
-          The feeder and status checks send your key to AussieADSB over an unencrypted connection.
+          Your station key stays hidden here. The feeder and status checks send it to AussieADSB over an unencrypted connection.
         </p>
         <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { setMode("key"); setReplacing(true); }}>
           Use another key
