@@ -152,8 +152,10 @@ export default function NetworkCard({
   };
   return (
     <Card
+      id={"setup-" + n.id}
+      tabIndex={-1}
       className={cn(
-        "flex h-full flex-col gap-4 p-5 transition-colors",
+        "flex h-full scroll-mt-20 flex-col gap-4 p-5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
         n.enabled ? "border-border" : "border-border/50 bg-card/60",
       )}
       data-testid={`network-${n.id}`}

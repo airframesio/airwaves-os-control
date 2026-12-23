@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import FeedPicker from "@/components/FeedPicker";
 import { Link, useLocation } from "wouter";
 import { Activity, ArrowRight, Radio } from "lucide-react";
@@ -102,6 +102,16 @@ function FeedsOverview() {
   const remove = useDeleteFeed();
   const demo = demoModeEnabled && resolved && !available;
   const installed = new Set(containers.data?.map((c) => c.name.replaceAll("_", "-").replace(/^\/?airwaves-/, "")));
+  // FeedPicker's route list is not a query. Reload it when the installed apps
+  // change, as after a receiver install from the ADS-B tab.
+  const installedKey = containers.data ? Array.from(installed).sort().join(",") : null;
+  const seenKey = useRef<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (installedKey === null) return;
+    if (seenKey.current !== null && seenKey.current !== installedKey) setRevision((n) => n + 1);
+    seenKey.current = installedKey;
+  }, [installedKey]);
   const ready = available && !containers.isPaused && !containers.isError && !!containers.data;
   const planeWatch = usePlaneWatchStatus(ready && installed.has("plane-watch"));
   const airplanes = useAirplanesLiveStatus(ready && installed.has("airplanes-live"));
@@ -138,7 +148,7 @@ function FeedsOverview() {
               />
             </div>
           )}
-          {!demo && <FeedPicker receivers={{
+          {!demo && <FeedPicker revision={revision} installed={installed} receivers={{
             "plane-watch": planeWatch.isSuccess && !planeWatch.failureCount ? planeWatch.data : undefined,
             "airplanes-live": airplanes.isSuccess && !airplanes.failureCount ? airplanes.data : undefined,
           }} />}
