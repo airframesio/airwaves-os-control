@@ -95,6 +95,27 @@ test("an optional site feeder ID is checked only when filled in", () => {
   assert.equal(relayEnv({ ...sel, ids: { flightdeck: " fd-7Q2K9X4M " } })[IDS_KEY], "flightdeck=fd-7Q2K9X4M");
 });
 
+test("registered receiver UUIDs are required and persistent, optional UUIDs can be generated", () => {
+  const networks = [
+    net("skytrack", { feeder_id: "from_site", feeder_id_format: "uuid" }),
+    net("yonder", { feeder_id: "from_site", feeder_id_format: "uuid" }),
+    net("arksignal", { feeder_id: "site_optional", feeder_id_format: "uuid" }),
+  ];
+  const sel = { networks: networks.map((n) => n.id), mlat: [], ids: {} as Record<string, string>, name: "" };
+  assert.deepEqual(selectionProblems(sel, networks), [
+    "SKYTRACK: Paste your registered receiver UUID.",
+    "YONDER: Paste your registered receiver UUID.",
+  ]);
+  sel.ids.skytrack = "83bdb608-a862-4502-b2c1-c573a5b7baf1";
+  sel.ids.yonder = "C6C6FD89-BAFB-43B7-9DBB-C5A688BDFAEC";
+  assert.deepEqual(selectionProblems(sel, networks), []);
+  assert.deepEqual(relaySelection(relayEnv(sel)), sel);
+  for (const id of ["not-a-uuid", "00000000-0000-0000-0000-000000000000", "a".repeat(32)]) {
+    sel.ids.arksignal = id;
+    assert.match(selectionProblems(sel, networks)[0], /ARKSIGNAL: Use a valid receiver UUID/);
+  }
+});
+
 test("filters put fed networks first", () => {
   const list = [net("b"), net("a", { enabled: true }), net("c", { account: "required", feed: "app" })];
   assert.deepEqual(filterNetworks(list, "all").map((n) => n.id), ["a", "b", "c"]);

@@ -73,8 +73,14 @@ export function parseFeederIds(raw: string | undefined): Record<string, string> 
 const FEEDER_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 /** Why a feeder ID a network handed out won't be accepted, or null. */
-export function feederIdProblem(raw: string): string | null {
+export function feederIdProblem(raw: string, format?: string): string | null {
   const id = raw.trim();
+  if (format === "uuid") {
+    if (!id) return "Paste your registered receiver UUID.";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+        id === "00000000-0000-0000-0000-000000000000") return "Use a valid receiver UUID (8-4-4-4-12).";
+    return null;
+  }
   if (!id) return "Paste the feeder ID the network gave you.";
   if (!FEEDER_ID_RE.test(id)) return "Feeder IDs are 8 to 64 letters, digits and dashes.";
   return null;
@@ -110,7 +116,7 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
     else if (n.feed !== "relay") problems.push(`${n.name} has its own app. Set it up from its card.`);
     else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
       // An optional ID left empty is made by the manager.
-      const p = feederIdProblem(sel.ids[id] ?? "");
+      const p = feederIdProblem(sel.ids[id] ?? "", n.feeder_id_format);
       if (p) problems.push(`${n.name}: ${p}`);
     }
   }

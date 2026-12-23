@@ -19,7 +19,7 @@ function history(seed: number, up: number, bps: number) {
 
 type Base = Omit<AdsbNetwork, "enabled" | "app_installed" | "status" | "status_text" | "mlat_enabled" | "details" | "identity" | "links" | "history" | "problems">;
 
-// Registry entries as the manager serves them (a few of the 38).
+// Registry entries as the manager serves them (a sample).
 const registry: Base[] = [
   {
     "id": "adsb-lol",
