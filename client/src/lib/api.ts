@@ -1354,6 +1354,86 @@ export interface AdsbNetworksOverview {
   networks: AdsbNetwork[];
 }
 
+/** Where an AIS network's copy goes (registry entry; templates not filled in). */
+export interface AisOutput {
+  /** "udp": NMEA to host:port. "http": upload. "hub": AIS-catcher's community hub. */
+  type: "udp" | "http" | "hub" | string;
+  host?: string;
+  port?: number;
+  url?: string;
+  id?: string;
+  userpwd?: string;
+  protocol?: string;
+  interval?: number;
+  gzip: boolean;
+}
+
+/** A setting a network needs: the port it hands out, a station name, a key. */
+export interface AisField {
+  name: "port" | "host" | "key" | "station" | "callsign" | string;
+  label: string;
+  required: boolean;
+  help: string;
+}
+
+/** One ship tracking network and its state on this device (GET /ais-networks). */
+export interface AisNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  output: AisOutput;
+  fields: AisField[];
+  operator: "community" | "nonprofit" | "commercial" | string;
+  account: "none" | "optional" | "required" | string;
+  region: string;
+  /** Link templates; `links` holds them filled in for this device. */
+  stats_url?: string;
+  signup_url?: string;
+  privacy_url?: string;
+  data_use: string;
+  setup_note?: string;
+  enabled: boolean;
+  /** The AIS Networks Feeder is installed. */
+  app_installed: boolean;
+  state?: string;
+  status: "off" | "stopped" | "starting" | "connected" | "disconnected" | "sending" | "waiting" | "unknown";
+  status_text: string;
+  /** "xng": Airframes gets this device's AIS from xng directly. */
+  fed_by?: string;
+  sent_bytes_per_s?: number;
+  messages_per_min?: number;
+  /** Fields with a value. Secret values are never sent back. */
+  saved: { name: string; value?: string; secret: boolean }[];
+  details: NetworkFact[];
+  identity: NetworkFact[];
+  links: { label: string; url: string }[];
+  uptime_24h?: number;
+  history: { start: string; uptime: number | null; sent_bytes_per_s: number | null }[];
+  problems: string[];
+}
+
+export interface AisNetworksOverview {
+  sampled_at?: string;
+  totals: {
+    available: number;
+    enabled: number;
+    connected: number;
+    sent_bytes_per_s?: number;
+  };
+  relay: {
+    installed: boolean;
+    state?: string;
+    source?: { host: string; port: number; app_id?: string; reachable: boolean };
+    messages_per_min?: number;
+    vessels?: number;
+    sent_bytes_per_s?: number;
+    networks: string[];
+    problems: string[];
+  };
+  networks: AisNetwork[];
+}
+
 /** One radiosonde_auto_rx telemetry frame (GET /apps/radiosonde-auto-rx/status). */
 export interface AutoRxFrame {
   id: string;
@@ -1513,6 +1593,11 @@ export const appsApi = {
 /** Every ADS-B network, with what this device sends to each. */
 export const adsbNetworksApi = {
   overview: () => apiFetch<AdsbNetworksOverview>("/adsb-networks", { cache: "no-store" }),
+};
+
+/** Every ship tracking network, with what this device sends to each. */
+export const aisNetworksApi = {
+  overview: () => apiFetch<AisNetworksOverview>("/ais-networks", { cache: "no-store" }),
 };
 
 // ---------- Airframes account (device sign-in) ----------

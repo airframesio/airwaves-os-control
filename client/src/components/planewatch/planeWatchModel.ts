@@ -44,13 +44,13 @@ export function sourceProblem(req: AppSources | undefined, choice: SourceChoice 
   return null;
 }
 
-/** "Beast port" or "SBS port". */
+/** "Beast port", "SBS port" or "NMEA port". */
 export function sourcePortLabel(req: Pick<AppSources, "kind">): string {
-  return req.kind === "sbs" ? "SBS port" : "Beast port";
+  return req.kind === "sbs" ? "SBS port" : req.kind === "nmea" ? "NMEA port" : "Beast port";
 }
 
 export function defaultSourcePort(req: Pick<AppSources, "kind">): string {
-  return req.kind === "sbs" ? "30003" : "30005";
+  return req.kind === "sbs" ? "30003" : req.kind === "nmea" ? "10110" : "30005";
 }
 
 /** What the installed app uses now, as a choice; else the best ready app. */
@@ -81,7 +81,8 @@ export function sourceEnv(req: AppSources, choice: SourceChoice): Record<string,
 
 export function describeChoice(req: AppSources | undefined, choice: SourceChoice | null): string {
   if (!choice) return "Not chosen";
-  if (choice.kind === "custom") return `${choice.host.trim()}:${choice.port.trim() || "30005"}`;
+  if (choice.kind === "custom")
+    return `${choice.host.trim()}:${choice.port.trim() || (req ? defaultSourcePort(req) : "30005")}`;
   const c = candidateFor(req, choice);
   return c ? `${c.name} (${c.host}:${c.port})` : choice.appId;
 }

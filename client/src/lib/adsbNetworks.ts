@@ -9,7 +9,10 @@ export const NAME_KEY = "MLAT_USER";
 
 export type Tone = "good" | "warn" | "bad" | "off" | "busy";
 
-export function statusTone(status: AdsbNetwork["status"]): Tone {
+/** Every status a network card shows. AIS adds "waiting": no ships heard, so nothing to send. */
+export type FeedStatus = AdsbNetwork["status"] | "waiting";
+
+export function statusTone(status: FeedStatus): Tone {
   switch (status) {
     case "connected":
     case "sending":
@@ -20,6 +23,7 @@ export function statusTone(status: AdsbNetwork["status"]): Tone {
     case "stopped":
       return "bad";
     case "unknown":
+    case "waiting":
       return "warn";
     default:
       return "off";

@@ -75,6 +75,7 @@ const FIXED_NAV_PATHS = new Set([
   "/feeds",
   "/adsb-networks",
   "/feeds/adsb",
+  "/feeds/ais",
   "/account",
   "/setup",
   "/devices",

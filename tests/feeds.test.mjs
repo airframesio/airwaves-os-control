@@ -37,6 +37,19 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
           },
         ],
         [
+          ["ais-networks"],
+          {
+            sampled_at: "2026-12-23T12:00:00Z",
+            totals: { available: 21, enabled: 1, connected: 1, sent_bytes_per_s: 600 },
+            relay: { installed: true, vessels: 148, networks: ["hub"], problems: [] },
+            networks: [
+              { id: "hub", name: "aiscatcher.org", enabled: true, status: "connected", status_text: "Connected", history: [] },
+              { id: "airframes", name: "Airframes", enabled: false, fed_by: "xng", status: "off", status_text: "Fed by xng", history: [] },
+              { id: "aishub", name: "AISHub", enabled: false, status: "off", status_text: "Not fed", history: [] },
+            ],
+          },
+        ],
+        [
           ["containers"],
           ["xng", "plane-watch", "airplanes-live"].map((id) => ({
             name: "airwaves-" + id,
@@ -94,6 +107,11 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
         assert.match(body, /2\s+fed of 3\s+1\s+connected/);
         assert.match(body, /lol\s+Connected/);
         assert.doesNotMatch(body, /opensky/);
+        assert.match(body, /AIS networks\s+All AIS networks/);
+        assert.match(body, /1\s+fed of 21\s+1\s+working\s+148\s+ships/);
+        assert.match(body, /aiscatcher\.org\s+Connected/);
+        assert.match(body, /Airframes\s+Fed by xng/);
+        assert.doesNotMatch(body, /AISHub/);
         assert.equal(body.match(/Needs review/g)?.length, 2);
         assert.equal(body.match(/Saved only/g)?.length, 2);
         assert.match(body, mode === "unsupported" ? /Gateway status unavailable/ : /Refused/);

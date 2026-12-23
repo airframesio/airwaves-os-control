@@ -17,6 +17,8 @@ import {
   adsbNetworksApi,
   datalinkNetworksApi,
   type AdsbNetworksOverview,
+  aisNetworksApi,
+  type AisNetworksOverview,
   type DatalinkNetworksOverview,
   feedsApi,
   trackingApi,
@@ -449,6 +451,17 @@ export function useAdsbNetworks(enabled = true) {
   return useQuery<AdsbNetworksOverview>({
     queryKey: ["adsb-networks"],
     queryFn: adsbNetworksApi.overview,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+/** Every ship tracking network and what this device sends to each (sampled each minute). */
+export function useAisNetworks(enabled = true) {
+  return useQuery<AisNetworksOverview>({
+    queryKey: ["ais-networks"],
+    queryFn: aisNetworksApi.overview,
     enabled,
     refetchInterval: 30_000,
     retry: 1,
