@@ -30,6 +30,7 @@ import { demoAdsbNetworks } from "@/lib/adsbNetworksDemo";
 import { summary } from "@/lib/adsbNetworks";
 import { demoAisNetworks } from "@/lib/aisNetworksDemo";
 import { summary as aisSummary } from "@/lib/aisNetworks";
+import { isNotFound } from "@/lib/api";
 import { decodedRate, reviewSavedRoutes, savedEndpoint } from "@/lib/feedEvidence";
 
 /**
@@ -208,22 +209,37 @@ function AdsbSummary({ demo }: { demo: boolean }) {
   const { available } = useApiStatusState();
   const query = useAdsbNetworks(available && !demo);
   const data = demo ? demoAdsbNetworks : query.data;
-  // An older manager has no network list; the tab itself says so.
-  if (!data) return null;
+  const fed = data?.networks.filter((n) => n.enabled) ?? [];
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold">ADS-B networks</h2>
+      <Button asChild variant="outline" size="sm">
+        <Link href="/feeds/adsb">
+          {data && !fed.length ? "Pick networks" : "All ADS-B networks"}
+          <ArrowRight className="ml-1 h-4 w-4" />
+        </Link>
+      </Button>
+    </div>
+  );
+  if (!data) {
+    // Still loading, or an older manager with no network list (the tab says
+    // so): nothing to show. Any other failure is said here.
+    if (!query.isError || isNotFound(query.error)) return null;
+    return (
+      <section className="space-y-3" data-testid="adsb-summary">
+        {header}
+        <LiveDataErrorNotice
+          message="Could not read the ADS-B networks. Their status is unknown."
+          onRetry={() => void query.refetch()}
+        />
+      </section>
+    );
+  }
   const s = summary(data);
-  const fed = data.networks.filter((n) => n.enabled);
   const shown = fed.slice(0, 12);
   return (
     <section className="space-y-3" data-testid="adsb-summary">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">ADS-B networks</h2>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/feeds/adsb">
-            {fed.length ? "All ADS-B networks" : "Pick networks"}
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      </div>
+      {header}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span>
@@ -271,22 +287,37 @@ function AisSummary({ demo }: { demo: boolean }) {
   const { available } = useApiStatusState();
   const query = useAisNetworks(available && !demo);
   const data = demo ? demoAisNetworks : query.data;
-  // An older manager has no AIS network list; the tab itself says so.
-  if (!data) return null;
+  const fed = data?.networks.filter((n) => n.enabled || n.fed_by) ?? [];
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-semibold">AIS networks</h2>
+      <Button asChild variant="outline" size="sm">
+        <Link href="/feeds/ais">
+          {data && !fed.length ? "Pick networks" : "All AIS networks"}
+          <ArrowRight className="ml-1 h-4 w-4" />
+        </Link>
+      </Button>
+    </div>
+  );
+  if (!data) {
+    // Still loading, or an older manager with no AIS network list (the tab
+    // says so): nothing to show. Any other failure is said here.
+    if (!query.isError || isNotFound(query.error)) return null;
+    return (
+      <section className="space-y-3" data-testid="ais-summary">
+        {header}
+        <LiveDataErrorNotice
+          message="Could not read the AIS networks. Their status is unknown."
+          onRetry={() => void query.refetch()}
+        />
+      </section>
+    );
+  }
   const s = aisSummary(data);
-  const fed = data.networks.filter((n) => n.enabled || n.fed_by);
   const shown = fed.slice(0, 12);
   return (
     <section className="space-y-3" data-testid="ais-summary">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">AIS networks</h2>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/feeds/ais">
-            {fed.length ? "All AIS networks" : "Pick networks"}
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      </div>
+      {header}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span>

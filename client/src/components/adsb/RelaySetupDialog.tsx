@@ -79,8 +79,16 @@ export default function RelaySetupDialog({
   // Start from what the feeder runs with now, once per opening. Wait for the
   // saved settings: starting from an empty list would save over the networks
   // an installed feeder already feeds.
-  const configLoaded = config.isSuccess;
-  const configFailed = config.isError;
+  // A failed refresh keeps the last settings read, which are still good to
+  // start from; only no settings at all blocks the dialog.
+  const configLoaded = config.data !== undefined;
+  const configFailed = config.isError && !configLoaded;
+  // The settings query outlives the dialog, so ask again on each opening
+  // after a failure instead of showing the old error.
+  useEffect(() => {
+    if (open && config.isError) void config.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (!open) {
       setReady(false);
@@ -119,7 +127,7 @@ export default function RelaySetupDialog({
   const wantsMlat = effective.mlat.length > 0;
   const problems = !ready
     ? installed && configFailed
-      ? ["Could not read the feeder's current settings. Close this and try again."]
+      ? ["Could not read the feeder's current settings."]
       : []
     : [
         ...selectionProblems(effective, overview.networks),
@@ -171,7 +179,11 @@ export default function RelaySetupDialog({
 
         {!ready ? (
           <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-            {installed && configFailed ? null : (
+            {installed && configFailed && !config.isFetching ? (
+              <Button variant="outline" size="sm" onClick={() => void config.refetch()}>
+                Try again
+              </Button>
+            ) : (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" /> Reading the feeder's settings…
               </>
