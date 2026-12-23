@@ -27,8 +27,17 @@ import {
   ChevronRight,
   Settings,
   SlidersHorizontal,
+  Network,
 } from "lucide-react";
-import { useSdrDevices } from "@/hooks/useAirwavesApi";
+import { useAppSources, useSdrDevices } from "@/hooks/useAirwavesApi";
+import { SourcePicker } from "@/components/planewatch/PlaneWatchParts";
+import {
+  describeChoice,
+  initialChoice,
+  sourceEnv,
+  sourceProblem,
+  type SourceChoice,
+} from "@/components/planewatch/planeWatchModel";
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import ReceiverInstallWizard from "@/components/planewatch/ReceiverInstallWizard";
 import AutoRxInstallWizard from "@/components/autorx/AutoRxInstallWizard";
@@ -135,10 +144,25 @@ function GenericInstallWizard({
   installing,
   onConfirm,
 }: WizardProps) {
-  const fields: ConfigField[] = app?.config_fields ?? [];
+  // Apps that take data from another app (an ADS-B feeder's Beast source)
+  // pick it on a step of its own; its host and port fields are filled from it.
+  const requires = app?.requires ?? [];
+  const sources = useAppSources(app?.id, open && requires.length > 0);
+  const sourceKeys = new Set(requires.flatMap((r) => [r.host_key, r.port_key ?? ""]).filter(Boolean));
+  const fields: ConfigField[] = (app?.config_fields ?? []).filter((f) => !sourceKeys.has(f.key));
   const sdrFields = fields.filter((f) => f.kind === "sdr");
   const configFields = fields.filter((f) => f.kind !== "sdr");
   const { data: sdrDevices } = useSdrDevices();
+  const [choices, setChoices] = useState<Record<string, SourceChoice | null>>({});
+  const choiceFor = (hostKey: string) => {
+    const req = sources.data?.find((r) => r.host_key === hostKey);
+    return hostKey in choices ? choices[hostKey] : initialChoice(req);
+  };
+  const sourceProblems = requires.length
+    ? sources.data
+      ? sources.data.map((r) => sourceProblem(r, choiceFor(r.host_key))).filter((p): p is string => !!p)
+      : [sources.isError ? "Could not read this app's sources. Install it from Feeds or try again." : "Checking sources on this device…"]
+    : [];
 
   // Form state keyed by field key; initialized from field defaults.
   const initial = useMemo(() => {
@@ -159,6 +183,7 @@ function GenericInstallWizard({
     setValues(initial);
     setImageTag(app?.version ?? "latest");
     setStepIndex(0);
+    setChoices({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app?.id]);
 
@@ -170,6 +195,8 @@ function GenericInstallWizard({
 
   const steps = useMemo(() => {
     const base = [{ id: "basics", label: "Basics", icon: Settings }];
+    if (requires.length > 0)
+      base.push({ id: "source", label: "Source", icon: Network });
     if (app?.requires_sdr || sdrFields.length > 0)
       base.push({ id: "sdr", label: "SDR", icon: Radio });
     if (configFields.length > 0)
@@ -178,6 +205,7 @@ function GenericInstallWizard({
     return base;
   }, [
     app?.requires_sdr,
+    requires.length,
     sdrFields.length,
     configFields.length,
   ]);
@@ -186,7 +214,9 @@ function GenericInstallWizard({
     steps[Math.min(stepIndex, steps.length - 1)]?.id ?? "basics";
   const isLastStep = stepIndex >= steps.length - 1;
   const requiredMissing =
-    activeStep === "sdr"
+    activeStep === "source"
+      ? sourceProblems.length > 0
+      : activeStep === "sdr"
       ? sdrFields.some(
           (f) => f.required && !hasRequiredValue(f, values[f.key] ?? ""),
         )
@@ -204,6 +234,10 @@ function GenericInstallWizard({
       if (v) env[f.key] = v;
       const sdrId = (values[sdrIdEnvKey(f.key)] ?? "").trim();
       if (v && sdrId) env[sdrIdEnvKey(f.key)] = sdrId;
+    }
+    for (const req of sources.data ?? []) {
+      const choice = choiceFor(req.host_key);
+      if (choice) Object.assign(env, sourceEnv(req, choice));
     }
     onConfirm(env, (imageTag ?? "").trim());
   };
@@ -358,6 +392,31 @@ function GenericInstallWizard({
             </div>
           )}
 
+          {activeStep === "source" && (
+            <div className="space-y-6">
+              {(sources.data ?? []).map((req) => (
+                <div key={req.host_key} className="space-y-3">
+                  <div>
+                    <h3 className="font-semibold">{req.label}</h3>
+                    {req.description && (
+                      <p className="mt-1 text-sm text-muted-foreground">{req.description}</p>
+                    )}
+                  </div>
+                  <SourcePicker
+                    req={req}
+                    choice={choiceFor(req.host_key)}
+                    onChange={(c) => setChoices((p) => ({ ...p, [req.host_key]: c }))}
+                  />
+                </div>
+              ))}
+              {sourceProblems.length > 0 && (
+                <p className="flex items-center gap-1.5 text-sm text-amber-600">
+                  <AlertTriangle className="h-4 w-4" /> {sourceProblems[0]}
+                </p>
+              )}
+            </div>
+          )}
+
           {activeStep === "settings" && (
             <div className="space-y-4">
               <div>
@@ -392,6 +451,13 @@ function GenericInstallWizard({
                     label="Container"
                     value={app ? `airwaves-${app.id}` : ""}
                   />
+                  {(sources.data ?? []).map((req) => (
+                    <SummaryRow
+                      key={req.host_key}
+                      label={req.label}
+                      value={describeChoice(req, choiceFor(req.host_key))}
+                    />
+                  ))}
                   {fields
                     .filter((f) => values[f.key])
                     .map((f) => (
@@ -443,7 +509,7 @@ function GenericInstallWizard({
               <Button
                 onClick={submit}
                 disabled={
-                  installing || missingRequired.length > 0
+                  installing || missingRequired.length > 0 || sourceProblems.length > 0
                 }
               >
                 {installing ? (

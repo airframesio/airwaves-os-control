@@ -149,7 +149,19 @@ export default function Feeds() {
             )}
           </section>
           <section className="space-y-3">
-            <h2 className="text-lg font-semibold">ADS-B networks</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">ADS-B networks</h2>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/adsb-networks">
+                  All ADS-B networks
+                  <ArrowUpRight className="ml-1 h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Connection, MLAT and uptime for every network you feed, and setup for the rest, are on the ADS-B
+              networks page.
+            </p>
             <div className="grid gap-3 md:grid-cols-2">
               {installed.has("plane-watch") && !demo ? (
                 <ReceiverCard title="Plane.Watch" href="/plane-watch" query={planeWatch} />

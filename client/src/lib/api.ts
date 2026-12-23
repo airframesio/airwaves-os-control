@@ -1215,6 +1215,92 @@ export interface PlaneWatchStatus {
   mlat_problems: string[];
 }
 
+/** A label and value shown on an ADS-B network card. */
+export interface NetworkFact {
+  label: string;
+  value: string;
+}
+
+/** One ADS-B network and its state on this device (GET /adsb-networks). */
+export interface AdsbNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  /** "relay": fed by the ADS-B Networks Feeder. "app": has its own app. */
+  feed: "relay" | "app";
+  app_id?: string;
+  beast?: { host: string; port: number } | null;
+  mlat?: { host: string; port: number } | null;
+  operator: "community" | "nonprofit" | "commercial" | string;
+  account: "none" | "optional" | "required" | string;
+  feeder_id?: string;
+  region: string;
+  /** Link templates; `links` holds them filled in for this device. */
+  check_url?: string;
+  stats_url?: string;
+  claim_url?: string;
+  signup_url?: string;
+  privacy_url?: string;
+  data_use: string;
+  claim_note?: string;
+  network_status?: string;
+  client_status?: string;
+  enabled: boolean;
+  app_installed: boolean;
+  state?: string;
+  status: "off" | "stopped" | "starting" | "connected" | "disconnected" | "sending" | "unknown";
+  status_text: string;
+  connected_for_s?: number;
+  mlat_enabled: boolean;
+  /** MLAT as mlat-client or the network reports it. */
+  mlat_state?: AdsbMlatState;
+  sent_bytes_per_s?: number;
+  details: NetworkFact[];
+  identity: NetworkFact[];
+  links: { label: string; url: string }[];
+  network_check?: { feed?: boolean; mlat?: boolean; checked_at: string; error?: string };
+  uptime_24h?: number;
+  history: { start: string; uptime: number | null; sent_bytes_per_s: number | null }[];
+  problems: string[];
+}
+
+/** A network's MLAT state (the network's `mlat` is the server address). */
+export interface AdsbMlatState {
+  connected: boolean;
+  peers?: number;
+  sync_percent?: number;
+  bad_sync_percent?: number;
+  outlier_percent?: number;
+  message?: string;
+  updated_at?: string;
+}
+
+export interface AdsbNetworksOverview {
+  sampled_at?: string;
+  totals: {
+    available: number;
+    enabled: number;
+    connected: number;
+    mlat_in_sync: number;
+    sent_bytes_per_s?: number;
+  };
+  relay: {
+    installed: boolean;
+    state?: string;
+    source?: { host: string; port: number; app_id?: string; reachable: boolean };
+    sent_bytes_per_s?: number;
+    messages_per_s?: number;
+    aircraft?: number;
+    aircraft_with_position?: number;
+    feeder_name?: string;
+    networks: string[];
+    mlat_networks: string[];
+    mlat_problems: string[];
+  };
+  networks: AdsbNetwork[];
+}
+
 /** One radiosonde_auto_rx telemetry frame (GET /apps/radiosonde-auto-rx/status). */
 export interface AutoRxFrame {
   id: string;
@@ -1369,6 +1455,11 @@ export const appsApi = {
     apiFetch<{ status: string }>(`/apps/${encodeURIComponent(appId)}`, {
       method: "DELETE",
     }),
+};
+
+/** Every ADS-B network, with what this device sends to each. */
+export const adsbNetworksApi = {
+  overview: () => apiFetch<AdsbNetworksOverview>("/adsb-networks", { cache: "no-store" }),
 };
 
 // ---------- Airframes account (device sign-in) ----------

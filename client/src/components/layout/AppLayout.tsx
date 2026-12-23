@@ -30,6 +30,7 @@ import {
   Shield,
   Thermometer,
   Wind,
+  Share2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,7 @@ const FIXED_NAV_PATHS = new Set([
   "/messages",
   "/airframes",
   "/feeds",
+  "/adsb-networks",
   "/account",
   "/setup",
   "/devices",
@@ -205,6 +207,7 @@ export default function AppLayout({ children }: SidebarProps) {
       items: [
         { label: "Feeds", icon: Rss, href: "/feeds" },
         { label: "Feed Airframes", icon: Send, href: "/airframes" },
+        { label: "ADS-B networks", icon: Share2, href: "/adsb-networks" },
         ...providedPageItems.filter((item) => "sharing" in item && item.sharing),
         { label: "Airframes account", icon: UserRound, href: "/account" },
       ],

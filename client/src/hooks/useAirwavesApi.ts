@@ -14,6 +14,8 @@ import {
   networkApi,
   configApi,
   appsApi,
+  adsbNetworksApi,
+  type AdsbNetworksOverview,
   feedsApi,
   trackingApi,
   fleetApi,
@@ -434,6 +436,17 @@ export function usePlaneWatchStatus(enabled = true) {
   return useQuery<PlaneWatchStatus>({
     queryKey: ["apps", "plane-watch", "status"],
     queryFn: appsApi.planeWatchStatus,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+/** Every ADS-B network and what this device sends to each (sampled each minute). */
+export function useAdsbNetworks(enabled = true) {
+  return useQuery<AdsbNetworksOverview>({
+    queryKey: ["adsb-networks"],
+    queryFn: adsbNetworksApi.overview,
     enabled,
     refetchInterval: 30_000,
     retry: 1,

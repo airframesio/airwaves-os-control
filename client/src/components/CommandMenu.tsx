@@ -21,6 +21,7 @@ import {
   Terminal,
   LogOut,
   Shield,
+  Share2,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -98,6 +99,10 @@ export function CommandMenu() {
             <CommandItem onSelect={() => runCommand(() => setLocation("/feeds"))}>
               <Rss className="mr-2 h-4 w-4" />
               <span>Feeds</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => setLocation("/adsb-networks"))}>
+              <Share2 className="mr-2 h-4 w-4" />
+              <span>ADS-B networks</span>
             </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/systems"))}>
               <Server className="mr-2 h-4 w-4" />

@@ -1,0 +1,333 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "wouter";
+import { AlertTriangle, Loader2, MapPin, Search } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import { useAppSources, useConfig, useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
+import { Section, SourcePicker, useStationLocation } from "@/components/planewatch/PlaneWatchParts";
+import {
+  initialChoice,
+  isXngSource,
+  recordedEnv,
+  sourceEnv,
+  sourceProblem,
+  type SourceChoice,
+} from "@/components/planewatch/planeWatchModel";
+import type { AdsbNetwork, AdsbNetworksOverview } from "@/lib/api";
+import {
+  RELAY_APP,
+  relayEnv,
+  relaySelection,
+  selectionProblems,
+  toggle,
+  type RelaySelection,
+} from "@/lib/adsbNetworks";
+import { cn } from "@/lib/utils";
+
+/**
+ * Pick the networks the ADS-B Networks Feeder sends to, MLAT for each, and
+ * (when it isn't installed yet) where its ADS-B comes from. Saving installs
+ * the feeder or re-creates it with the new list.
+ */
+export default function RelaySetupDialog({
+  open,
+  onOpenChange,
+  overview,
+  preselect,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  overview: AdsbNetworksOverview;
+  preselect?: string;
+}) {
+  const { toast } = useToast();
+  const installed = overview.relay.installed;
+  const config = useConfig();
+  const sources = useAppSources(RELAY_APP, open);
+  const req = sources.data?.[0];
+  const location = useStationLocation(open);
+  const install = useInstallApp();
+  const update = useUpdateAppConfig();
+  const busy = install.isPending || update.isPending;
+
+  const relayNetworks = useMemo(
+    () => overview.networks.filter((n) => n.feed === "relay").sort((a, b) => a.name.localeCompare(b.name)),
+    [overview.networks],
+  );
+
+  const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, name: "" });
+  const [choice, setChoice] = useState<SourceChoice | null>(null);
+  const [changeSource, setChangeSource] = useState(false);
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+
+  // Start from what the feeder runs with now, once per opening.
+  useEffect(() => {
+    if (!open) return;
+    const env = recordedEnv(config.data?.apps, RELAY_APP);
+    const current = relaySelection(env);
+    if (!installed && current.networks.length === 0) {
+      // A first setup starts with the open-data networks that need nothing.
+      current.networks = ["adsb-lol", "adsb-fi"].filter((id) =>
+        relayNetworks.some((n) => n.id === id),
+      );
+      current.mlat = [];
+    }
+    if (preselect && !current.networks.includes(preselect)) current.networks = [...current.networks, preselect];
+    setSel(current);
+    setChoice(null);
+    setChangeSource(!installed);
+    setQuery("");
+    setError("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (open && req && !choice) setChoice(initialChoice(req));
+  }, [open, req, choice]);
+
+  const xng = isXngSource(choice) || (!changeSource && overview.relay.source?.app_id === "xng");
+  const mlatProblems = location.data?.mlat.problems ?? overview.relay.mlat_problems;
+  const wantsMlat = sel.mlat.length > 0;
+  const problems = [
+    ...selectionProblems(sel, overview.networks),
+    ...(changeSource ? [sourceProblem(req, choice)].filter((p): p is string => !!p) : []),
+    ...(wantsMlat && xng ? ["xng's Beast output can't be used for MLAT. Turn MLAT off or pick another source."] : []),
+    ...(wantsMlat && mlatProblems.length ? ["MLAT needs the antenna's exact position. " + mlatProblems.join(" ")] : []),
+  ];
+
+  const shown = relayNetworks.filter((n) => {
+    const q = query.trim().toLowerCase();
+    return !q || [n.name, n.region, n.summary].some((s) => s.toLowerCase().includes(q));
+  });
+
+  const set = (patch: Partial<RelaySelection>) => setSel((s) => ({ ...s, ...patch }));
+
+  async function save() {
+    if (problems.length || busy) return;
+    setError("");
+    const env = {
+      ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
+      ...relayEnv(sel),
+    };
+    try {
+      if (installed) await update.mutateAsync({ appId: RELAY_APP, env });
+      else await install.mutateAsync({ appId: RELAY_APP, env });
+      toast({
+        title: installed ? "Networks updated" : "ADS-B Networks Feeder installed",
+        description: `Feeding ${sel.networks.length} network${sel.networks.length === 1 ? "" : "s"}. Connections show up within a minute.`,
+      });
+      onOpenChange(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save. Check My apps and try again.");
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{installed ? "Choose networks" : "Feed ADS-B networks"}</DialogTitle>
+          <DialogDescription>
+            One feeder sends a copy of your ADS-B to every network you pick. None of these need an account.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="max-h-[64vh] space-y-8 overflow-y-auto pr-1">
+          <Section
+            title="Networks"
+            description="Each network decides what it does with your data. Read the line under its name before you add it."
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-48 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-8"
+                  placeholder="Search networks or regions"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <Badge variant="secondary">{sel.networks.length} chosen</Badge>
+              <Button variant="ghost" size="sm" onClick={() => set({ networks: [], mlat: [] })}>
+                Clear
+              </Button>
+            </div>
+            <div className="divide-y rounded-xl border">
+              {shown.map((n) => (
+                <NetworkRow
+                  key={n.id}
+                  network={n}
+                  sel={sel}
+                  mlatBlocked={xng}
+                  onToggle={(on) =>
+                    set({ networks: toggle(sel.networks, n.id, on), mlat: on ? sel.mlat : toggle(sel.mlat, n.id, false) })
+                  }
+                  onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
+                  onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
+                />
+              ))}
+              {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
+            </div>
+          </Section>
+
+          <Section
+            title="MLAT"
+            description="With MLAT on, networks work out where aircraft without ADS-B positions are by comparing when several receivers heard them. It needs your antenna's exact position and sends it to those networks."
+          >
+            {xng ? (
+              <p className="text-sm text-muted-foreground">
+                xng's Beast output can't be timed precisely enough for MLAT. Feeding works without it.
+              </p>
+            ) : mlatProblems.length > 0 ? (
+              <div className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {mlatProblems.join(" ")}{" "}
+                  <Link href="/settings" className="underline">
+                    Set the station location
+                  </Link>
+                </span>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Turn MLAT on for each network above.</p>
+            )}
+            <div className="max-w-sm space-y-1.5">
+              <Label htmlFor="relay-name">Feeder name (optional)</Label>
+              <Input
+                id="relay-name"
+                value={sel.name}
+                placeholder="Leave blank for an anonymous name"
+                autoComplete="off"
+                onChange={(e) => set({ name: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Some networks show it on their MLAT maps. Letters, digits, dashes and underscores.
+              </p>
+            </div>
+          </Section>
+
+          <Section
+            title="ADS-B source"
+            description={
+              installed && !changeSource
+                ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
+                : "Where the feeder takes its ADS-B from."
+            }
+          >
+            {installed && !changeSource ? (
+              <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
+                Change source
+              </Button>
+            ) : req ? (
+              <SourcePicker req={req} choice={choice} onChange={setChoice} />
+            ) : (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking the ADS-B sources on this device…
+              </p>
+            )}
+          </Section>
+        </div>
+
+        {(problems.length > 0 || error) && (
+          <div className="space-y-1 text-sm text-amber-700 dark:text-amber-300" role="alert">
+            {[...problems, ...(error ? [error] : [])].map((p) => (
+              <p key={p} className="flex gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                {p}
+              </p>
+            ))}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button disabled={busy || problems.length > 0} onClick={save}>
+            {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            {installed ? "Save networks" : "Install and start feeding"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NetworkRow({
+  network: n,
+  sel,
+  mlatBlocked,
+  onToggle,
+  onMlat,
+  onId,
+}: {
+  network: AdsbNetwork;
+  sel: RelaySelection;
+  mlatBlocked: boolean;
+  onToggle: (on: boolean) => void;
+  onMlat: (on: boolean) => void;
+  onId: (v: string) => void;
+}) {
+  const on = sel.networks.includes(n.id);
+  const id = `relay-${n.id}`;
+  return (
+    <div className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-start", on && "bg-primary/5")}>
+      <Checkbox id={id} checked={on} onCheckedChange={(v) => onToggle(v === true)} className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium">{n.name}</span>
+          <span className="text-xs text-muted-foreground">{n.region}</span>
+          {n.operator === "commercial" && (
+            <Badge variant="outline" className="font-normal">
+              Commercial
+            </Badge>
+          )}
+        </label>
+        <p className="mt-1 text-sm text-muted-foreground">{n.data_use}</p>
+        {on && n.feeder_id === "from_site" && (
+          <div className="mt-3 max-w-sm space-y-1.5">
+            <Label htmlFor={`${id}-fid`}>Feeder ID from {n.name}</Label>
+            <Input
+              id={`${id}-fid`}
+              value={sel.ids[n.id] ?? ""}
+              autoComplete="off"
+              placeholder="Paste it here"
+              onChange={(e) => onId(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {n.claim_note ?? `Add your station on the ${n.name} website first.`}{" "}
+              <a href={n.check_url ?? n.website} target="_blank" rel="noreferrer noopener" className="underline">
+                Open {n.name}
+              </a>
+            </p>
+          </div>
+        )}
+      </div>
+      {n.mlat ? (
+        <label className={cn("flex shrink-0 items-center gap-2 text-sm", (!on || mlatBlocked) && "opacity-50")}>
+          <Switch
+            checked={on && !mlatBlocked && sel.mlat.includes(n.id)}
+            disabled={!on || mlatBlocked}
+            onCheckedChange={onMlat}
+          />
+          MLAT
+        </label>
+      ) : (
+        <span className="shrink-0 text-xs text-muted-foreground">No MLAT</span>
+      )}
+    </div>
+  );
+}
