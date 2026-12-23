@@ -1,3 +1,5 @@
+import FleetLinks from "@/components/FleetLinks";
+import ManagedFleet from "@/components/ManagedFleet";
 import type React from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -222,9 +224,12 @@ export default function Systems() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               {apiAvailable && !demoModeEnabled && (
-                <details className="rounded-lg border p-3 text-sm" open={!!vpn}>
+                <details className="rounded-lg border p-3 text-sm" open={!!vpn || !!fleetData?.managed_role}>
                   <summary className="cursor-pointer font-medium">{vpn ? "Invite a new secondary" : "Pair over the internet with Fleet VPN"}</summary>
                   <div className="mt-3 space-y-3 text-muted-foreground">
+                    {fleetData?.managed_role && <ManagedFleet fleet={fleetData} refresh={() => void refetchFleet()} />}
+                    <details open={!fleetData?.managed_role}>
+                    <summary className="cursor-pointer">Use your own Tailscale or Headscale network</summary>
                     <p>Run these commands on the devices over SSH or at their consoles. Keep keys and invitations private.</p>
                     {!vpn && <>
                       <p>On a new primary, enter a single-use Tailscale key at the prompt. For Headscale, add your HTTPS server URL after <code>self</code>.</p>
@@ -235,6 +240,7 @@ export default function Systems() {
                     <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll invite</code>
                     <p>On the secondary, paste the invitation when prompted. It will appear here automatically after connecting.</p>
                     <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll join &amp;&amp; sudo docker restart airwaves-manager</code>
+                    </details>
                   </div>
                 </details>
               )}
@@ -332,7 +338,7 @@ export default function Systems() {
           <div className="flex flex-wrap items-center gap-2">
             <strong>Fleet VPN</strong>
             <Badge variant={vpn.ready ? "secondary" : "destructive"}>
-              {vpn.paused ? "Paused" : vpn.ready ? "Connected" : "Check enrollment"}
+              {vpn.paused ? "Paused" : vpn.ready && vpn.online !== false ? "Connected" : "Check enrollment"}
             </Badge>
             <span className="capitalize">{vpn.role}</span>
             <Button className="ml-auto" variant="outline" size="sm" disabled={changingAccess} onClick={async () => {
@@ -355,6 +361,7 @@ export default function Systems() {
               : "Only your designated primary can read health, counts and any decoded messages you choose to share."}
             {" "}LAN polling is off. Data forwarding has separate settings.
           </p>
+          {fleetData && <FleetLinks fleet={fleetData} check={() => void refetchFleet()} />}
           {fleetData?.peers.some(p => !p.vpn_id) && <p>Pair existing LAN devices again over the VPN to resume polling.</p>}
         </Card>
       )}
