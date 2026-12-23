@@ -1505,6 +1505,32 @@ export const remoteApi = {
     }),
 };
 
+export interface GlobalDnsStatus {
+  linked: boolean;
+  available: boolean;
+  domains: string[];
+  label: string | null;
+  selected: string[];
+  address: string | null;
+  status: "disabled" | "pending" | "active" | "error" | "expired";
+  error: string | null;
+}
+
+export interface GlobalDnsSettings {
+  label: string;
+  domains: string[];
+}
+
+export const globalDnsApi = {
+  get: () => apiFetch<GlobalDnsStatus>("/airframes/dns"),
+  save: ({ label, domains }: GlobalDnsSettings) =>
+    apiFetch<GlobalDnsStatus>("/airframes/dns", {
+      method: "PUT",
+      body: JSON.stringify({ label, domains }),
+    }),
+  disable: () => apiFetch<GlobalDnsStatus>("/airframes/dns", { method: "DELETE" }),
+};
+
 export const airframesApi = {
   account: () => apiFetch<AirframesAccount>("/airframes/account"),
   device: (refresh = false) =>
