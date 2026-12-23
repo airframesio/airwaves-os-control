@@ -50,8 +50,8 @@ test("first setup shares with nobody until the owner chooses a relay", () => {
   assert.deepEqual(empty.mlat, []);
   assert.deepEqual(selectionProblems(empty, networks), ["Pick at least one network."]);
   assert.equal(relayEnv(empty).AIRWAVES_NETWORKS, "");
-  assert.deepEqual(relaySelection({}, [], net("flightaware", { feed: "app" })), empty);
-  const add = relaySelection({ AIRWAVES_MLAT_NETWORKS: "arksignal" }, [], networks[2]);
+  assert.deepEqual(relaySelection({}, net("flightaware", { feed: "app" })), empty);
+  const add = relaySelection({ AIRWAVES_MLAT_NETWORKS: "arksignal" }, networks[2]);
   assert.equal(relayEnv(add).AIRWAVES_NETWORKS, "arksignal");
   assert.equal(relayEnv(add).AIRWAVES_MLAT_NETWORKS, "");
 });
@@ -64,8 +64,8 @@ test("adding one relay preserves saved destinations, MLAT, feeder IDs and name",
     AIRWAVES_FEED_PORTS: "",
     MLAT_USER: "Roof",
   };
-  assert.deepEqual(relaySelection(saved, [], net("adsb-fi")), relaySelection(saved));
-  assert.deepEqual(relayEnv(relaySelection(saved, [], net("arksignal"))), {
+  assert.deepEqual(relaySelection(saved, net("adsb-fi")), relaySelection(saved));
+  assert.deepEqual(relayEnv(relaySelection(saved, net("arksignal"))), {
     ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi",
   });
 });
@@ -173,11 +173,11 @@ test("registered ports and masked keys survive disable, unrelated edits and expl
     AIRWAVES_FEED_PORTS: "aussieadsb=41234",
     MLAT_USER: "Roof",
   };
-  const active = relaySelection(saved, ["aussieadsb"], aussie);
+  const active = relaySelection(saved, aussie, ["aussieadsb"]);
   assert.deepEqual(selectionProblems(active, [aussie, net("adsb-fi")]), []);
   assert.deepEqual(relayEnv(active), { ...saved, AIRWAVES_NETWORKS: "adsb-fi,aussieadsb", AIRWAVES_MLAT_NETWORKS: "adsb-fi" });
   assert.deepEqual(relayEnv(relaySelection(saved)), { ...saved, AIRWAVES_MLAT_NETWORKS: "adsb-fi" });
-  const fresh = relaySelection({}, ["aussieadsb"], aussie);
+  const fresh = relaySelection({}, aussie, ["aussieadsb"]);
   assert.deepEqual(fresh.networks, ["aussieadsb"]);
   assert.deepEqual(fresh.mlat, []);
   assert.equal(selectionProblems(fresh, [aussie]).length, 1);
@@ -213,11 +213,11 @@ test("a registered station's key is kept in its own secret setting", () => {
   const env = relayEnv(sel, registered);
   assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
   assert.equal(env[IDS_KEY], "adsb-lol=0a1b2c3d-1234");
-  assert.deepEqual(relaySelection(env, registered), {
+  assert.deepEqual(relaySelection(env, undefined, registered), {
     ...sel, ids: { ...sel.ids, aussieadsb: REDACTED },
   });
   // The manager shows a saved key masked; sent back, it keeps the key.
-  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, registered);
+  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, undefined, registered);
   assert.equal(shown.ids.aussieadsb, REDACTED);
   assert.equal(relayEnv(shown, registered).AUSSIEADSB_KEY, REDACTED);
   // Absence is not a request to clear an existing station.

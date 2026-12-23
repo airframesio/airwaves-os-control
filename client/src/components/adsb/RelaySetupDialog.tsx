@@ -153,7 +153,7 @@ export default function RelaySetupDialog({
     }
     if (ready || !configLoaded) return;
     const env = recordedEnv(config.data?.apps, RELAY_APP);
-    setSel(relaySelection(env, registered, relayNetworks.find((n) => n.id === preselect)));
+    setSel(relaySelection(env, relayNetworks.find((n) => n.id === preselect), registered));
     setSavedHost(env[req?.host_key ?? "BEASTHOST"]?.trim() ?? "");
     setChoice(null);
     setChangeSource(!installed);
