@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Activity, Anchor, Gauge, RadioTower, RefreshCw, Search, Send, Share2, Ship } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,12 +28,10 @@ export function AisNetworksPanel() {
   const [filter, setFilter] = useState<Filter | null>(null);
   const [search, setSearch] = useState("");
   const [setup, setSetup] = useState<{ open: boolean; preselect?: string }>({ open: false });
-  // Feeds keeps a visited tab mounted, so close the setup when the tab is left.
+  // Feeds keeps a visited tab mounted; the setup dialog closes when its tab is left.
   const [location] = useLocation();
   const onTab = location.replace(/\/+$/, "") === "/feeds/ais";
-  useEffect(() => {
-    if (!onTab) setSetup((s) => (s.open ? { open: false } : s));
-  }, [onTab]);
+
   const s = summary(data);
   const fedAny = !!data && (data.totals.enabled > 0 || s.viaXng > 0);
   // Networks being fed come first; the full list when nothing is fed yet.
@@ -157,6 +155,7 @@ export function AisNetworksPanel() {
       {data && !demo && (
         <AisSetupDialog
           open={setup.open}
+          active={onTab}
           preselect={setup.preselect}
           overview={data}
           onOpenChange={(open) => {

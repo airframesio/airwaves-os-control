@@ -47,9 +47,12 @@ export default function RelaySetupDialog({
   onOpenChange,
   overview,
   preselect,
+  active = true,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  /** False while the dialog's Feeds tab is hidden: it closes then, unless a save is running or failed. */
+  active?: boolean;
   overview: AdsbNetworksOverview;
   preselect?: string;
 }) {
@@ -73,6 +76,12 @@ export default function RelaySetupDialog({
   const [changeSource, setChangeSource] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  // Feeds keeps a visited tab mounted. Close when the tab is left, but never
+  // while a save is on its way, and keep a failed save's error in view.
+  useEffect(() => {
+    if (open && !active && !busy && !error) onOpenChange(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, active, busy, error]);
 
   const [ready, setReady] = useState(false);
   // The ADS-B source host in the settings this opening started from.
