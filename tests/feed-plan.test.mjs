@@ -122,3 +122,22 @@ test("unproven and ambiguous routes stay unknown even with an installed app", ()
   assert.equal(stationSummary(new Set(["ultrafeeder"]), [native], [choiceFor(native)], undefined, 0)
     .feeds["airplanes-live"], "enabled");
 });
+import { telemetrySnapshot } from "../client/src/lib/feedPlan.ts";
+
+test("monitor export keeps shared IP and feeder evidence distinct and excludes identifiers", () => {
+  const at = Date.now(), summary = stationSummary(apps, [live,watch], [choiceFor(live, "running"),choiceFor(watch,"running")], 10, 0);
+  const base = { installed:true, state:"running", source:{reachable:true, host:"private.invalid"},
+    checked_at:new Date(at-6000).toISOString(), receiver_revision:"SECRET" };
+  const ip = {...base,network:{adsb_connected:true}};
+  const key = {...base,api_key_set:true,network:{adsb:{connected:false,last_seen:"private"}}};
+  const snap = telemetrySnapshot(summary, 10, at-1, at, ip, key);
+  assert.equal(snap.samples[0].manager,10);
+  assert.equal(snap.feeds["airplanes-live"].via,"airwaves-ip");
+  assert.equal(snap.feeds["plane-watch"].via,"airwaves-key");
+  assert.equal(snap.feeds["plane-watch"].status,"unseen");
+  assert.doesNotMatch(JSON.stringify(snap),/private|SECRET|host|address/);
+  assert.deepEqual(telemetrySnapshot(summary,10,at-31000,at,ip,key).samples,[]);
+  for (const delta of [{checked_at:new Date(at-125000).toISOString()},{network_error:"fail"},{source:null},{state:"stopped"}]) {
+    assert.equal(telemetrySnapshot(summary,10,at,at,{...ip,...delta}).feeds["airplanes-live"].status,undefined);
+  }
+});

@@ -6,7 +6,7 @@ import type { ReceiverStatus } from "@/lib/feedEvidence";
 import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { appsApi, configApi, containersApi, feedRoutesApi, forwardingApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
-import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, type PlanNetwork } from "@/lib/feedPlan";
+import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, telemetrySnapshot, type PlanNetwork } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
   const source = route.sources.map(id => labels.get(id) ?? id).join(", ");
@@ -33,13 +33,15 @@ async function inventory(signal: AbortSignal) {
 }
 
 function StationExport() {
+  const [monitor, setMonitor] = useState(false);
   const [preview, setPreview] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  async function prepare() {
+  async function prepare(withChecks = false) {
+    setMonitor(withChecks);
     request.current?.abort();
     request.current = new AbortController();
     const { signal } = request.current;
@@ -55,7 +57,18 @@ function StationExport() {
       if (signal.aborted) return;
       const installed = new Set(containers.map(c => c.name.replaceAll("_", "-").replace(/^\/?airwaves-/, "")));
       const summary = stationSummary(installed, routes, choices, stats?.this_minute?.by_type?.adsb, Date.now() - start);
-      setPreview(JSON.stringify(summary, null, 2));
+      if (!withChecks) {
+        setPreview(JSON.stringify(summary, null, 2));
+        return;
+      }
+      const [live, watch] = await Promise.all([
+        summary.feeds["airplanes-live"] === "enabled" ? appsApi.airplanesLiveStatus().catch(() => undefined) : undefined,
+        summary.feeds["plane-watch"] === "enabled" ? appsApi.planeWatchStatus().catch(() => undefined) : undefined,
+      ]);
+      if (!signal.aborted) {
+        const snapshot = telemetrySnapshot(summary, stats?.this_minute?.by_type?.adsb, start, Date.now(), live, watch);
+        setPreview(JSON.stringify(snapshot, null, 2));
+      }
     } catch {
       if (!signal.aborted) setError(true);
     } finally {
@@ -67,7 +80,7 @@ function StationExport() {
     const url = URL.createObjectURL(new Blob([preview], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "airwaves-adsb-world.json";
+    a.download = monitor ? "station.json" : "airwaves-adsb-world.json";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -82,18 +95,26 @@ function StationExport() {
         No station IDs, addresses, keys or timestamps are included. Nothing is uploaded.
       </p>
       <Button size="sm" variant="outline" disabled={checking} onClick={() => void prepare()}>
-        {checking ? "Checking device…" : preview ? "Refresh summary" : "Preview summary"}
+        {checking ? "Checking device…" : preview && !monitor ? "Refresh summary" : "Preview summary"}
+      </Button>
+      <p className="text-muted-foreground">For the station monitor, optionally check enabled networks through the manager.
+        This separate file includes timestamps and this minute’s ADS-B count, which can include forwarded traffic.
+        Airplanes.live checks the shared IP. Plane.Watch checks this feeder. No credentials are exported.</p>
+      <Button size="sm" variant="outline" disabled={checking} onClick={() => void prepare(true)}>
+        Check networks and preview monitor file
       </Button>
       {error && <p role="alert">Could not read this station. Refresh the Feeds page and try again.</p>}
       {preview && <>
         <pre className="whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">{preview}</pre>
-        <p>
+        {monitor ? <p>Open this snapshot in the <a href="https://adsb.world/monitor/" target="_blank"
+          rel="noopener noreferrer" className="underline">ADSB.world station monitor</a>. A connection alone cannot prove delivery.</p>
+          : <><p>
           Installed apps may be idle. “Receiving” means the manager counted ADS-B messages this minute
           when checked, possibly forwarded. Feed settings cannot confirm delivery. Check each network separately.
         </p>
-        <p>Save this file and open it in the ADSB.world feed planner. Refresh to include later changes.</p>
+        <p>Save this file and open it in the ADSB.world feed planner. Refresh to include later changes.</p></>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={download}>Download airwaves-adsb-world.json</Button>
+          <Button size="sm" onClick={download}>Download {monitor ? "station.json" : "airwaves-adsb-world.json"}</Button>
           <Button size="sm" variant="outline" onClick={() => setPreview("")}>Clear summary</Button>
         </div>
       </>}
