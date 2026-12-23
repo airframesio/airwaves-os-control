@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IDS_KEY,
+  PORTS_KEY,
+  REDACTED,
   feederIdProblem,
   filterNetworks,
   formatDuration,
@@ -60,7 +62,7 @@ test("adding one relay preserves saved destinations, MLAT, feeder IDs and name",
   };
   assert.deepEqual(relaySelection(saved, net("adsb-fi")), relaySelection(saved));
   assert.deepEqual(relayEnv(relaySelection(saved, net("arksignal"))), {
-    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi",
+    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi", [PORTS_KEY]: "",
   });
 });
 
@@ -100,8 +102,8 @@ test("relay settings round trip and keep IDs of networks turned off", () => {
 
 test("selection problems mirror what the manager refuses", () => {
   const networks = [net("adsb-lol"), net("skydex", { feeder_id: "from_site" }), net("flightradar24", { feed: "app" })];
-  assert.deepEqual(selectionProblems({ networks: [], mlat: [], ids: {}, name: "" }, networks), ["Pick at least one network."]);
-  const p = selectionProblems({ networks: ["skydex", "flightradar24"], mlat: [], ids: {}, name: "bad name!" }, networks);
+  assert.deepEqual(selectionProblems({ networks: [], mlat: [], ids: {}, ports: {}, name: "" }, networks), ["Pick at least one network."]);
+  const p = selectionProblems({ networks: ["skydex", "flightradar24"], mlat: [], ids: {}, ports: {}, name: "bad name!" }, networks);
   assert.equal(p.length, 3);
   assert.match(p[0], /SKYDEX: Paste the feeder ID/);
   assert.match(p[1], /has its own app/);
@@ -111,7 +113,7 @@ test("selection problems mirror what the manager refuses", () => {
 
 test("an optional site feeder ID is checked only when filled in", () => {
   const networks = [net("flightdeck", { feeder_id: "site_optional" })];
-  const sel = { networks: ["flightdeck"], mlat: [], ids: {} as Record<string, string>, name: "" };
+  const sel = { networks: ["flightdeck"], mlat: [], ids: {} as Record<string, string>, ports: {}, name: "" };
   assert.deepEqual(selectionProblems(sel, networks), []);
   assert.deepEqual(selectionProblems({ ...sel, ids: { flightdeck: "   " } }, networks), []);
   assert.deepEqual(selectionProblems({ ...sel, ids: { flightdeck: "fd 123" } }, networks), [
@@ -127,7 +129,7 @@ test("registered receiver UUIDs are required and persistent, optional UUIDs can 
     net("yonder", { feeder_id: "from_site", feeder_id_format: "uuid" }),
     net("arksignal", { feeder_id: "site_optional", feeder_id_format: "uuid" }),
   ];
-  const sel = { networks: networks.map((n) => n.id), mlat: [], ids: {} as Record<string, string>, name: "" };
+  const sel = { networks: networks.map((n) => n.id), mlat: [], ids: {} as Record<string, string>, ports: {}, name: "" };
   assert.deepEqual(selectionProblems(sel, networks), [
     "SKYTRACK: Paste your registered receiver UUID.",
     "YONDER: Paste your registered receiver UUID.",
@@ -140,6 +142,41 @@ test("registered receiver UUIDs are required and persistent, optional UUIDs can 
     sel.ids.arksignal = id;
     assert.match(selectionProblems(sel, networks)[0], /ARKSIGNAL: Use a valid receiver UUID/);
   }
+});
+
+test("a registered station needs its key and assigned port", () => {
+  const networks = [net("aussieadsb", { feeder_id: "registered" })];
+  const sel = { networks: ["aussieadsb"], mlat: [], ids: {} as Record<string, string>, ports: {} as Record<string, string>, name: "" };
+  const missing = ["AUSSIEADSB: Register the station, or look up the key it gave you."];
+  assert.deepEqual(selectionProblems(sel, networks), missing);
+  assert.deepEqual(selectionProblems({ ...sel, ids: { aussieadsb: "3f2a9c1e-77b0" } }, networks), missing);
+  const done = { ...sel, ids: { aussieadsb: "3f2a9c1e-77b0" }, ports: { aussieadsb: "41234" } };
+  assert.deepEqual(selectionProblems(done, networks), []);
+  const env = relayEnv(done);
+  assert.equal(env[PORTS_KEY], "aussieadsb=41234");
+  assert.equal(env[IDS_KEY], "aussieadsb=3f2a9c1e-77b0");
+  assert.deepEqual(relaySelection(env).ports, { aussieadsb: "41234" });
+});
+
+test("a registered station's key is kept in its own secret setting", () => {
+  const registered = ["aussieadsb"];
+  const sel = {
+    networks: ["aussieadsb", "adsb-lol"],
+    mlat: [],
+    ids: { aussieadsb: "3f2a9c1e-77b0", "adsb-lol": "0a1b2c3d-1234" } as Record<string, string>,
+    ports: { aussieadsb: "41234" } as Record<string, string>,
+    name: "",
+  };
+  const env = relayEnv(sel, registered);
+  assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
+  assert.equal(env[IDS_KEY], "adsb-lol=0a1b2c3d-1234");
+  assert.deepEqual(relaySelection(env, undefined, registered), sel);
+  // The manager shows a saved key masked; sent back, it keeps the key.
+  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, undefined, registered);
+  assert.equal(shown.ids.aussieadsb, REDACTED);
+  assert.equal(relayEnv(shown, registered).AUSSIEADSB_KEY, REDACTED);
+  // "Use another key" with nothing new clears it.
+  assert.equal(relayEnv({ ...sel, ids: { "adsb-lol": "0a1b2c3d-1234" } }, registered).AUSSIEADSB_KEY, "");
 });
 
 test("filters put fed networks first", () => {

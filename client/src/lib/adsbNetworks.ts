@@ -5,7 +5,19 @@ export const RELAY_APP = "adsb-networks";
 export const NETWORKS_KEY = "AIRWAVES_NETWORKS";
 export const MLAT_KEY = "AIRWAVES_MLAT_NETWORKS";
 export const IDS_KEY = "AIRWAVES_FEEDER_IDS";
+/** Ports networks gave this station when it registered: `aussieadsb=41234`. */
+export const PORTS_KEY = "AIRWAVES_FEED_PORTS";
 export const NAME_KEY = "MLAT_USER";
+/** What the manager shows in place of a saved key, and keeps it for when sent back. */
+export const REDACTED = "__REDACTED__";
+
+/**
+ * The secret setting a registered station's key is kept in (`AUSSIEADSB_KEY`),
+ * so the manager masks it like other networks' keys.
+ */
+export function stationKeySetting(id: string): string {
+  return `${id.toUpperCase().replace(/-/g, "_")}_KEY`;
+}
 
 export type Tone = "good" | "warn" | "bad" | "off" | "busy";
 
@@ -91,19 +103,30 @@ export interface RelaySelection {
   mlat: string[];
   /** Feeder IDs, by network. Kept for networks that are turned off. */
   ids: Record<string, string>;
+  /** Beast ports assigned at registration, by network. Kept like the IDs. */
+  ports: Record<string, string>;
   name: string;
 }
 
-/** Start with the owner's saved feeds plus only the relay card they chose. */
-export function relaySelection(env: Record<string, string>, add?: AdsbNetwork): RelaySelection {
+/**
+ * Start with the owner's saved feeds plus only the relay card they chose.
+ * `registered`: networks whose keys are kept in their own setting (shown masked).
+ */
+export function relaySelection(env: Record<string, string>, add?: AdsbNetwork, registered: string[] = []): RelaySelection {
   const networks = parseIdList(env[NETWORKS_KEY]);
   // A stale MLAT setting must not opt a newly selected destination into location sharing.
   const mlat = parseIdList(env[MLAT_KEY]).filter((id) => networks.includes(id));
   if (add?.feed === "relay" && !networks.includes(add.id)) networks.push(add.id);
+  const ids = parseFeederIds(env[IDS_KEY]);
+  for (const id of registered) {
+    const key = env[stationKeySetting(id)]?.trim();
+    if (key) ids[id] = key;
+  }
   return {
     networks,
     mlat,
-    ids: parseFeederIds(env[IDS_KEY]),
+    ids,
+    ports: parseFeederIds(env[PORTS_KEY]),
     name: env[NAME_KEY] ?? "",
   };
 }
@@ -118,7 +141,10 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
     const n = networks.find((x) => x.id === id);
     if (!n) problems.push(`${id} isn't a network this version knows.`);
     else if (n.feed !== "relay") problems.push(`${n.name} has its own app. Set it up from its card.`);
-    else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
+    else if (n.feeder_id === "registered") {
+      if (!sel.ids[id]?.trim() || !/^\d{1,5}$/.test(sel.ports[id]?.trim() ?? ""))
+        problems.push(`${n.name}: Register the station, or look up the key it gave you.`);
+    } else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
       // An optional ID left empty is made by the manager.
       const p = feederIdProblem(sel.ids[id] ?? "", n.feeder_id_format);
       if (p) problems.push(`${n.name}: ${p}`);
@@ -128,17 +154,26 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
   return problems;
 }
 
-/** The env the manager turns into one connection per network. */
-export function relayEnv(sel: RelaySelection): Record<string, string> {
-  const ids = Object.entries(sel.ids)
-    .filter(([, v]) => v.trim())
-    .map(([k, v]) => `${k}=${v.trim()}`)
-    .sort()
-    .join(";");
+/**
+ * The env the manager turns into one connection per network. Registered
+ * stations' keys go in their own settings (empty clears one; a masked one is
+ * kept by the manager).
+ */
+export function relayEnv(sel: RelaySelection, registered: string[] = []): Record<string, string> {
+  const pairs = (m: Record<string, string>) =>
+    Object.entries(m)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => `${k}=${v.trim()}`)
+      .sort()
+      .join(";");
+  const keys = Object.fromEntries(registered.map((id) => [stationKeySetting(id), sel.ids[id]?.trim() ?? ""]));
+  const ids = Object.fromEntries(Object.entries(sel.ids).filter(([id]) => !registered.includes(id)));
   return {
+    ...keys,
     [NETWORKS_KEY]: sel.networks.join(","),
     [MLAT_KEY]: sel.mlat.filter((id) => sel.networks.includes(id)).join(","),
-    [IDS_KEY]: ids,
+    [IDS_KEY]: pairs(ids),
+    [PORTS_KEY]: pairs(sel.ports),
     // Always sent: saved settings are merged, and a blank name asks the
     // manager for a new anonymous one.
     [NAME_KEY]: sel.name.trim(),
