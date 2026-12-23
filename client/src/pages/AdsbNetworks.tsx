@@ -40,7 +40,7 @@ export function AdsbNetworksPanel() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Share your ADS-B with the flight tracking networks you choose, and see whether each one is receiving it.
+          Share your ADS-B with the flight tracking networks you choose, and see whether each one is connected.
         </p>
         <div className="flex shrink-0 gap-2">
           <Button variant="outline" size="icon" aria-label="Refresh" disabled={demo || query.isFetching} onClick={() => void query.refetch()}>
@@ -85,7 +85,7 @@ export function AdsbNetworksPanel() {
               label="Connected"
               value={s.connected}
               tone={!fedAny ? "default" : s.allUp ? "good" : "warn"}
-              hint={fedAny ? (s.allUp ? "Every network is receiving" : "Some need a look") : "Nothing fed yet"}
+              hint={fedAny ? (s.allUp ? "Every network is connected" : "Some need a look") : "Nothing fed yet"}
             />
             <StatTile icon={Crosshair} label="MLAT in sync" value={s.mlat} hint="Networks timing your receiver" />
             <StatTile icon={Send} label="Data sent" value={s.sent} hint="All ADS-B feeders together" />
@@ -125,8 +125,9 @@ export function AdsbNetworksPanel() {
           )}
 
           <p className="text-xs text-muted-foreground">
-            Status is read from each feeder on this device once a minute and kept for 24 hours. Networks marked
-            "sees your feed" also confirmed it from their side.
+            Connected means the feeder on this device holds a connection to the network; it is read once a minute
+            and kept for 24 hours. A network that "sees a feed from this address" checked it from its side, by your
+            public address.
             {data.sampled_at && ` Last read ${new Date(data.sampled_at).toLocaleTimeString()}.`}
           </p>
         </>
