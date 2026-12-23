@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import FleetLinks from "@/components/FleetLinks";
 import ManagedFleet from "@/components/ManagedFleet";
 import type React from "react";
@@ -28,7 +29,10 @@ import { Separator } from "@/components/ui/separator";
 import { useFleetStatus, usePairNode, useUnpairNode, useDiscoverNodes, useForwardingConfig, useUpdateForwardingConfig, useForwardingStats } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 
+const FleetCoverage = lazy(() => import("@/components/FleetCoverage"));
+
 export default function Systems() {
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const apiAvailable = useApiStatus();
   const { data: fleetData, isLoading: fleetLoading, isError: fleetError, refetch: refetchFleet } = useFleetStatus();
   const vpn = fleetData?.vpn;
@@ -366,6 +370,26 @@ export default function Systems() {
         </Card>
       )}
       <FleetSummary systems={systems} />
+      {fleetData && vpn?.role === "primary" && fleetData.peers.some(p => p.vpn_id) && (
+        <details className="rounded-xl border bg-card p-4">
+          <summary className="cursor-pointer font-medium">VPN topology · {fleetData.peers.filter(p => p.vpn_id && p.status === "online").length} of {fleetData.peers.filter(p => p.vpn_id).length} reachable</summary>
+          <p className="mt-2 text-sm text-muted-foreground">Green indicates a successful health check. Message sharing is configured separately on each receiver.</p>
+          <div className="overflow-x-auto">
+            <div className="mx-auto min-w-[580px] max-w-3xl">
+              <FleetTopology nodes={[{ ...fleetData.local_node, isLocal: true }, ...fleetData.peers.filter(p => p.vpn_id)]} />
+            </div>
+          </div>
+        </details>
+      )}
+
+      {fleetData && vpn?.role === "primary" && fleetData.peers.some(p => p.vpn_id) && (
+        <details className="rounded-xl border bg-card p-4" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer font-medium">Observed coverage by receiver</summary>
+          {coverageOpen && <Suspense fallback={<p>Loading map…</p>}>
+            <FleetCoverage peers={fleetData.peers.filter(p => p.vpn_id)} />
+          </Suspense>}
+        </details>
+      )}
 
       {apiAvailable && fleetError && (
         <LiveDataErrorNotice
