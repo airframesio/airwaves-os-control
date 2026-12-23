@@ -104,6 +104,10 @@ export function CommandMenu() {
               <Share2 className="mr-2 h-4 w-4" />
               <span>ADS-B networks</span>
             </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => setLocation("/feeds/ais"))}>
+              <Ship className="mr-2 h-4 w-4" />
+              <span>AIS networks</span>
+            </CommandItem>
             <CommandItem onSelect={() => runCommand(() => setLocation("/systems"))}>
               <Server className="mr-2 h-4 w-4" />
               <span>Fleet</span>

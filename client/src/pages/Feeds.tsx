@@ -13,8 +13,10 @@ import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AirframesConnectionCard } from "@/components/xng/XngConnection";
 import { StatusChip } from "@/components/adsb/NetworkCard";
 import { AdsbNetworksPanel } from "@/pages/AdsbNetworks";
+import { AisNetworksPanel } from "@/pages/AisNetworks";
 import {
   useAdsbNetworks,
+  useAisNetworks,
   useAirplanesLiveStatus,
   useContainers,
   useDeleteFeed,
@@ -26,17 +28,20 @@ import { useApiStatusState } from "@/hooks/useApiStatus";
 import { demoModeEnabled } from "@/lib/demoMode";
 import { demoAdsbNetworks } from "@/lib/adsbNetworksDemo";
 import { summary } from "@/lib/adsbNetworks";
+import { demoAisNetworks } from "@/lib/aisNetworksDemo";
+import { summary as aisSummary } from "@/lib/aisNetworks";
 import { decodedRate, reviewSavedRoutes, savedEndpoint } from "@/lib/feedEvidence";
 
 /**
  * Feeds is the one place for sharing: an overview, then a tab per kind of
- * network (ADS-B here; AIS and others add their own entry).
+ * network (ADS-B, AIS; others add their own entry).
  */
 export type FeedTab = { id: string; label: string; path: string; Panel: ComponentType };
 
 export const FEED_TABS: FeedTab[] = [
   { id: "overview", label: "Overview", path: "/feeds", Panel: FeedsOverview },
   { id: "adsb", label: "ADS-B networks", path: "/feeds/adsb", Panel: AdsbNetworksPanel },
+  { id: "ais", label: "AIS networks", path: "/feeds/ais", Panel: AisNetworksPanel },
 ];
 
 export default function Feeds() {
@@ -142,6 +147,7 @@ function FeedsOverview() {
             )}
           </section>
           <AdsbSummary demo={demo} />
+          <AisSummary demo={demo} />
           {!demo && (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Saved destinations</h2>
@@ -260,3 +266,69 @@ function AdsbSummary({ demo }: { demo: boolean }) {
   );
 }
 
+/** What the AIS networks tab holds, in one card. */
+function AisSummary({ demo }: { demo: boolean }) {
+  const { available } = useApiStatusState();
+  const query = useAisNetworks(available && !demo);
+  const data = demo ? demoAisNetworks : query.data;
+  // An older manager has no AIS network list; the tab itself says so.
+  if (!data) return null;
+  const s = aisSummary(data);
+  const fed = data.networks.filter((n) => n.enabled || n.fed_by);
+  const shown = fed.slice(0, 12);
+  return (
+    <section className="space-y-3" data-testid="ais-summary">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">AIS networks</h2>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/feeds/ais">
+            {fed.length ? "All AIS networks" : "Pick networks"}
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Link>
+        </Button>
+      </div>
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.fed}</span>{" "}
+            <span className="text-muted-foreground">fed {s.of}</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.connected}</span>{" "}
+            <span className="text-muted-foreground">receiving</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.ships}</span>{" "}
+            <span className="text-muted-foreground">ships</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.sent}</span>{" "}
+            <span className="text-muted-foreground">sent</span>
+          </span>
+        </div>
+        {fed.length > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {shown.map((n) => (
+              <li key={n.id} className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm">
+                <span className="font-medium">{n.name}</span>
+                {n.enabled ? (
+                  <StatusChip status={n.status} text={n.status_text} short />
+                ) : (
+                  <StatusChip status="sending" text="Fed by xng" />
+                )}
+              </li>
+            ))}
+            {fed.length > shown.length && (
+              <li className="self-center text-sm text-muted-foreground">and {fed.length - shown.length} more</li>
+            )}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            This device doesn't share AIS with any network yet. Pick from {data.networks.length} ship tracking
+            networks, aiscatcher.org included.
+          </p>
+        )}
+      </Card>
+    </section>
+  );
+}

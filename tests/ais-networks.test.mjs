@@ -30,13 +30,13 @@ const network = (id, extra = {}) => ({
   ...extra,
 });
 
-test("AIS tab shows each network's state from the manager", async () => {
+test("the AIS networks tab in Feeds shows each network's state from the manager", async () => {
   const server = await createServer({
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   });
   try {
-    const { AisNetworksPanel } = await server.ssrLoadModule("/src/pages/AisNetworks.tsx");
+    const Feeds = (await server.ssrLoadModule("/src/pages/Feeds.tsx")).default;
     const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
     const history = Array.from({ length: 48 }, (_, i) => ({
       start: new Date(Date.UTC(2026, 11, 22, 12) + i * 1800_000).toISOString(),
@@ -100,7 +100,7 @@ test("AIS tab shows each network's state from the manager", async () => {
         createElement(
           TooltipProvider,
           null,
-          createElement(Router, { ssrPath: "/feeds/ais" }, createElement(AisNetworksPanel)),
+          createElement(Router, { ssrPath: "/feeds/ais" }, createElement(Feeds)),
         ),
       ),
     ).replace(/<[^>]+>/g, " ");
@@ -121,6 +121,8 @@ test("AIS tab shows each network's state from the manager", async () => {
     assert.match(body, /NMEA over UDP/);
     assert.doesNotMatch(body, /quiet summary/, "networks not fed wait on the All tab");
     assert.doesNotMatch(body, /Demo/);
+    assert.match(body, /Overview\s+ADS-B networks\s+AIS networks/, "Feeds tabs");
+    assert.doesNotMatch(body, /Saved destinations/, "the overview stays on its own tab");
     client.clear();
   } finally {
     await server.close();

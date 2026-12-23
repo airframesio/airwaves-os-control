@@ -6,7 +6,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatTile } from "@/components/PageHeader";
-import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { StatusChip } from "@/components/adsb/NetworkCard";
@@ -38,18 +37,12 @@ export function AisNetworksPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-3 text-xl font-semibold">
-            AIS networks
-            <DemoBadge show={demo} />
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Share the ships your receiver hears with the tracking networks you choose, and see whether each one is
-            getting them.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Share the ships your receiver hears with the tracking networks you choose, and see whether each one is
+          getting them.
+        </p>
+        <div className="flex shrink-0 gap-2">
           <Button variant="outline" size="icon" aria-label="Refresh" disabled={demo || query.isFetching} onClick={() => void query.refetch()}>
             <RefreshCw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           </Button>
