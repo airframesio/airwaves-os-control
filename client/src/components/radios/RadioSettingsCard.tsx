@@ -519,7 +519,7 @@ export default function RadioSettingsCard({
               variant="ghost"
               size="sm"
               className="gap-2"
-              disabled={locked || same(draft, {})}
+              disabled={locked || (same(draft, {}) && !ppmText.trim())}
               onClick={() => {
                 setDraft({});
                 setConverter("none");

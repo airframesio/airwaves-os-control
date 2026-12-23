@@ -5,10 +5,11 @@
  * correction (undefined); null is something that can't be used.
  */
 export function parsePpm(text: string, max = 200): number | undefined | null {
+  if (!text.trim()) return undefined;
   const t = text.trim().replace(/ppm$/i, "").trim();
-  if (!t) return undefined;
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)) return null;
-  const n = Number(t);
+  // The manager hands xng three decimals, so that is what is kept.
+  const n = Math.round(Number(t) * 1000) / 1000;
   if (!Number.isFinite(n) || Math.abs(n) > max) return null;
   return n === 0 ? undefined : n;
 }
