@@ -15,7 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { useAppSources, useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
+import { useAisNetworks, useAppSources, useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { Section, SourcePicker } from "@/components/planewatch/PlaneWatchParts";
 import {
   initialChoice,
@@ -74,23 +74,46 @@ export default function AisSetupDialog({
   const [changeSource, setChangeSource] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
 
-  // Start from what the feeder runs with now, once per opening.
+  // Start from what the feeder runs with now. The page may still show a copy
+  // kept from before a failed read, and saving from that could undo changes
+  // made since, so read the list again on each opening and start only from
+  // that answer.
+  const live = useAisNetworks(open);
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
   useEffect(() => {
-    if (!open) return;
-    const current = aisSelection(overview.networks);
-    if (!installed && current.networks.length === 0) {
+    if (!open) {
+      setOpenedAt(null);
+      setReady(false);
+      return;
+    }
+    setOpenedAt(Date.now());
+    void live.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const fresh =
+    openedAt !== null && !live.isFetching && live.isSuccess && !!live.data && live.dataUpdatedAt >= openedAt;
+  const readFailed =
+    openedAt !== null && !live.isFetching && live.isError && live.errorUpdatedAt >= openedAt;
+
+  useEffect(() => {
+    if (!open || !fresh || ready || !live.data) return;
+    const now = live.data;
+    const current = aisSelection(now.networks);
+    if (!now.relay.installed && current.networks.length === 0) {
       // A first setup starts with the hub, which needs nothing.
-      current.networks = overview.networks.some((n) => n.id === "aiscatcher") ? ["aiscatcher"] : [];
+      current.networks = now.networks.some((n) => n.id === "aiscatcher") ? ["aiscatcher"] : [];
     }
     if (preselect && !current.networks.includes(preselect)) current.networks = [...current.networks, preselect];
     setSel(current);
     setChoice(null);
-    setChangeSource(!installed);
+    setChangeSource(!now.relay.installed);
     setQuery("");
     setError("");
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, fresh, ready]);
 
   useEffect(() => {
     if (open && req && !choice) setChoice(initialChoice(req));
@@ -99,12 +122,16 @@ export default function AisSetupDialog({
   // The source the feeder will use: the one being picked, else the one it has.
   const effective = changeSource ? choice : req ? initialChoice(req) : null;
   const fromXng = isXngSource(effective) || (!changeSource && overview.relay.source?.app_id === "xng");
-  const problems = [
-    ...selectionProblems(sel, networks, fromXng),
-    ...(changeSource
-      ? [req ? sourceProblem(req, choice) : "Checking the AIS sources on this device…"].filter((p): p is string => !!p)
-      : []),
-  ];
+  const problems = !ready
+    ? readFailed
+      ? ["Could not read the feeder's current settings."]
+      : []
+    : [
+        ...selectionProblems(sel, networks, fromXng),
+        ...(changeSource
+          ? [req ? sourceProblem(req, choice) : "Checking the AIS sources on this device…"].filter((p): p is string => !!p)
+          : []),
+      ];
 
   const shown = networks.filter((n) => {
     const q = query.trim().toLowerCase();
@@ -114,7 +141,7 @@ export default function AisSetupDialog({
   const set = (patch: Partial<AisSelection>) => setSel((s) => ({ ...s, ...patch }));
 
   async function save() {
-    if (problems.length || busy) return;
+    if (!ready || problems.length || busy) return;
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
@@ -144,67 +171,81 @@ export default function AisSetupDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[64vh] space-y-8 overflow-y-auto pr-1">
-          <Section
-            title="Networks"
-            description="Each network decides what it does with your data. Read the line under its name before you add it."
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-48 flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  className="pl-8"
-                  placeholder="Search networks or regions"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
-              <Badge variant="secondary">{sel.networks.length} chosen</Badge>
-              <Button variant="ghost" size="sm" onClick={() => set({ networks: [] })}>
-                Clear
+        {!ready ? (
+          <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
+            {readFailed ? (
+              <Button variant="outline" size="sm" onClick={() => void live.refetch()}>
+                Try again
               </Button>
-            </div>
-            <div className="divide-y rounded-xl border">
-              {shown.map((n) => (
-                <NetworkRow
-                  key={n.id}
-                  network={n}
-                  sel={sel}
-                  blocked={n.id === XNG_FED && fromXng}
-                  onToggle={(on) => set({ networks: toggle(sel.networks, n.id, on) })}
-                  onValue={(key, v) => set({ values: { ...sel.values, [key]: v }, forget: toggle(sel.forget, key, false) })}
-                  onForget={(key) => set({ values: { ...sel.values, [key]: "" }, forget: toggle(sel.forget, key, true) })}
-                />
-              ))}
-              {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
-            </div>
-          </Section>
-
-          <Section
-            title="AIS source"
-            description={
-              installed && !changeSource
-                ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
-                : "Where the feeder takes its AIS from. It reads NMEA over TCP, so xng or AIS-catcher keep the radio and the feeder only shares what they decode."
-            }
-          >
-            {installed && !changeSource ? (
-              <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
-                Change source
-              </Button>
-            ) : req ? (
-              <SourcePicker req={req} choice={choice} onChange={setChoice} />
-            ) : sources.isError ? (
-              <p className="text-sm text-amber-700 dark:text-amber-300">
-                Could not read the AIS sources on this device. Close this and try again.
-              </p>
             ) : (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> Checking the AIS sources on this device…
-              </p>
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Reading the feeder's settings…
+              </>
             )}
-          </Section>
-        </div>
+          </div>
+        ) : (
+          <div className="max-h-[64vh] space-y-8 overflow-y-auto pr-1">
+            <Section
+              title="Networks"
+              description="Each network decides what it does with your data. Read the line under its name before you add it."
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-48 flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    className="pl-8"
+                    placeholder="Search networks or regions"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <Badge variant="secondary">{sel.networks.length} chosen</Badge>
+                <Button variant="ghost" size="sm" onClick={() => set({ networks: [] })}>
+                  Clear
+                </Button>
+              </div>
+              <div className="divide-y rounded-xl border">
+                {shown.map((n) => (
+                  <NetworkRow
+                    key={n.id}
+                    network={n}
+                    sel={sel}
+                    blocked={n.id === XNG_FED && fromXng}
+                    onToggle={(on) => set({ networks: toggle(sel.networks, n.id, on) })}
+                    onValue={(key, v) => set({ values: { ...sel.values, [key]: v }, forget: toggle(sel.forget, key, false) })}
+                    onForget={(key) => set({ values: { ...sel.values, [key]: "" }, forget: toggle(sel.forget, key, true) })}
+                  />
+                ))}
+                {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
+              </div>
+            </Section>
+
+            <Section
+              title="AIS source"
+              description={
+                installed && !changeSource
+                  ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
+                  : "Where the feeder takes its AIS from. It reads NMEA over TCP, so xng or AIS-catcher keep the radio and the feeder only shares what they decode."
+              }
+            >
+              {installed && !changeSource ? (
+                <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
+                  Change source
+                </Button>
+              ) : req ? (
+                <SourcePicker req={req} choice={choice} onChange={setChoice} />
+              ) : sources.isError ? (
+                <p className="text-sm text-amber-700 dark:text-amber-300">
+                  Could not read the AIS sources on this device. Close this and try again.
+                </p>
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Checking the AIS sources on this device…
+                </p>
+              )}
+            </Section>
+          </div>
+        )}
 
         {(problems.length > 0 || error) && (
           <div className="space-y-1 text-sm text-amber-700 dark:text-amber-300" role="alert">
@@ -220,7 +261,7 @@ export default function AisSetupDialog({
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={busy || problems.length > 0} onClick={save}>
+          <Button disabled={!ready || busy || problems.length > 0} onClick={save}>
             {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             {installed ? "Save networks" : "Install and start feeding"}
           </Button>
