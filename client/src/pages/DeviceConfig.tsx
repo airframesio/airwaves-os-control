@@ -433,7 +433,7 @@ export default function DeviceConfig() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-muted-foreground">
               <p>Saved labels identify the tuner in the UI while app SDR access continues to use the physical USB identity.</p>
-              <p>Radio settings (bias tee, gain stages, filter, antenna port, frequency converter) apply to xng. Frequencies and decoder settings are set on each app's page.</p>
+              <p>Radio settings (bias tee, gain stages, filter, antenna port, frequency correction, frequency converter) apply to xng. Frequencies and decoder settings are set on each app's page.</p>
             </CardContent>
           </Card>
         </div>

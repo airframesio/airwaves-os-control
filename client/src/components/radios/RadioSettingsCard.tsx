@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { ConverterPreset, GainStage, RadioControls, RadioSettings } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import SdrplayLicenseCard from "./SdrplayLicenseCard";
+import { parsePpm, ppmSupport } from "@/lib/radioPpm";
 
 /** The key the manager keeps a radio's settings under: serial, else id. */
 export function settingsKey(serial: string | null | undefined, id: string): string {
@@ -66,6 +67,7 @@ function clean(s: RadioSettings): RadioSettings {
   if (s.antenna) out.antenna = s.antenna;
   if (s.notches && Object.keys(s.notches).length) out.notches = s.notches;
   if (s.offset_mhz) out.offset_mhz = s.offset_mhz;
+  if (s.ppm) out.ppm = s.ppm;
   return out;
 }
 
@@ -132,6 +134,13 @@ export default function RadioSettingsCard({
     setOffsetText(saved.offset_mhz !== undefined ? String(saved.offset_mhz) : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
+  // Managers before 1.0.81 don't know the setting and would drop it.
+  const ppmMax = settingsQuery.data?.ppm_max;
+  const ppm = ppmSupport(deviceType, settingsQuery.data?.ppm_min_xng);
+  const showPpm = ppmMax !== undefined && ppm.supported;
+  const [ppmText, setPpmText] = useState<string>(saved.ppm !== undefined ? String(saved.ppm) : "");
+  useEffect(() => setPpmText(saved.ppm !== undefined ? String(saved.ppm) : ""), [saved]);
+  const ppmInvalid = showPpm && parsePpm(ppmText, ppmMax) === null;
   const typedOffset = converter === "custom" ? parseOffsetMhz(offsetText) : undefined;
   const offsetInvalid = converter === "custom" && typedOffset === null;
 
@@ -456,6 +465,51 @@ export default function RadioSettingsCard({
             )}
           </div>
 
+          {showPpm && (
+            <>
+              <Separator />
+              <div className="space-y-1.5">
+                <Row
+                  label="Frequency correction"
+                  help="For a radio whose clock runs a little off, so signals show up slightly off frequency. Leave blank for radios with a TCXO, such as the RTL-SDR Blog V3 and V4."
+                >
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id={`ppm-${radioId}`}
+                      aria-label="Frequency correction in ppm"
+                      inputMode="decimal"
+                      className={cn("h-9 w-[110px] font-mono", ppmInvalid && "border-destructive")}
+                      placeholder="0"
+                      value={ppmText}
+                      disabled={locked}
+                      onChange={(e) => {
+                        setPpmText(e.target.value);
+                        const n = parsePpm(e.target.value, ppmMax);
+                        setDraft((d) => ({ ...d, ppm: n ?? undefined }));
+                      }}
+                    />
+                    <span className="text-sm text-muted-foreground">ppm</span>
+                  </div>
+                </Row>
+                {ppmInvalid ? (
+                  <p className="text-xs text-destructive">
+                    Type a number between -{ppmMax} and {ppmMax}, for example 1.5 or -0.34.
+                  </p>
+                ) : (
+                  draft.ppm !== undefined &&
+                  ppm.minXng && (
+                    <p className="text-xs text-muted-foreground">
+                      {deviceType === "airspy"
+                        ? "The radio's clock error: if signals read 2 ppm high, type -2. "
+                        : ""}
+                      Needs xng {ppm.minXng} or newer. Older versions run the radio without it.
+                    </p>
+                  )
+                )}
+              </div>
+            </>
+          )}
+
           {controls.defaults_note && (
             <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">{controls.defaults_note}</p>
           )}
@@ -465,17 +519,18 @@ export default function RadioSettingsCard({
               variant="ghost"
               size="sm"
               className="gap-2"
-              disabled={locked || same(draft, {})}
+              disabled={locked || (same(draft, {}) && !ppmText.trim())}
               onClick={() => {
                 setDraft({});
                 setConverter("none");
                 setOffsetText("");
+                setPpmText("");
               }}
             >
               <RotateCcw className="h-4 w-4" />
               Reset to defaults
             </Button>
-            <Button size="sm" className={cn("gap-2")} disabled={locked || !dirty || offsetInvalid} onClick={onSave}>
+            <Button size="sm" className={cn("gap-2")} disabled={locked || !dirty || offsetInvalid || ppmInvalid} onClick={onSave}>
               {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               Save radio settings
             </Button>

@@ -483,6 +483,8 @@ export interface RadioSettings {
    * upconverter (SpyVerter 120, Ham It Up 125), negative for a downconverter.
    */
   offset_mhz?: number;
+  /** Frequency correction for the radio's clock error, parts per million. */
+  ppm?: number;
 }
 
 /** A common converter, offered as a preset. */
@@ -508,6 +510,10 @@ export interface SdrSettingsResponse {
   converter_presets?: ConverterPreset[];
   /** First xng that tunes through a converter, by radio kind. */
   offset_min_xng?: { airspy: string; other: string };
+  /** Largest frequency correction, either sign. Managers from 1.0.81 on. */
+  ppm_max?: number;
+  /** First xng that applies a frequency correction on these radios. */
+  ppm_min_xng?: { airspy: string; hackrf: string };
 }
 
 /** One feed on xng's Airframes connection (xng `/api/airframes`). */
