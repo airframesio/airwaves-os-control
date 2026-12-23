@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, Loader2, MapPin, Search } from "lucide-react";
 import {
@@ -69,6 +69,9 @@ export default function RelaySetupDialog({
   // dialog, so the dialog stays open until it arrives.
   const [registering, setRegistering] = useState(false);
   const locked = busy || registering;
+  // A key just registered or looked up and not saved yet: like a failed
+  // save's error, it keeps the dialog open when the Feeds tab is left.
+  const [unsavedStation, setUnsavedStation] = useState(false);
 
   const relayNetworks = useMemo(
     () => overview.networks.filter((n) => n.feed === "relay").sort((a, b) => a.name.localeCompare(b.name)),
@@ -83,9 +86,9 @@ export default function RelaySetupDialog({
   // Feeds keeps a visited tab mounted. Close when the tab is left, but never
   // while a save is on its way, and keep a failed save's error in view.
   useEffect(() => {
-    if (open && !active && !locked && !error) onOpenChange(false);
+    if (open && !active && !locked && !error && !unsavedStation) onOpenChange(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active, locked, error]);
+  }, [open, active, locked, error, unsavedStation]);
 
   const [ready, setReady] = useState(false);
   // The ADS-B source host in the settings this opening started from.
@@ -109,6 +112,7 @@ export default function RelaySetupDialog({
       setOpenedAt(null);
       // A dismissed save error is not shown again on the next opening.
       setError("");
+      setUnsavedStation(false);
       return;
     }
     setOpenedAt(Date.now());
@@ -260,7 +264,8 @@ export default function RelaySetupDialog({
                     onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
                     onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
                     onRegistering={setRegistering}
-                    onStation={(st) =>
+                    onStation={(st) => {
+                      setUnsavedStation(st !== null);
                       setSel((s) => {
                         const ids = { ...s.ids };
                         const ports = { ...s.ports };
@@ -272,8 +277,8 @@ export default function RelaySetupDialog({
                           delete ports[n.id];
                         }
                         return { ...s, ids, ports };
-                      })
-                    }
+                      });
+                    }}
                   />
                 ))}
                 {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
@@ -482,12 +487,16 @@ function RegisterStation({
   const [details, setDetails] = useState({ suburb: "", postcode: "", name: "", email: "" });
   const [key, setKey] = useState("");
   const [pending, setPending] = useState(false);
+  // Two quick clicks both see pending false before the next render; the ref
+  // lets only the first one through, so the dialog's lock ends with it.
+  const inFlight = useRef(false);
   const [problem, setProblem] = useState("");
   const [registeredAs, setRegisteredAs] = useState("");
   const supported = n.id === "aussieadsb";
 
   async function run(call: () => Promise<RegisteredStation>) {
-    if (pending) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(true);
     onPending(true);
     setProblem("");
@@ -498,6 +507,7 @@ function RegisterStation({
     } catch (e) {
       setProblem(e instanceof Error ? e.message : `${n.name} couldn't be reached. Try again.`);
     } finally {
+      inFlight.current = false;
       setPending(false);
       onPending(false);
     }
