@@ -1,10 +1,12 @@
 import { Link } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Crosshair, ExternalLink, Plus, Settings2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { ReceiverSetupButton, isReceiverId } from "@/components/planewatch/ReceiverSetup";
 import type { AdsbNetwork } from "@/lib/api";
 import { appPath, formatDuration, formatPercent, formatRate, statusTone, type FeedStatus, type Tone } from "@/lib/adsbNetworks";
 
@@ -111,6 +113,19 @@ const OPERATOR: Record<string, string> = {
   commercial: "Commercial",
 };
 
+/** What a network's own status check looks at, where that changes what it means. */
+const CHECKED_BY: Record<string, string> = {
+  "airplanes-live": "Airplanes.live checks your public IP address. Another receiver on the same network can show up here.",
+  "plane-watch": "Plane.Watch checks the connection for this feeder key.",
+};
+
+/** " (checked 08:12)", from the device's clock; empty when the time is unreadable. */
+function checkedAt(at: string): string {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return "";
+  return ` (checked ${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`;
+}
+
 export default function NetworkCard({
   network: n,
   onAdd,
@@ -125,6 +140,16 @@ export default function NetworkCard({
 }) {
   const mlat = mlatValue(n);
   const relay = n.feed === "relay";
+  const queryClient = useQueryClient();
+  const appId = n.app_id ?? n.id;
+  // Plane.Watch and Airplanes.live keep their guarded setup: it checks the
+  // receiver and shows the location shared before it installs.
+  const receiver = !relay && !n.app_installed && !demo && isReceiverId(appId) ? appId : null;
+  const installed = () => {
+    for (const key of ["adsb-networks", "containers", "apps", "config"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
   return (
     <Card
       className={cn(
@@ -162,12 +187,20 @@ export default function NetworkCard({
           {n.status !== "connected" && n.status !== "off" && (
             <p className="text-xs text-muted-foreground">{n.status_text}</p>
           )}
-          {n.network_check && !n.network_check.error && (
+          {n.network_check && !n.network_check.error && n.network_check.feed != null && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Crosshair className="h-3.5 w-3.5" />
-              {n.network_check.feed ? `${n.name} sees your feed` : `${n.name} doesn't see a feed from this address yet`}
-              {n.mlat_enabled && n.network_check.mlat != null && (n.network_check.mlat ? " and your MLAT." : ", MLAT not seen.")}
+              <Crosshair className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {n.network_check.feed
+                  ? `${n.name} sees a feed from this address`
+                  : `${n.name} doesn't see a feed from this address yet`}
+                {n.mlat_enabled && n.network_check.mlat != null && (n.network_check.mlat ? ", with MLAT" : ", MLAT not seen")}
+                {checkedAt(n.network_check.checked_at)}.
+              </span>
             </p>
+          )}
+          {n.app_installed && CHECKED_BY[appId] && (
+            <p className="text-xs text-muted-foreground">{CHECKED_BY[appId]}</p>
           )}
         </div>
       )}
@@ -249,6 +282,8 @@ export default function NetworkCard({
                 <Plus className="mr-1.5 h-3.5 w-3.5" /> Add
               </Button>
             )
+          ) : receiver ? (
+            <ReceiverSetupButton id={receiver} name={n.name} label="Set up" onInstalled={installed} />
           ) : (
             <Button size="sm" variant={n.app_installed ? "outline" : "default"} asChild>
               <Link href={appPath(n)}>

@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useState, type ComponentType } from "react";
 import FeedPicker from "@/components/FeedPicker";
 import { Link, useLocation } from "wouter";
 import { Activity, ArrowRight, Radio } from "lucide-react";
@@ -51,14 +51,17 @@ export default function Feeds() {
   const demo = demoModeEnabled && resolved && !available;
   const path = location.replace(/\/+$/, "") || "/feeds";
   const tab = FEED_TABS.find((t) => t.path === path) ?? FEED_TABS[0];
-  const Panel = tab.Panel;
+  // A tab stays mounted once visited, so work it started (a batch of sharing
+  // changes on Overview) carries on while another tab is open.
+  const [visited, setVisited] = useState<string[]>([tab.id]);
+  if (!visited.includes(tab.id)) setVisited([...visited, tab.id]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Feeds"
         badge={<DemoBadge show={demo} />}
-        description="Where this device sends its data, and whether each network is receiving it."
+        description="Where this device sends its data, and whether each network is connected."
         actions={
           <Button asChild variant="outline">
             <Link href="/apps">My apps</Link>
@@ -79,9 +82,11 @@ export default function Feeds() {
             ))}
           </TabsList>
         </div>
-        <TabsContent value={tab.id} className="mt-0">
-          <Panel />
-        </TabsContent>
+        {FEED_TABS.filter((t) => t.id === tab.id || visited.includes(t.id)).map(({ id, Panel }) => (
+          <TabsContent key={id} value={id} forceMount className="mt-0 data-[state=inactive]:hidden">
+            <Panel />
+          </TabsContent>
+        ))}
       </Tabs>
     </div>
   );

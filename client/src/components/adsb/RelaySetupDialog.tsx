@@ -79,8 +79,9 @@ export default function RelaySetupDialog({
   const [openedAt, setOpenedAt] = useState<number | null>(null);
 
   // Start from what the feeder runs with now, once per opening. Wait for the
-  // saved settings: starting from an empty list would save over the networks
-  // an installed feeder already feeds. The settings query outlives the
+  // saved settings, installed or not: starting from an empty list would save
+  // over the networks an installed feeder feeds, or the feeder IDs an earlier
+  // install left in the settings. The settings query outlives the
   // dialog, so every opening reads them again and starts only from that read:
   // a copy kept from an earlier opening (or after a failed read) may be older
   // than what another session saved, and saving it would put the old lists
@@ -102,8 +103,8 @@ export default function RelaySetupDialog({
       setReady(false);
       return;
     }
-    if (ready || !(configLoaded || (configFailed && !installed))) return;
-    const env = configLoaded ? recordedEnv(config.data?.apps, RELAY_APP) : {};
+    if (ready || !configLoaded) return;
+    const env = recordedEnv(config.data?.apps, RELAY_APP);
     const current = relaySelection(env);
     if (!installed && current.networks.length === 0) {
       // A first setup starts with the open-data networks that need nothing.
@@ -120,7 +121,7 @@ export default function RelaySetupDialog({
     setError("");
     setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, ready, configLoaded, configFailed]);
+  }, [open, ready, configLoaded]);
 
   useEffect(() => {
     if (open && req && !choice) setChoice(initialChoice(req));
@@ -136,7 +137,7 @@ export default function RelaySetupDialog({
   const droppedMlat = xng ? sel.mlat.filter((id) => sel.networks.includes(id)).length : 0;
   const wantsMlat = effective.mlat.length > 0;
   const problems = !ready
-    ? installed && configFailed
+    ? configFailed
       ? ["Could not read the feeder's current settings."]
       : []
     : [
@@ -189,7 +190,7 @@ export default function RelaySetupDialog({
 
         {!ready ? (
           <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-            {installed && configFailed ? (
+            {configFailed ? (
               <Button variant="outline" size="sm" onClick={() => void config.refetch()}>
                 Try again
               </Button>

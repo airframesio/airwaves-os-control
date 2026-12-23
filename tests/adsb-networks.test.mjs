@@ -105,7 +105,7 @@ test("the ADS-B networks tab in Feeds shows each network's state from the manage
     assert.match(body, /Feeding \(2\)/, "networks being fed are shown first");
     assert.match(body, /In sync/);
     assert.match(body, /12 peers · 95% synced/);
-    assert.match(body, /lol sees your feed/);
+    assert.match(body, /lol sees a feed from this address, with MLAT \(checked /);
     assert.match(body, /Flightradar24 says: invalid key/);
     assert.doesNotMatch(body, /opensky summary/, "networks not fed wait on the All tab");
     assert.match(body, /Feeding 1 network, MLAT with 1/);
