@@ -6,6 +6,7 @@ import type { ReceiverStatus } from "@/lib/feedEvidence";
 import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { appsApi, configApi, containersApi, feedRoutesApi, forwardingApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
+import { requestReveal } from "@/lib/revealNetwork";
 import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, telemetrySnapshot, type PlanNetwork } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
@@ -192,6 +193,7 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
                   <a className="underline" href={"/feeds/adsb#setup-" + row.id} onClick={event => {
                     // Setup lives on the network's card in the ADS-B tab.
                     event.preventDefault();
+                    requestReveal();
                     setLocation("/feeds/adsb");
                     revealWhenShown("setup-" + row.id);
                   }}>Review {row.name} setup</a>
