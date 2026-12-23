@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import FleetLinks from "@/components/FleetLinks";
 import ManagedFleet from "@/components/ManagedFleet";
@@ -42,6 +43,12 @@ export default function Systems() {
   const { data: discoveredNodes, refetch: runDiscovery, isFetching: isDiscovering } = useDiscoverNodes();
   const { data: fwdConfig } = useForwardingConfig();
   const updateFwdConfig = useUpdateForwardingConfig();
+  const cache = useQueryClient();
+  const checkpoint = useMutation({
+    mutationFn: fleetApi.checkpoint,
+    onSuccess: () => cache.invalidateQueries({ queryKey: ["forwarding", "config"] }),
+    onError: err => toast({ title: "Recovery setting unchanged", description: String(err), variant: "destructive" }),
+  });
   const { data: fwdStats } = useForwardingStats();
 
   const healthOf = (n: FleetNode): NodeHealth | undefined => {
@@ -365,6 +372,8 @@ export default function Systems() {
               : "Only your designated primary can read health, counts and any decoded messages you choose to share."}
             {" "}LAN polling is off. Data forwarding has separate settings.
           </p>
+          {vpn.paused && fleetData?.managed_role === "primary" && !demoModeEnabled &&
+            <ManagedFleet fleet={fleetData} refresh={() => void refetchFleet()} />}
           {fleetData && <FleetLinks fleet={fleetData} check={() => void refetchFleet()} />}
           {fleetData?.peers.some(p => !p.vpn_id) && <p>Pair existing LAN devices again over the VPN to resume polling.</p>}
         </Card>
@@ -383,7 +392,7 @@ export default function Systems() {
       )}
 
       {fleetData && vpn?.role === "primary" && fleetData.peers.some(p => p.vpn_id) && (
-        <details className="rounded-xl border bg-card p-4" onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+        <details className="rounded-xl border bg-card p-4" open={coverageOpen} onToggle={e => setCoverageOpen(e.currentTarget.open)}>
           <summary className="cursor-pointer font-medium">Observed coverage by receiver</summary>
           {coverageOpen && <Suspense fallback={<p>Loading map…</p>}>
             <FleetCoverage peers={fleetData.peers.filter(p => p.vpn_id)} />
@@ -522,7 +531,7 @@ export default function Systems() {
                    'Standalone: not forwarding'}
                 </p>
               </div>
-              <Select
+              <Select disabled={checkpoint.isPending}
                 value={fwdConfig?.mode ?? 'disabled'}
                 onValueChange={(mode) => {
                   if (fwdConfig) {
@@ -548,9 +557,8 @@ export default function Systems() {
 
             {vpn?.role === "secondary" && fwdConfig?.enabled && fwdConfig.persist_queue !== undefined && (
               <label className="flex items-start gap-3 text-sm">
-                <input type="checkbox" className="mt-1" checked={fwdConfig.persist_queue} disabled={updateFwdConfig.isPending}
-                  onChange={e => updateFwdConfig.mutate({ ...fwdConfig, persist_queue: e.target.checked },
-                    { onError: err => toast({ title: "Recovery setting unchanged", description: String(err), variant: "destructive" }) })} />
+                <input type="checkbox" className="mt-1" checked={fwdConfig.persist_queue} disabled={updateFwdConfig.isPending || checkpoint.isPending}
+                  onChange={e => checkpoint.mutate(e.target.checked)} />
                 <span>Save undelivered events on this receiver
                   <span className="block text-muted-foreground">Every 30 seconds, save up to 1,000 events (8 MiB) in a local, unencrypted file. Restarts can repeat or lose recent events. Pausing or changing sharing clears the queue.</span>
                 </span>
@@ -559,7 +567,7 @@ export default function Systems() {
             {fwdConfig?.mode === "selective" && (
               <div className="space-y-2">
                 <Label htmlFor="decoder-ids">Decoder IDs to share, separated by commas</Label>
-                <Input id="decoder-ids" key={fwdConfig.decoders.join(",")} defaultValue={fwdConfig.decoders.join(", ")}
+                <Input id="decoder-ids" disabled={checkpoint.isPending} key={fwdConfig.decoders.join(",")} defaultValue={fwdConfig.decoders.join(", ")}
                   placeholder="acarsdec, dumpvdl2, dumphfdl"
                   onBlur={(e) => {
                     const decoders = Array.from(new Set(e.target.value.split(",").map(s => s.trim()).filter(Boolean)));

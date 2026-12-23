@@ -14,6 +14,11 @@ test("Fleet diagnostics distinguish observed direct paths, relay availability an
     const event = {source_node:"1", id:"abc", metadata:{lat:0, lon:0}};
     const points = fleetPoints([event, event, {...event,source_node:"2"}, {...event,id:"abc2",metadata:{lat:91, lon:2}}, {...event,source_node:"3"}], new Set(["1","2"]));
     assert.deepEqual(points.map(p => p.source), ["1","2"]);
+    const nested = fleetPoints([
+      {...event, id: undefined, metadata: { body: {type:"mode_s",lat:12,lon:21} }},
+      {...event, id: undefined, metadata: { body: {type:"ais",details:{lat:31,lon:42}} }},
+    ],new Set(["1"]));
+    assert.deepEqual(nested.map(p => [p.lat,p.lon]), [[12,21],[31,42]]);
     const Links = (await server.ssrLoadModule("/src/components/FleetLinks.tsx")).default;
     const Topology = (await server.ssrLoadModule("/src/components/FleetTopology.tsx")).default;
     const peers = [

@@ -2130,6 +2130,9 @@ export interface DiscoveredNode {
 }
 
 export const fleetApi = {
+  checkpoint: (enabled: boolean) => apiFetch<ForwardingConfig>("/fleet/vpn/checkpoint", {
+    method: "PUT", body: JSON.stringify(enabled),
+  }),
   managed: (approval: string, action: string, code: string, node: string) =>
     apiFetch<{ accepted: boolean; code?: string }>("/fleet/vpn/managed", {
       method: "POST", headers: { "X-Fleet-Approval": approval },

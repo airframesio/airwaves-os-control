@@ -14,8 +14,9 @@ export default function FleetCoverage({ peers }: { peers: FleetNode[] }) {
   const points = fleetPoints(data ?? [], new Set(nodes.keys()));
   const visible = points.filter(p => !selected || p.source === selected);
   if (isLoading) return <p>Loading reported positions…</p>;
-  if (isError) return <p>Could not read the primary’s message buffer.</p>;
+  if (isError && !data) return <p>Could not read the primary’s message buffer.</p>;
   return <section className="space-y-3 pt-3 text-sm">
+    {isError && <p role="status">Refresh failed. Showing the last available sample.</p>}
     <p>Positions reported by paired receivers in the primary’s last 1,000 messages.</p>
     <div className="flex flex-wrap gap-2">
       <button type="button" className="rounded border p-2 aria-pressed:bg-muted" aria-pressed={!selected} onClick={() => select("")}>All ({points.length})</button>

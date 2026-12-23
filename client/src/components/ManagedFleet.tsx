@@ -23,7 +23,7 @@ export default function ManagedFleet({ fleet, refresh }: { fleet: FleetStatus; r
     return () => window.clearTimeout(timeout);
   }, [ticket]);
   if (!window.isSecureContext) return <p>Open this receiver over HTTPS to approve managed pairing.</p>;
-  if (fleet.vpn && (!primary || !fleet.vpn.ready)) return null;
+  if (fleet.vpn && (!primary || (!fleet.vpn.ready && !fleet.vpn.paused))) return null;
   const Detector = (window as Window & {
     BarcodeDetector?: new (options: { formats: string[] }) => {
       detect: (image: ImageBitmap) => Promise<Array<{rawValue: string}>>;
@@ -80,13 +80,13 @@ export default function ManagedFleet({ fleet, refresh }: { fleet: FleetStatus; r
       }} />
     </label>}
     {primary && fleet.vpn && <select aria-label="Fleet action" className="w-full rounded border bg-background p-2" value={node} onChange={e => {setNode(e.target.value); setTicket("");}}>
-      <option value="">Invite a secondary</option>
+      <option value="">{fleet.vpn.paused ? "Select a receiver to revoke" : "Invite a secondary"}</option>
       {fleet.peers.filter(p => p.vpn_id).map(p => <option key={p.id} value={p.vpn_id}>Revoke access for {p.name} ({p.vpn_id})</option>)}
     </select>}
     <label className="block">Device approval secret
       <Input type="password" autoComplete="off" value={approval} onChange={e => setApproval(e.target.value)} />
     </label>
-    <Button type="button" variant={node ? "destructive" : "default"} disabled={busy || approval.length < 32 || (!primary && !/^[a-f0-9]{20}$/.test(normalized))} onClick={submit}>
+    <Button type="button" variant={node ? "destructive" : "default"} disabled={busy || (!!fleet.vpn?.paused && !node) || approval.length < 32 || (!primary && !/^[a-f0-9]{20}$/.test(normalized))} onClick={submit}>
       {busy ? "Working…" : ({join:"Join this fleet", primary:"Connect primary", invite:"Create pairing code", revoke:"Revoke VPN access"})[action]}
     </Button>
     {ticket && <div className="space-y-2">
