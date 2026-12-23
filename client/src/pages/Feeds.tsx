@@ -330,6 +330,12 @@ function AisSummary({ demo }: { demo: boolean }) {
   return (
     <section className="space-y-3" data-testid="ais-summary">
       {header}
+      {!demo && query.isRefetchError && (
+        <LiveDataErrorNotice
+          message="Could not refresh the AIS networks. This is the last status read."
+          onRetry={() => void query.refetch()}
+        />
+      )}
       <Card className="flex flex-col gap-4 p-5">
         <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <span>
