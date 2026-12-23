@@ -121,9 +121,19 @@ export default function AisSetupDialog({
   // an older one may name a source the feeder no longer uses.
   const sourcesFresh = openedAt !== null && !!sources.data && sources.dataUpdatedAt >= openedAt;
   const sourcesFailed = !sourcesFresh && sources.isError && !sources.isFetching;
+  // A read that came back with nothing usable is an answer too, not a wait.
+  const sourceNote = sourcesFailed
+    ? "Could not read the AIS sources on this device."
+    : sourcesFresh && !req
+      ? "This device listed no AIS source for the feeder."
+      : null;
   useEffect(() => {
     if (open && ready && sourcesFresh && req && !choice) setChoice(initialChoice(req));
   }, [open, ready, sourcesFresh, req, choice]);
+  // A feeder that is gone by a later read installs again, which needs a source.
+  useEffect(() => {
+    if (open && ready && !installed && !changeSource) setChangeSource(true);
+  }, [open, ready, installed, changeSource]);
 
   // The source the feeder will use: the one being picked, else the one it has.
   const effective = changeSource ? choice : sourcesFresh && req ? initialChoice(req) : null;
@@ -143,15 +153,12 @@ export default function AisSetupDialog({
     : [
         ...selectionProblems(sel, networks, fromXng),
         ...(!sourceKnown && sel.networks.includes("airframes")
-          ? [sourcesFailed ? "Could not read the AIS sources on this device." : "Checking the AIS sources on this device…"]
+          ? [sourceNote ?? "Checking the AIS sources on this device…"]
           : []),
         ...(changeSource
           ? [
-              sourcesFailed
-                ? "Could not read the AIS sources on this device."
-                : req && sourcesFresh
-                  ? sourceProblem(req, choice)
-                  : "Checking the AIS sources on this device…",
+              sourceNote ??
+                (req && sourcesFresh ? sourceProblem(req, choice) : "Checking the AIS sources on this device…"),
             ].filter((p): p is string => !!p)
           : []),
       ];
@@ -164,7 +171,8 @@ export default function AisSetupDialog({
   const set = (patch: Partial<AisSelection>) => setSel((s) => ({ ...s, ...patch }));
 
   async function save() {
-    if (!ready || problems.length || busy) return;
+    // An install always sends its source (see the effect above).
+    if (!ready || problems.length || busy || (!installed && !changeSource)) return;
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
@@ -252,16 +260,21 @@ export default function AisSetupDialog({
               }
             >
               {installed && !changeSource ? (
-                <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
-                  Change source
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
+                    Change source
+                  </Button>
+                  {sourceNote && (
+                    <Button variant="ghost" size="sm" onClick={() => void sources.refetch()}>
+                      Read the sources again
+                    </Button>
+                  )}
+                </div>
               ) : req && sourcesFresh ? (
                 <SourcePicker req={req} choice={choice} onChange={setChoice} />
-              ) : sourcesFailed ? (
+              ) : sourceNote ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Could not read the AIS sources on this device.
-                  </p>
+                  <p className="text-sm text-amber-700 dark:text-amber-300">{sourceNote}</p>
                   <Button variant="outline" size="sm" onClick={() => void sources.refetch()}>
                     Try again
                   </Button>
