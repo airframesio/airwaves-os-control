@@ -31,12 +31,19 @@ test("nextNetworks keeps the other picks in list order", () => {
   assert.equal(nextNetworks(nets, "b", true), "a,b,c");
   assert.equal(nextNetworks(nets, "a", false), "c");
   assert.equal(nextNetworks([{ id: "a", chosen: true }], "a", false), "");
+  // A network the manager no longer lists can't be turned on.
+  assert.equal(nextNetworks(nets, "gone", true), null);
+  assert.equal(nextNetworks(nets, "gone", false), "a,c");
 });
 
-test("blocker names what to do first", () => {
-  assert.match(blocker(overview({ installed: false }))!, /Install XNG/);
-  assert.match(blocker(overview({ supported: false }))!, /0\.37/);
-  assert.match(blocker(overview({ station_id: null }))!, /station ID/);
+test("blocker names what to do first, and where", () => {
+  assert.match(blocker(overview({ installed: false }))!.text, /Install XNG/);
+  assert.equal(blocker(overview({ installed: false }))!.href, "/store/xng");
+  // An old XNG with no station ID is updated first, from My apps.
+  const old = blocker(overview({ supported: false, station_id: null }))!;
+  assert.match(old.text, /0\.37/);
+  assert.equal(old.href, "/apps");
+  assert.equal(blocker(overview({ station_id: null }))!.href, "/airframes");
   assert.equal(blocker(overview()), null);
 });
 
@@ -65,5 +72,14 @@ test("confirmText lists the modes and who else gets them", () => {
   assert.match(on, /as XX-TEST-ACARS/);
   assert.match(on, /Airframes keeps getting them too/);
   assert.match(confirmText(italia(), overview({ feeds_airframes: false }), true), /only ADSB Italia gets them/);
+  // Other networks already on keep getting them, Airframes on or off.
+  const two = (xng: Partial<DatalinkNetworksOverview["xng"]>) => ({
+    ...overview(xng),
+    networks: [italia(), italia({ id: "other", name: "Other Net", chosen: true })],
+  });
+  assert.match(confirmText(italia(), two({}), true), /Airframes and Other Net keep getting them too/);
+  const off = confirmText(italia(), two({ feeds_airframes: false }), true);
+  assert.match(off, /Feed Airframes is off\. Other Net keeps getting them too/);
+  assert.doesNotMatch(off, /only/);
   assert.match(confirmText(italia(), overview(), false), /stops sending to ADSB Italia/);
 });

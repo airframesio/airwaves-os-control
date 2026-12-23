@@ -85,6 +85,7 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
       ).replace(/<[^>]+>/g, " ");
 
       assert(!/Sending apps|Every mode shared|200\s*\/min/.test(body));
+      assert.equal(body.includes("Import ADSB.world plan"), mode !== "offline");
       if (mode === "offline") assert.match(body, /Device status unavailable/);
       else {
         // Each ADS-B network's state is on the ADS-B networks tab; the

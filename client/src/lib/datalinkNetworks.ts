@@ -4,20 +4,31 @@ export const MODE_LABEL: Record<DatalinkMode, string> = { acars: "ACARS", vdl2: 
 
 export type ModeTone = "good" | "warn" | "off";
 
-/** Picks for `XNG_DATALINK_NETWORKS` with one network turned on or off, in list order. */
-export function nextNetworks(networks: Pick<DatalinkNetwork, "id" | "chosen">[], id: string, on: boolean): string {
+/**
+ * Picks for `XNG_DATALINK_NETWORKS` with one network turned on or off, in list
+ * order, or null when a network to turn on is no longer in the list.
+ */
+export function nextNetworks(networks: Pick<DatalinkNetwork, "id" | "chosen">[], id: string, on: boolean): string | null {
+  if (on && !networks.some((n) => n.id === id)) return null;
   return networks
     .filter((n) => (n.id === id ? on : n.chosen))
     .map((n) => n.id)
     .join(",");
 }
 
-/** Why the switch can't be used yet, or null. */
-export function blocker(o: DatalinkNetworksOverview): string | null {
-  if (!o.xng.installed) return "Install XNG to send ACARS, VDL2 and HFDL to other networks.";
-  if (!o.xng.supported) return "Update XNG to 0.37 or newer to send to other networks.";
-  if (!o.xng.station_id) return "Set a station ID first. Networks tell your feed apart by it.";
+/** Why the switch can't be used yet, with where to fix it, or null. */
+export function blocker(o: DatalinkNetworksOverview): { text: string; href: string; link: string } | null {
+  if (!o.xng.installed)
+    return { text: "Install XNG to send ACARS, VDL2 and HFDL to other networks.", href: "/store/xng", link: "Set up XNG" };
+  if (!o.xng.supported)
+    return { text: "Update XNG to 0.37 or newer to send to other networks.", href: "/apps", link: "My apps" };
+  if (!o.xng.station_id)
+    return { text: "Set a station ID first. Networks tell your feed apart by it.", href: "/airframes", link: "Station settings" };
   return null;
+}
+
+function names(list: string[]): string {
+  return list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : (list[0] ?? "");
 }
 
 function messages(n: number): string {
@@ -50,12 +61,16 @@ export function confirmText(n: DatalinkNetwork, o: DatalinkNetworksOverview, on:
   if (!on) return `XNG restarts and stops sending to ${n.name}. Airframes and the other networks keep their settings.`;
   const running = n.modes.filter((m) => m.decoding).map((m) => m.mode);
   const modes = (running.length ? running : n.modes.map((m) => m.mode)).map((m) => MODE_LABEL[m]);
-  const list = modes.length > 1 ? `${modes.slice(0, -1).join(", ")} and ${modes[modes.length - 1]}` : modes[0];
   const id = o.xng.station_id ?? "your station ID";
+  const others = o.networks.filter((x) => x.chosen && x.id !== n.id).map((x) => x.name);
+  const keep = [...(o.xng.feeds_airframes ? ["Airframes"] : []), ...others];
+  const rest = keep.length
+    ? `${o.xng.feeds_airframes ? "" : "Feed Airframes is off. "}${names(keep)} ${keep.length > 1 ? "keep" : "keeps"} getting them too.`
+    : `Feed Airframes is off, so only ${n.name} gets them.`;
   return [
-    `XNG restarts, then sends every ${list} message this station decodes to ${n.name}, as ${id}-${modes[0]} and so on.`,
+    `XNG restarts, then sends every ${names(modes)} message this station decodes to ${n.name}, as ${id}-${modes[0]} and so on.`,
     n.data_use,
     n.identified_by,
-    o.xng.feeds_airframes ? "Airframes keeps getting them too." : `Feed Airframes is off, so only ${n.name} gets them.`,
+    rest,
   ].join(" ");
 }

@@ -62,12 +62,14 @@ function NetworkRow({
   overview,
   blocked,
   busy,
+  readOnly,
   onToggle,
 }: {
   network: DatalinkNetwork;
   overview: DatalinkNetworksOverview;
   blocked: boolean;
   busy: boolean;
+  readOnly: boolean;
   onToggle: (on: boolean) => void;
 }) {
   const state = networkState(network);
@@ -92,7 +94,7 @@ function NetworkRow({
           Send
           <Switch
             checked={network.chosen}
-            disabled={busy || (blocked && !network.chosen)}
+            disabled={busy || readOnly || (blocked && !network.chosen)}
             onCheckedChange={onToggle}
             aria-label={`Send to ${network.name}`}
           />
@@ -142,6 +144,9 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
   const { toast } = useToast();
   const [pending, setPending] = useState<{ network: DatalinkNetwork; on: boolean } | null>(null);
   const [error, setError] = useState("");
+  // Covers the fresh read before the save too, so the dialog can't be
+  // cancelled or confirmed again while a change is on its way.
+  const [saving, setSaving] = useState(false);
   const data = demo ? demoDatalinkNetworks : query.data;
 
   const header = (
@@ -171,16 +176,18 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
   const blocked = blocker(data);
 
   async function apply() {
-    if (!pending || demo) return;
+    if (!pending || demo || saving) return;
     const { network, on } = pending;
     setError("");
+    setSaving(true);
     try {
       // Read the picks again: another session may have changed them.
       const fresh = await datalinkNetworksApi.overview();
-      await update.mutateAsync({
-        appId: "xng",
-        env: { [DATALINK_NETWORKS_KEY]: nextNetworks(fresh.networks, network.id, on) },
-      });
+      const next = nextNetworks(fresh.networks, network.id, on);
+      if (next === null) {
+        throw new Error(`This device no longer lists ${network.name}. Reload the page and try again.`);
+      }
+      await update.mutateAsync({ appId: "xng", env: { [DATALINK_NETWORKS_KEY]: next } });
       toast({
         title: on ? `Sending to ${network.name}` : `Stopped sending to ${network.name}`,
         description: "XNG restarted with the new setting.",
@@ -189,6 +196,7 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not change XNG. Check My apps and try again.");
     } finally {
+      setSaving(false);
       void client.invalidateQueries({ queryKey: ["datalink-networks"] });
     }
   }
@@ -204,20 +212,10 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
       )}
       {blocked && (
         <p className="text-sm text-amber-700 dark:text-amber-300">
-          {blocked}{" "}
-          {!data.xng.installed ? (
-            <Link href="/store/xng" className="underline">
-              Set up XNG
-            </Link>
-          ) : !data.xng.station_id ? (
-            <Link href="/airframes" className="underline">
-              Station settings
-            </Link>
-          ) : (
-            <Link href="/apps" className="underline">
-              My apps
-            </Link>
-          )}
+          {blocked.text}{" "}
+          <Link href={blocked.href} className="underline">
+            {blocked.link}
+          </Link>
         </p>
       )}
       {data.networks.map((n) => (
@@ -225,8 +223,9 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
           key={n.id}
           network={n}
           overview={data}
-          blocked={!!blocked || demo}
-          busy={update.isPending}
+          blocked={!!blocked}
+          busy={saving}
+          readOnly={demo}
           onToggle={(on) => {
             setError("");
             setPending({ network: n, on });
@@ -238,7 +237,7 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
           {error}
         </p>
       )}
-      <AlertDialog open={!!pending} onOpenChange={(open) => !open && !update.isPending && setPending(null)}>
+      <AlertDialog open={!!pending} onOpenChange={(open) => !open && !saving && setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -252,15 +251,15 @@ export function DatalinkNetworks({ demo }: { demo: boolean }) {
             </p>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={update.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={update.isPending}
+              disabled={saving}
               onClick={(e) => {
                 e.preventDefault();
                 void apply();
               }}
             >
-              {update.isPending ? "Restarting XNG…" : pending?.on ? "Send" : "Stop sending"}
+              {saving ? "Restarting XNG…" : pending?.on ? "Send" : "Stop sending"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

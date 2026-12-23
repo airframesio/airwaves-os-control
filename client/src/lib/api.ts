@@ -1976,8 +1976,9 @@ export interface MessageStats {
 
 export const forwardingApi = {
   getMessages: () => apiFetch<DecodedMessage[]>("/messages"),
-  getMessageStats: (minutes = 1440, bucket = 60) =>
-    apiFetch<MessageStats>(`/messages/stats?minutes=${minutes}&bucket=${bucket}`),
+  getMessageStats: (minutes = 1440, bucket = 60, signal?: AbortSignal) =>
+    apiFetch<MessageStats>(`/messages/stats?minutes=${minutes}&bucket=${bucket}`,
+      signal ? { signal, cache: "no-store" } : undefined),
   getConfig: () => apiFetch<ForwardingConfig>("/forwarding/config"),
   setConfig: (config: ForwardingConfig) =>
     apiFetch<{ status: string }>("/forwarding/config", {

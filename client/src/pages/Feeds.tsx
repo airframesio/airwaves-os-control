@@ -133,7 +133,7 @@ function FeedsOverview() {
               />
             </div>
           )}
-          {!demo && <FeedPicker receivers={{
+          {!demo && <FeedPicker installed={installed} receivers={{
             "plane-watch": planeWatch.isSuccess && !planeWatch.failureCount ? planeWatch.data : undefined,
             "airplanes-live": airplanes.isSuccess && !airplanes.failureCount ? airplanes.data : undefined,
           }} />}
