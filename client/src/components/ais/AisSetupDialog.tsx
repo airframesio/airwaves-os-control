@@ -57,17 +57,11 @@ export default function AisSetupDialog({
   preselect?: string;
 }) {
   const { toast } = useToast();
-  const installed = overview.relay.installed;
   const sources = useAppSources(RELAY_APP, open);
   const req = sources.data?.[0];
   const install = useInstallApp();
   const update = useUpdateAppConfig();
   const busy = install.isPending || update.isPending;
-
-  const networks = useMemo(
-    () => [...overview.networks].sort((a, b) => a.name.localeCompare(b.name)),
-    [overview.networks],
-  );
 
   const [sel, setSel] = useState<AisSelection>({ networks: [], values: {}, forget: [] });
   const [choice, setChoice] = useState<SourceChoice | null>(null);
@@ -97,6 +91,13 @@ export default function AisSetupDialog({
     openedAt !== null && !live.isFetching && live.isSuccess && !!live.data && live.dataUpdatedAt >= openedAt;
   const readFailed =
     openedAt !== null && !live.isFetching && live.isError && live.errorUpdatedAt >= openedAt;
+  // Once ready, go by that answer rather than the page's copy.
+  const base = ready && live.data ? live.data : overview;
+  const installed = base.relay.installed;
+  const networks = useMemo(
+    () => [...base.networks].sort((a, b) => a.name.localeCompare(b.name)),
+    [base.networks],
+  );
 
   useEffect(() => {
     if (!open || !fresh || ready || !live.data) return;
@@ -125,10 +126,10 @@ export default function AisSetupDialog({
   }, [open, ready, sourcesFresh, req, choice]);
 
   // The source the feeder will use: the one being picked, else the one it has.
-  const effective = changeSource ? choice : req ? initialChoice(req) : null;
+  const effective = changeSource ? choice : sourcesFresh && req ? initialChoice(req) : null;
   // Kept sources count by their host too, as the manager checks it: the
   // sources answer may not be in yet, or may have failed.
-  const keptSource = overview.relay.source;
+  const keptSource = base.relay.source;
   const fromXng =
     isXngSource(effective) ||
     (!changeSource &&
@@ -241,7 +242,7 @@ export default function AisSetupDialog({
               title="AIS source"
               description={
                 installed && !changeSource
-                  ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
+                  ? `Using ${keptSource ? `${keptSource.host}:${keptSource.port}` : "the source you picked"}.`
                   : "Where the feeder takes its AIS from. It reads NMEA over TCP, so xng or AIS-catcher keep the radio and the feeder only shares what they decode."
               }
             >
