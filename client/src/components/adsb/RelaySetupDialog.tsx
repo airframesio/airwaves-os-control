@@ -75,20 +75,26 @@ export default function RelaySetupDialog({
   const [error, setError] = useState("");
 
   const [ready, setReady] = useState(false);
+  // When this opening asked for the feeder's settings (null while closed).
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
 
   // Start from what the feeder runs with now, once per opening. Wait for the
   // saved settings: starting from an empty list would save over the networks
-  // an installed feeder already feeds.
-  // Start only from settings read just now: wait for any read in flight, and
-  // never from a copy kept after a failed read (newer settings may exist, and
-  // saving the old copy would put them back).
-  const settled = !config.isFetching;
-  const configLoaded = config.isSuccess && settled;
-  const configFailed = config.isError && settled;
-  // The settings query outlives the dialog, so ask again on each opening
-  // after a failure instead of showing the old error.
+  // an installed feeder already feeds. The settings query outlives the
+  // dialog, so every opening reads them again and starts only from that read:
+  // a copy kept from an earlier opening (or after a failed read) may be older
+  // than what another session saved, and saving it would put the old lists
+  // back.
+  const readNow = (at: number) => openedAt !== null && !config.isFetching && at >= openedAt;
+  const configLoaded = config.isSuccess && readNow(config.dataUpdatedAt);
+  const configFailed = config.isError && readNow(config.errorUpdatedAt);
   useEffect(() => {
-    if (open && config.isError) void config.refetch();
+    if (!open) {
+      setOpenedAt(null);
+      return;
+    }
+    setOpenedAt(Date.now());
+    void config.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   useEffect(() => {
@@ -120,7 +126,9 @@ export default function RelaySetupDialog({
     if (open && req && !choice) setChoice(initialChoice(req));
   }, [open, req, choice]);
 
-  const xng = isXngSource(choice) || (!changeSource && overview.relay.source?.app_id === "xng");
+  // The source picked counts only when saving a new source; otherwise the
+  // feeder keeps the one it runs with.
+  const xng = changeSource ? isXngSource(choice) : overview.relay.source?.app_id === "xng";
   const mlatProblems = location.data?.mlat.problems ?? overview.relay.mlat_problems;
   // xng's Beast can't be used for MLAT: keep the switches as chosen (in case the
   // source changes back) but save without MLAT.
