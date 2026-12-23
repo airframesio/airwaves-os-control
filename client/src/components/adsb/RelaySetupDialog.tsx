@@ -28,6 +28,7 @@ import {
 } from "@/components/planewatch/planeWatchModel";
 import { adsbNetworksApi, type AdsbNetwork, type AdsbNetworksOverview, type RegisteredStation } from "@/lib/api";
 import {
+  REDACTED,
   RELAY_APP,
   relayEnv,
   relaySelection,
@@ -79,6 +80,11 @@ export default function RelaySetupDialog({
     () => overview.networks.filter((n) => n.feed === "relay").sort((a, b) => a.name.localeCompare(b.name)),
     [overview.networks],
   );
+  // Networks that register the station: their keys are secret settings.
+  const registered = useMemo(
+    () => relayNetworks.filter((n) => n.feeder_id === "registered").map((n) => n.id),
+    [relayNetworks],
+  );
 
   const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, ports: {}, name: "" });
   const [choice, setChoice] = useState<SourceChoice | null>(null);
@@ -128,7 +134,7 @@ export default function RelaySetupDialog({
     }
     if (ready || !configLoaded) return;
     const env = recordedEnv(config.data?.apps, RELAY_APP);
-    const current = relaySelection(env);
+    const current = relaySelection(env, registered);
     if (!installed && current.networks.length === 0) {
       // A first setup starts with the open-data networks that need nothing.
       current.networks = ["adsb-lol", "adsb-fi"].filter((id) =>
@@ -194,7 +200,7 @@ export default function RelaySetupDialog({
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
-      ...relayEnv(effective),
+      ...relayEnv(effective, registered),
     };
     try {
       if (installed) await update.mutateAsync({ appId: RELAY_APP, env });
@@ -523,8 +529,15 @@ function RegisterStation({
           Feeds port {port}.
         </p>
         <p className="text-xs text-muted-foreground">
-          Key <code className="break-all font-mono">{stationKey}</code>. Keep it: it brings the same station back if
-          you set up again.{registeredAs && " Save networks to start feeding it."}
+          {stationKey === REDACTED ? (
+            // Saved keys are masked like other networks' keys.
+            "The station's key is saved and kept hidden, like other networks' keys."
+          ) : (
+            <>
+              Key <code className="break-all font-mono">{stationKey}</code>. Keep it: it brings the same station back
+              if you set up again.{registeredAs && " Save networks to start feeding it."}
+            </>
+          )}
         </p>
         <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onStation(null)}>
           Use another key

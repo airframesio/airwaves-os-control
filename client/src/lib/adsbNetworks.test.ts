@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   IDS_KEY,
   PORTS_KEY,
+  REDACTED,
   feederIdProblem,
   filterNetworks,
   formatDuration,
@@ -129,6 +130,27 @@ test("a registered station needs its key and assigned port", () => {
   assert.equal(env[PORTS_KEY], "aussieadsb=41234");
   assert.equal(env[IDS_KEY], "aussieadsb=3f2a9c1e-77b0");
   assert.deepEqual(relaySelection(env).ports, { aussieadsb: "41234" });
+});
+
+test("a registered station's key is kept in its own secret setting", () => {
+  const registered = ["aussieadsb"];
+  const sel = {
+    networks: ["aussieadsb", "adsb-lol"],
+    mlat: [],
+    ids: { aussieadsb: "3f2a9c1e-77b0", "adsb-lol": "0a1b2c3d-1234" } as Record<string, string>,
+    ports: { aussieadsb: "41234" } as Record<string, string>,
+    name: "",
+  };
+  const env = relayEnv(sel, registered);
+  assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
+  assert.equal(env[IDS_KEY], "adsb-lol=0a1b2c3d-1234");
+  assert.deepEqual(relaySelection(env, registered), sel);
+  // The manager shows a saved key masked; sent back, it keeps the key.
+  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, registered);
+  assert.equal(shown.ids.aussieadsb, REDACTED);
+  assert.equal(relayEnv(shown, registered).AUSSIEADSB_KEY, REDACTED);
+  // "Use another key" with nothing new clears it.
+  assert.equal(relayEnv({ ...sel, ids: { "adsb-lol": "0a1b2c3d-1234" } }, registered).AUSSIEADSB_KEY, "");
 });
 
 test("filters put fed networks first", () => {
