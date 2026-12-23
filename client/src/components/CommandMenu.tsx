@@ -100,7 +100,7 @@ export function CommandMenu() {
               <Rss className="mr-2 h-4 w-4" />
               <span>Feeds</span>
             </CommandItem>
-            <CommandItem onSelect={() => runCommand(() => setLocation("/adsb-networks"))}>
+            <CommandItem onSelect={() => runCommand(() => setLocation("/feeds/adsb"))}>
               <Share2 className="mr-2 h-4 w-4" />
               <span>ADS-B networks</span>
             </CommandItem>

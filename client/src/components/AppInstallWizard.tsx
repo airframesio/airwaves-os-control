@@ -187,6 +187,18 @@ function GenericInstallWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app?.id]);
 
+  // Settle on the suggested source once it is known, so a later refresh of
+  // the sources can't change what the Source step showed.
+  useEffect(() => {
+    const reqs = sources.data;
+    if (!reqs) return;
+    setChoices((prev) => {
+      const missing = reqs.filter((r) => !(r.host_key in prev));
+      if (!missing.length) return prev;
+      return { ...prev, ...Object.fromEntries(missing.map((r) => [r.host_key, initialChoice(r)])) };
+    });
+  }, [sources.data, app?.id]);
+
   const set = (k: string, v: string) => setValues((p) => ({ ...p, [k]: v }));
 
   const missingRequired = fields

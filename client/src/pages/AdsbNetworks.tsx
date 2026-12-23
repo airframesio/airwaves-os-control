@@ -5,8 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PageHeader, StatTile } from "@/components/PageHeader";
-import DemoBadge from "@/components/DemoBadge";
+import { StatTile } from "@/components/PageHeader";
 import { LiveDataErrorNotice } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import NetworkCard, { StatusChip } from "@/components/adsb/NetworkCard";
@@ -18,7 +17,11 @@ import { demoAdsbNetworks } from "@/lib/adsbNetworksDemo";
 import { filterNetworks, formatRate, summary, type Filter } from "@/lib/adsbNetworks";
 import { isNotFound, type AdsbNetworksOverview } from "@/lib/api";
 
-export default function AdsbNetworks() {
+/**
+ * The ADS-B networks tab of Feeds: every network, its state on this device,
+ * and the picker for the ADS-B Networks Feeder.
+ */
+export function AdsbNetworksPanel() {
   const { available, resolved, refetch } = useApiStatusState();
   const demo = demoModeEnabled && resolved && !available;
   const query = useAdsbNetworks(available);
@@ -35,22 +38,20 @@ export default function AdsbNetworks() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="ADS-B networks"
-        badge={<DemoBadge show={demo} />}
-        description="Share your ADS-B with the flight tracking networks you choose, and see whether each one is receiving it."
-        actions={
-          <>
-            <Button variant="outline" size="icon" aria-label="Refresh" disabled={demo || query.isFetching} onClick={() => void query.refetch()}>
-              <RefreshCw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-            </Button>
-            <Button disabled={demo || !data} onClick={() => setSetup({ open: true })}>
-              <Share2 className="mr-1.5 h-4 w-4" />
-              {data?.relay.installed ? "Choose networks" : "Start feeding"}
-            </Button>
-          </>
-        }
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Share your ADS-B with the flight tracking networks you choose, and see whether each one is receiving it.
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" size="icon" aria-label="Refresh" disabled={demo || query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+          </Button>
+          <Button disabled={demo || !data} onClick={() => setSetup({ open: true })}>
+            <Share2 className="mr-1.5 h-4 w-4" />
+            {data?.relay.installed ? "Choose networks" : "Start feeding"}
+          </Button>
+        </div>
+      </div>
 
       {!demo && (!resolved || (available && query.isLoading)) ? (
         <ListItemSkeleton />
@@ -150,8 +151,8 @@ function RelaySummary({ overview, demo, onSetup }: { overview: AdsbNetworksOverv
           <div>
             <h2 className="font-semibold">Feed {relayCount} networks from one app</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              The ADS-B Networks Feeder sends your ADS-B to any of these networks, with MLAT where they offer it. No
-              accounts, no keys. Networks that need their own client have a Set up button on their card.
+              The ADS-B Networks Feeder sends your ADS-B to any of these networks, with MLAT where they offer it. Most
+              need no account or key. Networks that need their own client have a Set up button on their card.
             </p>
           </div>
         </div>

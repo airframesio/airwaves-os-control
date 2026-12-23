@@ -1,17 +1,20 @@
-import { useState } from "react";
-import ReceiverSetup from "@/components/planewatch/ReceiverSetup";
+import type { ComponentType } from "react";
 import FeedPicker from "@/components/FeedPicker";
-import { Link } from "wouter";
-import { Activity, ArrowUpRight, Radio } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { Activity, ArrowRight, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader, StatTile } from "@/components/PageHeader";
 import DemoBadge from "@/components/DemoBadge";
 import { LiveDataErrorNotice } from "@/components/DataStates";
 import { ListItemSkeleton } from "@/components/LoadingSkeleton";
 import { AirframesConnectionCard } from "@/components/xng/XngConnection";
+import { StatusChip } from "@/components/adsb/NetworkCard";
+import { AdsbNetworksPanel } from "@/pages/AdsbNetworks";
 import {
+  useAdsbNetworks,
   useAirplanesLiveStatus,
   useContainers,
   useDeleteFeed,
@@ -21,60 +24,60 @@ import {
 } from "@/hooks/useAirwavesApi";
 import { useApiStatusState } from "@/hooks/useApiStatus";
 import { demoModeEnabled } from "@/lib/demoMode";
-import { decodedRate, receiverEvidence, reviewSavedRoutes, savedEndpoint, type ReceiverStatus } from "@/lib/feedEvidence";
+import { demoAdsbNetworks } from "@/lib/adsbNetworksDemo";
+import { summary } from "@/lib/adsbNetworks";
+import { decodedRate, reviewSavedRoutes, savedEndpoint } from "@/lib/feedEvidence";
 
-function ReceiverCard({
-  title,
-  href,
-  query,
-  sharedAddress = false,
-}: {
-  title: string;
-  href: string;
-  query: {
-    data?: ReceiverStatus;
-    isLoading: boolean;
-    isError: boolean;
-    isPaused: boolean;
-    failureCount: number;
-    dataUpdatedAt: number;
-  };
-  sharedAddress?: boolean;
-}) {
-  const status = query.data;
-  const unavailable = query.isError || query.isPaused || query.failureCount > 0;
+/**
+ * Feeds is the one place for sharing: an overview, then a tab per kind of
+ * network (ADS-B here; AIS and others add their own entry).
+ */
+export type FeedTab = { id: string; label: string; path: string; Panel: ComponentType };
+
+export const FEED_TABS: FeedTab[] = [
+  { id: "overview", label: "Overview", path: "/feeds", Panel: FeedsOverview },
+  { id: "adsb", label: "ADS-B networks", path: "/feeds/adsb", Panel: AdsbNetworksPanel },
+];
+
+export default function Feeds() {
+  const [location, setLocation] = useLocation();
+  const { available, resolved } = useApiStatusState();
+  const demo = demoModeEnabled && resolved && !available;
+  const path = location.replace(/\/+$/, "") || "/feeds";
+  const tab = FEED_TABS.find((t) => t.path === path) ?? FEED_TABS[0];
+  const Panel = tab.Panel;
+
   return (
-    <Card className="gap-2 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-semibold">{title}</h3>
-        <Button asChild variant="outline" size="sm">
-          <Link href={href}>Manage</Link>
-        </Button>
+    <div className="space-y-6">
+      <PageHeader
+        title="Feeds"
+        badge={<DemoBadge show={demo} />}
+        description="Where this device sends its data, and whether each network is receiving it."
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/apps">My apps</Link>
+          </Button>
+        }
+      />
+      <div className="-mx-1 overflow-x-auto px-1">
+        <Tabs value={tab.id} onValueChange={(id) => setLocation(FEED_TABS.find((t) => t.id === id)?.path ?? "/feeds")}>
+          <TabsList>
+            {FEED_TABS.map((t) => (
+              <TabsTrigger key={t.id} value={t.id}>
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
-      <div className="text-sm font-medium">
-        {query.isLoading
-          ? "Checking…"
-          : receiverEvidence(status, unavailable, Date.now() - query.dataUpdatedAt)}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {sharedAddress
-          ? "Airplanes.live checks your public IP. Another receiver on the same network can appear here."
-          : "Plane.Watch checks the connection for this feeder key."}
-      </p>
-      {status?.checked_at && !unavailable && Number.isFinite(Date.parse(status.checked_at)) && (
-        <p className="text-xs text-muted-foreground">
-          Last check (device clock) · {new Date(status.checked_at).toLocaleString()}
-        </p>
-      )}
-    </Card>
+      <Panel />
+    </div>
   );
 }
 
-export default function Feeds() {
+function FeedsOverview() {
   const { available, resolved, refetch } = useApiStatusState();
   const containers = useContainers();
-  const [revision, refresh] = useState(0);
-  const installedReceiver = () => { refresh(n => n + 1); void containers.refetch(); };
   const feeds = useFeeds();
   const stats = useMessageStats(60, 60);
   const feedsUnavailable = feeds.isError || feeds.isPaused;
@@ -87,16 +90,6 @@ export default function Feeds() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Feeds"
-        badge={<DemoBadge show={demo} />}
-        description="Check network connections and manage sharing in each app."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/apps">My apps</Link>
-          </Button>
-        }
-      />
       {(!resolved && !containers.isPaused) || (available && containers.isLoading) ? (
         <ListItemSkeleton />
       ) : !ready && !demo ? (
@@ -127,7 +120,7 @@ export default function Feeds() {
               />
             </div>
           )}
-          {!demo && <FeedPicker revision={revision} receivers={{
+          {!demo && <FeedPicker receivers={{
             "plane-watch": planeWatch.isSuccess && !planeWatch.failureCount ? planeWatch.data : undefined,
             "airplanes-live": airplanes.isSuccess && !airplanes.failureCount ? airplanes.data : undefined,
           }} />}
@@ -148,37 +141,7 @@ export default function Feeds() {
               </p>
             )}
           </section>
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">ADS-B networks</h2>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/adsb-networks">
-                  All ADS-B networks
-                  <ArrowUpRight className="ml-1 h-4 w-4" />
-                </Link>
-              </Button>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Connection, MLAT and uptime for every network you feed, and setup for the rest, are on the ADS-B
-              networks page.
-            </p>
-            <div className="grid gap-3 md:grid-cols-2">
-              {installed.has("plane-watch") && !demo ? (
-                <ReceiverCard title="Plane.Watch" href="/plane-watch" query={planeWatch} />
-              ) : demo ? (
-                <SetupLink id="plane-watch" name="Plane.Watch" />
-              ) : (
-                <ReceiverSetup onInstalled={installedReceiver} id="plane-watch" name="Plane.Watch" />
-              )}
-              {installed.has("airplanes-live") && !demo ? (
-                <ReceiverCard title="Airplanes.live" href="/apps" query={airplanes} sharedAddress />
-              ) : demo ? (
-                <SetupLink id="airplanes-live" name="Airplanes.live" />
-              ) : (
-                <ReceiverSetup onInstalled={installedReceiver} id="airplanes-live" name="Airplanes.live" />
-              )}
-            </div>
-          </section>
+          <AdsbSummary demo={demo} />
           {!demo && (
             <section className="space-y-3">
               <h2 className="text-lg font-semibold">Saved destinations</h2>
@@ -234,13 +197,66 @@ export default function Feeds() {
   );
 }
 
-function SetupLink({ id, name }: { id: string; name: string }) {
+/** What the ADS-B networks tab holds, in one card. */
+function AdsbSummary({ demo }: { demo: boolean }) {
+  const { available } = useApiStatusState();
+  const query = useAdsbNetworks(available && !demo);
+  const data = demo ? demoAdsbNetworks : query.data;
+  // An older manager has no network list; the tab itself says so.
+  if (!data) return null;
+  const s = summary(data);
+  const fed = data.networks.filter((n) => n.enabled);
+  const shown = fed.slice(0, 12);
   return (
-    <Button asChild variant="outline" className="justify-between">
-      <Link href={"/store/" + id}>
-        Set up {name}
-        <ArrowUpRight className="h-4 w-4" />
-      </Link>
-    </Button>
+    <section className="space-y-3" data-testid="adsb-summary">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">ADS-B networks</h2>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/feeds/adsb">
+            {fed.length ? "All ADS-B networks" : "Pick networks"}
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Link>
+        </Button>
+      </div>
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.fed}</span>{" "}
+            <span className="text-muted-foreground">fed {s.of}</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.connected}</span>{" "}
+            <span className="text-muted-foreground">connected</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.mlat}</span>{" "}
+            <span className="text-muted-foreground">MLAT in sync</span>
+          </span>
+          <span>
+            <span className="text-lg font-semibold tabular-nums">{s.sent}</span>{" "}
+            <span className="text-muted-foreground">sent</span>
+          </span>
+        </div>
+        {fed.length > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {shown.map((n) => (
+              <li key={n.id} className="flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm">
+                <span className="font-medium">{n.name}</span>
+                <StatusChip status={n.status} text={n.status_text} short />
+              </li>
+            ))}
+            {fed.length > shown.length && (
+              <li className="self-center text-sm text-muted-foreground">and {fed.length - shown.length} more</li>
+            )}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            This device doesn't share ADS-B with any network yet. Pick from {data.networks.length} networks, most of
+            which need no account.
+          </p>
+        )}
+      </Card>
+    </section>
   );
 }
+

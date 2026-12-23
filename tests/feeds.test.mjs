@@ -24,6 +24,19 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
       for (const [key, data] of [
         [["api-status"], mode !== "offline"],
         [
+          ["adsb-networks"],
+          {
+            sampled_at: "2026-12-23T12:00:00Z",
+            totals: { available: 3, enabled: 2, connected: 1, mlat_in_sync: 0, sent_bytes_per_s: 5400 },
+            relay: { installed: true, networks: ["lol"], mlat_networks: [], mlat_problems: [] },
+            networks: [
+              { id: "lol", name: "lol", enabled: true, status: "connected", status_text: "Connected for 2 h", history: [] },
+              { id: "pw", name: "Plane.Watch", enabled: true, status: "disconnected", status_text: "Not connected", history: [] },
+              { id: "opensky", name: "opensky", enabled: false, status: "off", status_text: "Not fed", history: [] },
+            ],
+          },
+        ],
+        [
           ["containers"],
           ["xng", "plane-watch", "airplanes-live"].map((id) => ({
             name: "airwaves-" + id,
@@ -74,8 +87,12 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
       assert(!/Sending apps|Every mode shared|200\s*\/min/.test(body));
       if (mode === "offline") assert.match(body, /Device status unavailable/);
       else {
-        assert.match(body, /Seen from your network/);
-        assert.match(body, /Feeder disconnected/);
+        // Each ADS-B network's state is on the ADS-B networks tab; the
+        // overview sums it up.
+        assert.match(body, /ADS-B networks\s+All ADS-B networks/);
+        assert.match(body, /2\s+fed of 3\s+1\s+connected/);
+        assert.match(body, /lol\s+Connected/);
+        assert.doesNotMatch(body, /opensky/);
         assert.equal(body.match(/Needs review/g)?.length, 2);
         assert.equal(body.match(/Saved only/g)?.length, 2);
         assert.match(body, mode === "unsupported" ? /Gateway status unavailable/ : /Refused/);

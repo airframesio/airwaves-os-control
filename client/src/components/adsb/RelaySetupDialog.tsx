@@ -74,10 +74,20 @@ export default function RelaySetupDialog({
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
 
-  // Start from what the feeder runs with now, once per opening.
+  const [ready, setReady] = useState(false);
+
+  // Start from what the feeder runs with now, once per opening. Wait for the
+  // saved settings: starting from an empty list would save over the networks
+  // an installed feeder already feeds.
+  const configLoaded = config.isSuccess;
+  const configFailed = config.isError;
   useEffect(() => {
-    if (!open) return;
-    const env = recordedEnv(config.data?.apps, RELAY_APP);
+    if (!open) {
+      setReady(false);
+      return;
+    }
+    if (ready || !(configLoaded || (configFailed && !installed))) return;
+    const env = configLoaded ? recordedEnv(config.data?.apps, RELAY_APP) : {};
     const current = relaySelection(env);
     if (!installed && current.networks.length === 0) {
       // A first setup starts with the open-data networks that need nothing.
@@ -92,8 +102,9 @@ export default function RelaySetupDialog({
     setChangeSource(!installed);
     setQuery("");
     setError("");
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, ready, configLoaded, configFailed]);
 
   useEffect(() => {
     if (open && req && !choice) setChoice(initialChoice(req));
@@ -101,13 +112,24 @@ export default function RelaySetupDialog({
 
   const xng = isXngSource(choice) || (!changeSource && overview.relay.source?.app_id === "xng");
   const mlatProblems = location.data?.mlat.problems ?? overview.relay.mlat_problems;
-  const wantsMlat = sel.mlat.length > 0;
-  const problems = [
-    ...selectionProblems(sel, overview.networks),
-    ...(changeSource ? [sourceProblem(req, choice)].filter((p): p is string => !!p) : []),
-    ...(wantsMlat && xng ? ["xng's Beast output can't be used for MLAT. Turn MLAT off or pick another source."] : []),
-    ...(wantsMlat && mlatProblems.length ? ["MLAT needs the antenna's exact position. " + mlatProblems.join(" ")] : []),
-  ];
+  // xng's Beast can't be used for MLAT: keep the switches as chosen (in case the
+  // source changes back) but save without MLAT.
+  const effective: RelaySelection = xng ? { ...sel, mlat: [] } : sel;
+  const droppedMlat = xng ? sel.mlat.filter((id) => sel.networks.includes(id)).length : 0;
+  const wantsMlat = effective.mlat.length > 0;
+  const problems = !ready
+    ? installed && configFailed
+      ? ["Could not read the feeder's current settings. Close this and try again."]
+      : []
+    : [
+        ...selectionProblems(effective, overview.networks),
+        ...(changeSource
+          ? [!req && sources.isError ? "Couldn't check the ADS-B sources on this device." : sourceProblem(req, choice)].filter(
+              (p): p is string => !!p,
+            )
+          : []),
+        ...(wantsMlat && mlatProblems.length ? ["MLAT needs the antenna's exact position. " + mlatProblems.join(" ")] : []),
+      ];
 
   const shown = relayNetworks.filter((n) => {
     const q = query.trim().toLowerCase();
@@ -117,11 +139,11 @@ export default function RelaySetupDialog({
   const set = (patch: Partial<RelaySelection>) => setSel((s) => ({ ...s, ...patch }));
 
   async function save() {
-    if (problems.length || busy) return;
+    if (!ready || problems.length || busy) return;
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
-      ...relayEnv(sel),
+      ...relayEnv(effective),
     };
     try {
       if (installed) await update.mutateAsync({ appId: RELAY_APP, env });
@@ -142,105 +164,126 @@ export default function RelaySetupDialog({
         <DialogHeader>
           <DialogTitle>{installed ? "Choose networks" : "Feed ADS-B networks"}</DialogTitle>
           <DialogDescription>
-            One feeder sends a copy of your ADS-B to every network you pick. None of these need an account.
+            One feeder sends a copy of your ADS-B to every network you pick. Most need no account; the ones that
+            ask for a feeder ID from their site say so below.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[64vh] space-y-8 overflow-y-auto pr-1">
-          <Section
-            title="Networks"
-            description="Each network decides what it does with your data. Read the line under its name before you add it."
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-48 flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        {!ready ? (
+          <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
+            {installed && configFailed ? null : (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Reading the feeder's settings…
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="max-h-[64vh] space-y-8 overflow-y-auto pr-1">
+            <Section
+              title="Networks"
+              description="Each network decides what it does with your data. Read the line under its name before you add it."
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-48 flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    className="pl-8"
+                    placeholder="Search networks or regions"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <Badge variant="secondary">{sel.networks.length} chosen</Badge>
+                <Button variant="ghost" size="sm" onClick={() => set({ networks: [], mlat: [] })}>
+                  Clear
+                </Button>
+              </div>
+              <div className="divide-y rounded-xl border">
+                {shown.map((n) => (
+                  <NetworkRow
+                    key={n.id}
+                    network={n}
+                    sel={sel}
+                    mlatBlocked={xng}
+                    onToggle={(on) =>
+                      set({ networks: toggle(sel.networks, n.id, on), mlat: on ? sel.mlat : toggle(sel.mlat, n.id, false) })
+                    }
+                    onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
+                    onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
+                  />
+                ))}
+                {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
+              </div>
+            </Section>
+
+            <Section
+              title="MLAT"
+              description="With MLAT on, networks work out where aircraft without ADS-B positions are by comparing when several receivers heard them. It needs your antenna's exact position and sends it to those networks."
+            >
+              {xng ? (
+                <p className="text-sm text-muted-foreground">
+                  xng's Beast output can't be timed precisely enough for MLAT. Feeding works without it.
+                  {droppedMlat > 0 &&
+                    ` MLAT will be off for the ${droppedMlat === 1 ? "network" : `${droppedMlat} networks`} that had it on.`}
+                </p>
+              ) : mlatProblems.length > 0 ? (
+                <div className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    {mlatProblems.join(" ")}{" "}
+                    <Link href="/settings" className="underline">
+                      Set the station location
+                    </Link>
+                  </span>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Turn MLAT on for each network above.</p>
+              )}
+              <div className="max-w-sm space-y-1.5">
+                <Label htmlFor="relay-name">Feeder name (optional)</Label>
                 <Input
-                  className="pl-8"
-                  placeholder="Search networks or regions"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  id="relay-name"
+                  value={sel.name}
+                  placeholder="Leave blank for an anonymous name"
+                  autoComplete="off"
+                  onChange={(e) => set({ name: e.target.value })}
                 />
+                <p className="text-xs text-muted-foreground">
+                  Some networks show it on their MLAT maps. Letters, digits, dashes and underscores.
+                </p>
               </div>
-              <Badge variant="secondary">{sel.networks.length} chosen</Badge>
-              <Button variant="ghost" size="sm" onClick={() => set({ networks: [], mlat: [] })}>
-                Clear
-              </Button>
-            </div>
-            <div className="divide-y rounded-xl border">
-              {shown.map((n) => (
-                <NetworkRow
-                  key={n.id}
-                  network={n}
-                  sel={sel}
-                  mlatBlocked={xng}
-                  onToggle={(on) =>
-                    set({ networks: toggle(sel.networks, n.id, on), mlat: on ? sel.mlat : toggle(sel.mlat, n.id, false) })
-                  }
-                  onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
-                  onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
-                />
-              ))}
-              {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
-            </div>
-          </Section>
+            </Section>
 
-          <Section
-            title="MLAT"
-            description="With MLAT on, networks work out where aircraft without ADS-B positions are by comparing when several receivers heard them. It needs your antenna's exact position and sends it to those networks."
-          >
-            {xng ? (
-              <p className="text-sm text-muted-foreground">
-                xng's Beast output can't be timed precisely enough for MLAT. Feeding works without it.
-              </p>
-            ) : mlatProblems.length > 0 ? (
-              <div className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  {mlatProblems.join(" ")}{" "}
-                  <Link href="/settings" className="underline">
-                    Set the station location
-                  </Link>
-                </span>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Turn MLAT on for each network above.</p>
-            )}
-            <div className="max-w-sm space-y-1.5">
-              <Label htmlFor="relay-name">Feeder name (optional)</Label>
-              <Input
-                id="relay-name"
-                value={sel.name}
-                placeholder="Leave blank for an anonymous name"
-                autoComplete="off"
-                onChange={(e) => set({ name: e.target.value })}
-              />
-              <p className="text-xs text-muted-foreground">
-                Some networks show it on their MLAT maps. Letters, digits, dashes and underscores.
-              </p>
-            </div>
-          </Section>
-
-          <Section
-            title="ADS-B source"
-            description={
-              installed && !changeSource
-                ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
-                : "Where the feeder takes its ADS-B from."
-            }
-          >
-            {installed && !changeSource ? (
-              <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
-                Change source
-              </Button>
-            ) : req ? (
-              <SourcePicker req={req} choice={choice} onChange={setChoice} />
-            ) : (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> Checking the ADS-B sources on this device…
-              </p>
-            )}
-          </Section>
-        </div>
+            <Section
+              title="ADS-B source"
+              description={
+                installed && !changeSource
+                  ? `Using ${overview.relay.source ? `${overview.relay.source.host}:${overview.relay.source.port}` : "the source you picked"}.`
+                  : "Where the feeder takes its ADS-B from."
+              }
+            >
+              {installed && !changeSource ? (
+                <Button variant="outline" size="sm" onClick={() => setChangeSource(true)}>
+                  Change source
+                </Button>
+              ) : req ? (
+                <SourcePicker req={req} choice={choice} onChange={setChoice} />
+              ) : sources.isError ? (
+                <div className="flex flex-wrap items-center gap-3 text-sm text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>The list of sources didn't load.</span>
+                  <Button variant="outline" size="sm" disabled={sources.isFetching} onClick={() => void sources.refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Checking the ADS-B sources on this device…
+                </p>
+              )}
+            </Section>
+          </div>
+        )}
 
         {(problems.length > 0 || error) && (
           <div className="space-y-1 text-sm text-amber-700 dark:text-amber-300" role="alert">
@@ -256,7 +299,7 @@ export default function RelaySetupDialog({
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={busy || problems.length > 0} onClick={save}>
+          <Button disabled={!ready || busy || problems.length > 0} onClick={save}>
             {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             {installed ? "Save networks" : "Install and start feeding"}
           </Button>

@@ -68,6 +68,7 @@ test("relay settings round trip and keep IDs of networks turned off", () => {
   assert.equal(env.AIRWAVES_MLAT_NETWORKS, "");
   assert.equal(env.AIRWAVES_FEEDER_IDS, "adsb-lol=0123-4567;skydex=abcd-1234-efgh");
   assert.equal(env.MLAT_USER, "hangar");
+  assert.equal(relayEnv({ ...sel, name: "  " }).MLAT_USER, "");
 });
 
 test("selection problems mirror what the manager refuses", () => {

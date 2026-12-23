@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "./components/ui/toaster";
@@ -13,7 +13,6 @@ import Dashboard from "./pages/Dashboard";
 import AppStore from "./pages/AppStore";
 import FeedAirframes from "./pages/FeedAirframes";
 import PlaneWatch from "./pages/PlaneWatch";
-import AdsbNetworks from "./pages/AdsbNetworks";
 import Radiosondes from "./pages/Radiosondes";
 import AirframesAccount from "@/pages/AirframesAccount";
 import Backups from "@/pages/Backups";
@@ -60,12 +59,15 @@ function Router() {
         <Route path="/devices/:id/config" component={DeviceConfig} />
         <Route path="/airframes" component={FeedAirframes} />
         <Route path="/plane-watch" component={PlaneWatch} />
-        <Route path="/adsb-networks" component={AdsbNetworks} />
+        <Route path="/adsb-networks">
+          <Redirect to="/feeds/adsb" replace />
+        </Route>
         <Route path="/radiosondes" component={Radiosondes} />
         <Route path="/account" component={AirframesAccount} />
         <Route path="/backups" component={Backups} />
         <Route path="/profiling" component={HardwareProfiling} />
         <Route path="/feeds" component={Feeds} />
+        <Route path="/feeds/:tab" component={Feeds} />
         <Route path="/systems" component={Systems} />
         <Route path="/updates" component={SystemUpdate} />
         <Route path="/settings" component={Settings} />

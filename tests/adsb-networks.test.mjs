@@ -29,13 +29,13 @@ const network = (id, extra = {}) => ({
   ...extra,
 });
 
-test("ADS-B networks page shows each network's state from the manager", async () => {
+test("the ADS-B networks tab in Feeds shows each network's state from the manager", async () => {
   const server = await createServer({
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   });
   try {
-    const Page = (await server.ssrLoadModule("/src/pages/AdsbNetworks.tsx")).default;
+    const Page = (await server.ssrLoadModule("/src/pages/Feeds.tsx")).default;
     const { TooltipProvider } = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
     const history = Array.from({ length: 48 }, (_, i) => ({
       start: new Date(Date.UTC(2026, 11, 22, 12) + i * 1800_000).toISOString(),
@@ -95,7 +95,7 @@ test("ADS-B networks page shows each network's state from the manager", async ()
         createElement(
           TooltipProvider,
           null,
-          createElement(Router, { ssrPath: "/adsb-networks" }, createElement(Page)),
+          createElement(Router, { ssrPath: "/feeds/adsb" }, createElement(Page)),
         ),
       ),
     ).replace(/<[^>]+>/g, " ");
@@ -111,6 +111,8 @@ test("ADS-B networks page shows each network's state from the manager", async ()
     assert.match(body, /Feeding 1 network, MLAT with 1/);
     assert.match(body, /airwaves-readsb:30005/);
     assert.doesNotMatch(body, /Demo/);
+    assert.match(body, /Overview\s+ADS-B networks/, "Feeds tabs");
+    assert.doesNotMatch(body, /Sharing destinations/, "the overview stays on its own tab");
     client.clear();
   } finally {
     await server.close();

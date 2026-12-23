@@ -124,7 +124,9 @@ export function relayEnv(sel: RelaySelection): Record<string, string> {
     [NETWORKS_KEY]: sel.networks.join(","),
     [MLAT_KEY]: sel.mlat.filter((id) => sel.networks.includes(id)).join(","),
     [IDS_KEY]: ids,
-    ...(sel.name.trim() ? { [NAME_KEY]: sel.name.trim() } : {}),
+    // Always sent: saved settings are merged, and a blank name asks the
+    // manager for a new anonymous one.
+    [NAME_KEY]: sel.name.trim(),
   };
 }
 
