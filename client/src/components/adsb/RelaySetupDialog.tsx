@@ -65,6 +65,10 @@ export default function RelaySetupDialog({
   const install = useInstallApp();
   const update = useUpdateAppConfig();
   const busy = install.isPending || update.isPending;
+  // A registration on its way: the key it returns is shown only in this
+  // dialog, so the dialog stays open until it arrives.
+  const [registering, setRegistering] = useState(false);
+  const locked = busy || registering;
 
   const relayNetworks = useMemo(
     () => overview.networks.filter((n) => n.feed === "relay").sort((a, b) => a.name.localeCompare(b.name)),
@@ -79,9 +83,9 @@ export default function RelaySetupDialog({
   // Feeds keeps a visited tab mounted. Close when the tab is left, but never
   // while a save is on its way, and keep a failed save's error in view.
   useEffect(() => {
-    if (open && !active && !busy && !error) onOpenChange(false);
+    if (open && !active && !locked && !error) onOpenChange(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, active, busy, error]);
+  }, [open, active, locked, error]);
 
   const [ready, setReady] = useState(false);
   // The ADS-B source host in the settings this opening started from.
@@ -180,7 +184,7 @@ export default function RelaySetupDialog({
   const set = (patch: Partial<RelaySelection>) => setSel((s) => ({ ...s, ...patch }));
 
   async function save() {
-    if (!ready || problems.length || busy) return;
+    if (!ready || problems.length || locked) return;
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
@@ -200,7 +204,7 @@ export default function RelaySetupDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !busy && onOpenChange(v)}>
+    <Dialog open={open} onOpenChange={(v) => !locked && onOpenChange(v)}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{installed ? "Choose networks" : "Feed ADS-B networks"}</DialogTitle>
@@ -255,6 +259,7 @@ export default function RelaySetupDialog({
                     }
                     onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
                     onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
+                    onRegistering={setRegistering}
                     onStation={(st) =>
                       setSel((s) => {
                         const ids = { ...s.ids };
@@ -355,10 +360,10 @@ export default function RelaySetupDialog({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
+          <Button variant="outline" disabled={locked} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!ready || busy || problems.length > 0} onClick={save}>
+          <Button disabled={!ready || locked || problems.length > 0} onClick={save}>
             {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
             {installed ? "Save networks" : "Install and start feeding"}
           </Button>
@@ -376,6 +381,7 @@ function NetworkRow({
   onMlat,
   onId,
   onStation,
+  onRegistering,
 }: {
   network: AdsbNetwork;
   sel: RelaySelection;
@@ -384,6 +390,7 @@ function NetworkRow({
   onMlat: (on: boolean) => void;
   onId: (v: string) => void;
   onStation: (station: RegisteredStation | null) => void;
+  onRegistering: (pending: boolean) => void;
 }) {
   const on = sel.networks.includes(n.id);
   const id = `relay-${n.id}`;
@@ -402,7 +409,13 @@ function NetworkRow({
         </label>
         <p className="mt-1 text-sm text-muted-foreground">{n.data_use}</p>
         {on && n.feeder_id === "registered" && (
-          <RegisterStation network={n} stationKey={sel.ids[n.id] ?? ""} port={sel.ports[n.id] ?? ""} onStation={onStation} />
+          <RegisterStation
+            network={n}
+            stationKey={sel.ids[n.id] ?? ""}
+            port={sel.ports[n.id] ?? ""}
+            onStation={onStation}
+            onPending={onRegistering}
+          />
         )}
         {on && (n.feeder_id === "from_site" || n.feeder_id === "site_optional") && (
           <div className="mt-3 max-w-sm space-y-1.5">
@@ -455,11 +468,14 @@ function RegisterStation({
   stationKey,
   port,
   onStation,
+  onPending,
 }: {
   network: AdsbNetwork;
   stationKey: string;
   port: string;
   onStation: (station: RegisteredStation | null) => void;
+  /** Keeps the dialog open while a registration is on its way. */
+  onPending: (pending: boolean) => void;
 }) {
   const id = `relay-${n.id}`;
   const [mode, setMode] = useState<"register" | "key">("register");
@@ -473,6 +489,7 @@ function RegisterStation({
   async function run(call: () => Promise<RegisteredStation>) {
     if (pending) return;
     setPending(true);
+    onPending(true);
     setProblem("");
     try {
       const st = await call();
@@ -482,6 +499,7 @@ function RegisterStation({
       setProblem(e instanceof Error ? e.message : `${n.name} couldn't be reached. Try again.`);
     } finally {
       setPending(false);
+      onPending(false);
     }
   }
 
