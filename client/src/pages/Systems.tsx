@@ -1,3 +1,7 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
+import FleetLinks from "@/components/FleetLinks";
+import ManagedFleet from "@/components/ManagedFleet";
 import type React from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +30,10 @@ import { Separator } from "@/components/ui/separator";
 import { useFleetStatus, usePairNode, useUnpairNode, useDiscoverNodes, useForwardingConfig, useUpdateForwardingConfig, useForwardingStats } from "@/hooks/useAirwavesApi";
 import { useApiStatus } from "@/hooks/useApiStatus";
 
+const FleetCoverage = lazy(() => import("@/components/FleetCoverage"));
+
 export default function Systems() {
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const apiAvailable = useApiStatus();
   const { data: fleetData, isLoading: fleetLoading, isError: fleetError, refetch: refetchFleet } = useFleetStatus();
   const vpn = fleetData?.vpn;
@@ -36,6 +43,17 @@ export default function Systems() {
   const { data: discoveredNodes, refetch: runDiscovery, isFetching: isDiscovering } = useDiscoverNodes();
   const { data: fwdConfig } = useForwardingConfig();
   const updateFwdConfig = useUpdateForwardingConfig();
+  const cache = useQueryClient();
+  const checkpoint = useMutation({
+    mutationFn: fleetApi.checkpoint,
+    onSuccess: async config => {
+      const queryKey = ["forwarding", "config"];
+      await cache.cancelQueries({ queryKey });
+      cache.setQueryData(queryKey, config);
+      await cache.invalidateQueries({ queryKey });
+    },
+    onError: err => toast({ title: "Recovery setting unchanged", description: String(err), variant: "destructive" }),
+  });
   const { data: fwdStats } = useForwardingStats();
 
   const healthOf = (n: FleetNode): NodeHealth | undefined => {
@@ -222,9 +240,12 @@ export default function Systems() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               {apiAvailable && !demoModeEnabled && (
-                <details className="rounded-lg border p-3 text-sm" open={!!vpn}>
+                <details className="rounded-lg border p-3 text-sm" open={!!vpn || !!fleetData?.managed_role}>
                   <summary className="cursor-pointer font-medium">{vpn ? "Invite a new secondary" : "Pair over the internet with Fleet VPN"}</summary>
                   <div className="mt-3 space-y-3 text-muted-foreground">
+                    {fleetData?.managed_role && <ManagedFleet fleet={fleetData} refresh={() => void refetchFleet()} />}
+                    <details open={!fleetData?.managed_role}>
+                    <summary className="cursor-pointer">Use your own Tailscale or Headscale network</summary>
                     <p>Run these commands on the devices over SSH or at their consoles. Keep keys and invitations private.</p>
                     {!vpn && <>
                       <p>On a new primary, enter a single-use Tailscale key at the prompt. For Headscale, add your HTTPS server URL after <code>self</code>.</p>
@@ -235,6 +256,7 @@ export default function Systems() {
                     <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll invite</code>
                     <p>On the secondary, paste the invitation when prompted. It will appear here automatically after connecting.</p>
                     <code className="block break-words select-all">sudo docker exec -it airwaves-manager fleet-enroll join &amp;&amp; sudo docker restart airwaves-manager</code>
+                    </details>
                   </div>
                 </details>
               )}
@@ -332,7 +354,7 @@ export default function Systems() {
           <div className="flex flex-wrap items-center gap-2">
             <strong>Fleet VPN</strong>
             <Badge variant={vpn.ready ? "secondary" : "destructive"}>
-              {vpn.paused ? "Paused" : vpn.ready ? "Connected" : "Check enrollment"}
+              {vpn.paused ? "Paused" : vpn.ready && vpn.online !== false ? "Connected" : "Check enrollment"}
             </Badge>
             <span className="capitalize">{vpn.role}</span>
             <Button className="ml-auto" variant="outline" size="sm" disabled={changingAccess} onClick={async () => {
@@ -355,10 +377,33 @@ export default function Systems() {
               : "Only your designated primary can read health, counts and any decoded messages you choose to share."}
             {" "}LAN polling is off. Data forwarding has separate settings.
           </p>
+          {vpn.paused && fleetData?.managed_role === "primary" && !demoModeEnabled &&
+            <ManagedFleet fleet={fleetData} refresh={() => void refetchFleet()} />}
+          {fleetData && <FleetLinks fleet={fleetData} check={() => void refetchFleet()} />}
           {fleetData?.peers.some(p => !p.vpn_id) && <p>Pair existing LAN devices again over the VPN to resume polling.</p>}
         </Card>
       )}
       <FleetSummary systems={systems} />
+      {fleetData && vpn?.role === "primary" && fleetData.peers.some(p => p.vpn_id) && (
+        <details className="rounded-xl border bg-card p-4">
+          <summary className="cursor-pointer font-medium">VPN topology · {fleetData.peers.filter(p => p.vpn_id && p.status === "online").length} of {fleetData.peers.filter(p => p.vpn_id).length} reachable</summary>
+          <p className="mt-2 text-sm text-muted-foreground">Green indicates a successful health check. Message sharing is configured separately on each receiver.</p>
+          <div className="overflow-x-auto">
+            <div className="mx-auto min-w-[580px] max-w-3xl">
+              <FleetTopology nodes={[{ ...fleetData.local_node, isLocal: true }, ...fleetData.peers.filter(p => p.vpn_id)]} />
+            </div>
+          </div>
+        </details>
+      )}
+
+      {fleetData && vpn?.role === "primary" && fleetData.peers.some(p => p.vpn_id) && (
+        <details className="rounded-xl border bg-card p-4" open={coverageOpen} onToggle={e => setCoverageOpen(e.currentTarget.open)}>
+          <summary className="cursor-pointer font-medium">Observed coverage by receiver</summary>
+          {coverageOpen && <Suspense fallback={<p>Loading map…</p>}>
+            <FleetCoverage peers={fleetData.peers.filter(p => p.vpn_id)} />
+          </Suspense>}
+        </details>
+      )}
 
       {apiAvailable && fleetError && (
         <LiveDataErrorNotice
@@ -491,7 +536,7 @@ export default function Systems() {
                    'Standalone: not forwarding'}
                 </p>
               </div>
-              <Select
+              <Select disabled={checkpoint.isPending}
                 value={fwdConfig?.mode ?? 'disabled'}
                 onValueChange={(mode) => {
                   if (fwdConfig) {
@@ -515,10 +560,19 @@ export default function Systems() {
               </Select>
             </div>
 
+            {vpn?.role === "secondary" && fwdConfig?.enabled && fwdConfig.persist_queue !== undefined && (
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-1" checked={fwdConfig.persist_queue} disabled={updateFwdConfig.isPending || checkpoint.isPending}
+                  onChange={e => checkpoint.mutate(e.target.checked)} />
+                <span>Save undelivered events on this receiver
+                  <span className="block text-muted-foreground">Every 30 seconds, save up to 1,000 events (8 MiB) in a local, unencrypted file. Restarts can repeat or lose recent events. Pausing or changing sharing clears the queue.</span>
+                </span>
+              </label>
+            )}
             {fwdConfig?.mode === "selective" && (
               <div className="space-y-2">
                 <Label htmlFor="decoder-ids">Decoder IDs to share, separated by commas</Label>
-                <Input id="decoder-ids" key={fwdConfig.decoders.join(",")} defaultValue={fwdConfig.decoders.join(", ")}
+                <Input id="decoder-ids" disabled={checkpoint.isPending} key={fwdConfig.decoders.join(",")} defaultValue={fwdConfig.decoders.join(", ")}
                   placeholder="acarsdec, dumpvdl2, dumphfdl"
                   onBlur={(e) => {
                     const decoders = Array.from(new Set(e.target.value.split(",").map(s => s.trim()).filter(Boolean)));

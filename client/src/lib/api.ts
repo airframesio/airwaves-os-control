@@ -2033,6 +2033,7 @@ export interface DecodedMessage {
 }
 
 export interface ForwardingConfig {
+  persist_queue?: boolean;
   enabled: boolean;
   target_ip: string;
   target_port: number;
@@ -2085,6 +2086,8 @@ export const forwardingApi = {
 // ---------- Fleet ----------
 
 export interface FleetNode {
+  poll_ms?: number;
+  link?: { direct: boolean; relay_region: string; rx_bytes?: number; tx_bytes?: number; online?: boolean };
   vpn_id?: string;
   id: string;
   name: string;
@@ -2104,7 +2107,12 @@ export interface FleetNode {
 }
 
 export interface FleetStatus {
+  managed_role?: "primary" | "secondary" | null;
   vpn?: {
+    backend?: string;
+    online?: boolean;
+    queued?: number;
+    dropped_since_poll?: number;
     role: "primary" | "secondary" | "unconfigured";
     node_id: string;
     primary: string;
@@ -2125,6 +2133,14 @@ export interface DiscoveredNode {
 }
 
 export const fleetApi = {
+  checkpoint: (enabled: boolean) => apiFetch<ForwardingConfig>("/fleet/vpn/checkpoint", {
+    method: "PUT", body: JSON.stringify(enabled),
+  }),
+  managed: (approval: string, action: string, code: string, node: string) =>
+    apiFetch<{ accepted: boolean; code?: string }>("/fleet/vpn/managed", {
+      method: "POST", headers: { "X-Fleet-Approval": approval },
+      body: JSON.stringify({ action, code, node }), cache: "no-store",
+    }),
   getStatus: () => apiFetch<FleetStatus>("/fleet"),
   setPaused: (paused: boolean) => apiFetch<{ paused: boolean }>(
     `/fleet/vpn/${paused ? "pause" : "resume"}`, { method: "POST" }
