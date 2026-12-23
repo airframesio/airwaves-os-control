@@ -69,8 +69,10 @@ export default function RelaySetupDialog({
   // dialog, so the dialog stays open until it arrives.
   const [registering, setRegistering] = useState(false);
   const locked = busy || registering;
-  // A key just registered or looked up and not saved yet: like a failed
-  // save's error, it keeps the dialog open when the Feeds tab is left.
+  // Once a registration or lookup has answered in this opening, its key isn't
+  // saved anywhere but this dialog: like a failed save's error, that keeps the
+  // dialog open when the Feeds tab is left, until it is saved or closed (also
+  // after "Use another key", which brings the form back).
   const [unsavedStation, setUnsavedStation] = useState(false);
 
   const relayNetworks = useMemo(
@@ -265,7 +267,7 @@ export default function RelaySetupDialog({
                     onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
                     onRegistering={setRegistering}
                     onStation={(st) => {
-                      setUnsavedStation(st !== null);
+                      if (st) setUnsavedStation(true);
                       setSel((s) => {
                         const ids = { ...s.ids };
                         const ports = { ...s.ports };
