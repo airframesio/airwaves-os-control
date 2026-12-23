@@ -134,16 +134,7 @@ export default function RelaySetupDialog({
     }
     if (ready || !configLoaded) return;
     const env = recordedEnv(config.data?.apps, RELAY_APP);
-    const current = relaySelection(env, registered);
-    if (!installed && current.networks.length === 0) {
-      // A first setup starts with the open-data networks that need nothing.
-      current.networks = ["adsb-lol", "adsb-fi"].filter((id) =>
-        relayNetworks.some((n) => n.id === id),
-      );
-      current.mlat = [];
-    }
-    if (preselect && !current.networks.includes(preselect)) current.networks = [...current.networks, preselect];
-    setSel(current);
+    setSel(relaySelection(env, relayNetworks.find((n) => n.id === preselect), registered));
     setSavedHost(env[req?.host_key ?? "BEASTHOST"]?.trim() ?? "");
     setChoice(null);
     setChangeSource(!installed);

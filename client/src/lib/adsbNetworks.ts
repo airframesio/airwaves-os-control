@@ -108,9 +108,15 @@ export interface RelaySelection {
   name: string;
 }
 
-/** `registered`: networks whose keys are kept in their own setting (shown masked). */
-export function relaySelection(env: Record<string, string>, registered: string[] = []): RelaySelection {
+/**
+ * Start with the owner's saved feeds plus only the relay card they chose.
+ * `registered`: networks whose keys are kept in their own setting (shown masked).
+ */
+export function relaySelection(env: Record<string, string>, add?: AdsbNetwork, registered: string[] = []): RelaySelection {
   const networks = parseIdList(env[NETWORKS_KEY]);
+  // A stale MLAT setting must not opt a newly selected destination into location sharing.
+  const mlat = parseIdList(env[MLAT_KEY]).filter((id) => networks.includes(id));
+  if (add?.feed === "relay" && !networks.includes(add.id)) networks.push(add.id);
   const ids = parseFeederIds(env[IDS_KEY]);
   for (const id of registered) {
     const key = env[stationKeySetting(id)]?.trim();
@@ -118,7 +124,7 @@ export function relaySelection(env: Record<string, string>, registered: string[]
   }
   return {
     networks,
-    mlat: parseIdList(env[MLAT_KEY]).filter((id) => networks.includes(id)),
+    mlat,
     ids,
     ports: parseFeederIds(env[PORTS_KEY]),
     name: env[NAME_KEY] ?? "",

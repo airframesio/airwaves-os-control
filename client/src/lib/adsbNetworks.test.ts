@@ -40,6 +40,32 @@ const net = (id: string, extra: Partial<AdsbNetwork> = {}): AdsbNetwork => ({
   ...extra,
 });
 
+test("first setup shares with nobody until the owner chooses a relay", () => {
+  const networks = [net("adsb-lol"), net("adsb-fi"), net("arksignal")];
+  const empty = relaySelection({});
+  assert.deepEqual(empty.networks, []);
+  assert.deepEqual(empty.mlat, []);
+  assert.deepEqual(selectionProblems(empty, networks), ["Pick at least one network."]);
+  assert.equal(relayEnv(empty).AIRWAVES_NETWORKS, "");
+  assert.deepEqual(relaySelection({}, net("flightaware", { feed: "app" })), empty);
+  const add = relaySelection({ AIRWAVES_MLAT_NETWORKS: "arksignal" }, networks[2]);
+  assert.equal(relayEnv(add).AIRWAVES_NETWORKS, "arksignal");
+  assert.equal(relayEnv(add).AIRWAVES_MLAT_NETWORKS, "");
+});
+
+test("adding one relay preserves saved destinations, MLAT, feeder IDs and name", () => {
+  const saved = {
+    AIRWAVES_NETWORKS: "adsb-fi",
+    AIRWAVES_MLAT_NETWORKS: "adsb-fi,arksignal",
+    AIRWAVES_FEEDER_IDS: "adsb-fi=identifier-one;arksignal=identifier-two",
+    MLAT_USER: "Roof",
+  };
+  assert.deepEqual(relaySelection(saved, net("adsb-fi")), relaySelection(saved));
+  assert.deepEqual(relayEnv(relaySelection(saved, net("arksignal"))), {
+    ...saved, AIRWAVES_NETWORKS: "adsb-fi,arksignal", AIRWAVES_MLAT_NETWORKS: "adsb-fi", [PORTS_KEY]: "",
+  });
+});
+
 test("rates and percentages read like people write them", () => {
   assert.equal(formatRate(undefined), "—");
   assert.equal(formatRate(820), "820 B/s");
@@ -144,9 +170,9 @@ test("a registered station's key is kept in its own secret setting", () => {
   const env = relayEnv(sel, registered);
   assert.equal(env.AUSSIEADSB_KEY, "3f2a9c1e-77b0");
   assert.equal(env[IDS_KEY], "adsb-lol=0a1b2c3d-1234");
-  assert.deepEqual(relaySelection(env, registered), sel);
+  assert.deepEqual(relaySelection(env, undefined, registered), sel);
   // The manager shows a saved key masked; sent back, it keeps the key.
-  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, registered);
+  const shown = relaySelection({ ...env, AUSSIEADSB_KEY: REDACTED }, undefined, registered);
   assert.equal(shown.ids.aussieadsb, REDACTED);
   assert.equal(relayEnv(shown, registered).AUSSIEADSB_KEY, REDACTED);
   // "Use another key" with nothing new clears it.
