@@ -1221,6 +1221,59 @@ export interface NetworkFact {
   value: string;
 }
 
+/** Where a datalink network takes one mode. */
+export interface DatalinkEndpoint {
+  host: string;
+  port: number;
+  protocol: string;
+}
+
+export type DatalinkMode = "acars" | "vdl2" | "hfdl";
+
+/** One mode of a datalink network, as the station file xng runs has it. */
+export interface DatalinkModeStatus {
+  mode: DatalinkMode;
+  /** A radio runs this mode in xng. */
+  decoding: boolean;
+  /** xng's station file sends this mode to the network. */
+  sending: boolean;
+  /** What xng decoded on this mode in the last hour, on this device. */
+  messages_last_hour: number;
+}
+
+/** A network besides Airframes that takes ACARS, VDL2 and HFDL (GET /datalink-networks). */
+export interface DatalinkNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  feeds: Partial<Record<DatalinkMode, DatalinkEndpoint>>;
+  check_url?: string | null;
+  identified_by: string;
+  data_use: string;
+  chosen: boolean;
+  modes: DatalinkModeStatus[];
+}
+
+export interface DatalinkNetworksOverview {
+  xng: {
+    installed: boolean;
+    /** The xng image can send to other networks (0.37+). */
+    supported: boolean;
+    feeds_airframes: boolean;
+    station_id: string | null;
+  };
+  networks: DatalinkNetwork[];
+}
+
+/** The xng setting that lists the datalink networks, by id. */
+export const DATALINK_NETWORKS_KEY = "XNG_DATALINK_NETWORKS";
+
+export const datalinkNetworksApi = {
+  overview: (signal?: AbortSignal) =>
+    apiFetch<DatalinkNetworksOverview>("/datalink-networks", { cache: "no-store", signal }),
+};
+
 /** One ADS-B network and its state on this device (GET /adsb-networks). */
 export interface AdsbNetwork {
   id: string;
