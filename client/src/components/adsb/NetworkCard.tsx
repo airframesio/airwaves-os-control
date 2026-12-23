@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { AdsbNetwork } from "@/lib/api";
-import { appPath, formatDuration, formatPercent, formatRate, statusTone, type Tone } from "@/lib/adsbNetworks";
+import { appPath, formatDuration, formatPercent, formatRate, statusTone, type FeedStatus, type Tone } from "@/lib/adsbNetworks";
 
 const TONE_DOT: Record<Tone, string> = {
   good: "bg-emerald-500",
@@ -24,17 +24,18 @@ const TONE_TEXT: Record<Tone, string> = {
   off: "text-muted-foreground",
 };
 
-const SHORT: Record<AdsbNetwork["status"], string> = {
+const SHORT: Record<FeedStatus, string> = {
   connected: "Connected",
   sending: "Sending",
   starting: "Starting",
   disconnected: "Not connected",
   stopped: "Stopped",
   unknown: "No status yet",
+  waiting: "Nothing to send",
   off: "Not fed",
 };
 
-export function StatusChip({ status, text, short = false }: { status: AdsbNetwork["status"]; text: string; short?: boolean }) {
+export function StatusChip({ status, text, short = false }: { status: FeedStatus; text: string; short?: boolean }) {
   const tone = statusTone(status);
   return (
     <span

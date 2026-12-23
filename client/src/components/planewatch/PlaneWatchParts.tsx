@@ -84,7 +84,7 @@ function Tile({
 }
 
 /**
- * Pick where the feeder's ADS-B comes from: an app on this device (xng
+ * Pick where the feeder's ADS-B (or AIS) comes from: an app on this device (xng
  * first), or a receiver elsewhere on the network. Apps that aren't ready say
  * what they need, with a button to install them or a link to their settings.
  */
@@ -116,7 +116,7 @@ export function SourcePicker({
               )}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {c.note ?? `Serves ${req.kind === "sbs" ? "SBS" : "ADS-B"} on ${c.host}:${c.port}.`}
+              {c.note ?? `Serves ${req.kind === "sbs" ? "SBS" : req.kind === "nmea" ? "AIS" : "ADS-B"} on ${c.host}:${c.port}.`}
             </p>
             {c.action === "install" && onInstall && (
               <Button
@@ -153,7 +153,9 @@ export function SourcePicker({
           <p className="mt-1 text-sm text-muted-foreground">
             {req.kind === "sbs"
               ? "Any readsb, dump1090 or other SBS (BaseStation) output your device can reach."
-              : "Any readsb, dump1090 or other Beast output your device can reach."}
+              : req.kind === "nmea"
+                ? "Any AIS receiver or decoder serving NMEA over TCP that your device can reach."
+                : "Any readsb, dump1090 or other Beast output your device can reach."}
           </p>
           {custom && (
             <div
