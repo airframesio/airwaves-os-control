@@ -231,7 +231,12 @@ export default function NetworkCard({
         </div>
       )}
 
-      {!n.enabled && n.claim_note && <p className="text-xs text-muted-foreground">{n.claim_note}</p>}
+      {(!n.enabled || n.feeder_id === "site_optional") && n.claim_note && (
+        <p className="text-xs text-muted-foreground">
+          {n.claim_note}
+          {n.feeder_id === "site_optional" && " Paste it under Choose networks."}
+        </p>
+      )}
 
       <div className="mt-auto space-y-3">
         <div className="flex flex-wrap gap-1.5">

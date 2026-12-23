@@ -403,6 +403,28 @@ function NetworkRow({
             </p>
           </div>
         )}
+        {on && n.feeder_id === "site_optional" && (
+          <div className="mt-3 max-w-sm space-y-1.5">
+            <Label htmlFor={`${id}-fid`}>
+              Feeder ID <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id={`${id}-fid`}
+              value={sel.ids[n.id] ?? ""}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={`Paste the ID ${n.name} gives you`}
+              onChange={(e) => onId(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {sel.ids[n.id]?.trim() ? "This is the ID in use. " : "Left empty, Airwaves OS makes one. "}
+              {n.claim_note}{" "}
+              <a href={n.claim_url ?? n.website} target="_blank" rel="noreferrer noopener" className="underline">
+                Open {n.name}
+              </a>
+            </p>
+          </div>
+        )}
       </div>
       {n.mlat ? (
         <label className={cn("flex shrink-0 items-center gap-2 text-sm", (!on || mlatBlocked) && "opacity-50")}>

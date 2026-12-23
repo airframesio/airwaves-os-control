@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  IDS_KEY,
   feederIdProblem,
   filterNetworks,
   formatDuration,
@@ -80,6 +81,18 @@ test("selection problems mirror what the manager refuses", () => {
   assert.match(p[1], /has its own app/);
   assert.equal(feederIdProblem("short"), "Feeder IDs are 8 to 64 letters, digits and dashes.");
   assert.equal(feederIdProblem("0123abcd-ef"), null);
+});
+
+test("an optional site feeder ID is checked only when filled in", () => {
+  const networks = [net("flightdeck", { feeder_id: "site_optional" })];
+  const sel = { networks: ["flightdeck"], mlat: [], ids: {} as Record<string, string>, name: "" };
+  assert.deepEqual(selectionProblems(sel, networks), []);
+  assert.deepEqual(selectionProblems({ ...sel, ids: { flightdeck: "   " } }, networks), []);
+  assert.deepEqual(selectionProblems({ ...sel, ids: { flightdeck: "fd 123" } }, networks), [
+    "FLIGHTDECK: Feeder IDs are 8 to 64 letters, digits and dashes.",
+  ]);
+  assert.deepEqual(selectionProblems({ ...sel, ids: { flightdeck: "fd-7Q2K9X4M" } }, networks), []);
+  assert.equal(relayEnv({ ...sel, ids: { flightdeck: " fd-7Q2K9X4M " } })[IDS_KEY], "flightdeck=fd-7Q2K9X4M");
 });
 
 test("filters put fed networks first", () => {
