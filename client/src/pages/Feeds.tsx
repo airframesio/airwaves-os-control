@@ -127,7 +127,7 @@ export default function Feeds() {
               />
             </div>
           )}
-          {!demo && <FeedPicker revision={revision} receivers={{
+          {!demo && <FeedPicker revision={revision} installed={installed} receivers={{
             "plane-watch": planeWatch.isSuccess && !planeWatch.failureCount ? planeWatch.data : undefined,
             "airplanes-live": airplanes.isSuccess && !airplanes.failureCount ? airplanes.data : undefined,
           }} />}
