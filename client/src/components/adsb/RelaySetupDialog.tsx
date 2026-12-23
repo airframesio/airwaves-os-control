@@ -26,7 +26,7 @@ import {
   sourceProblem,
   type SourceChoice,
 } from "@/components/planewatch/planeWatchModel";
-import type { AdsbNetwork, AdsbNetworksOverview } from "@/lib/api";
+import { adsbNetworksApi, type AdsbNetwork, type AdsbNetworksOverview, type RegisteredStation } from "@/lib/api";
 import {
   RELAY_APP,
   relayEnv,
@@ -71,7 +71,7 @@ export default function RelaySetupDialog({
     [overview.networks],
   );
 
-  const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, name: "" });
+  const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, ports: {}, name: "" });
   const [choice, setChoice] = useState<SourceChoice | null>(null);
   const [changeSource, setChangeSource] = useState(false);
   const [query, setQuery] = useState("");
@@ -255,6 +255,20 @@ export default function RelaySetupDialog({
                     }
                     onMlat={(on) => set({ mlat: toggle(sel.mlat, n.id, on) })}
                     onId={(v) => set({ ids: { ...sel.ids, [n.id]: v } })}
+                    onStation={(st) =>
+                      setSel((s) => {
+                        const ids = { ...s.ids };
+                        const ports = { ...s.ports };
+                        if (st) {
+                          ids[n.id] = st.key;
+                          ports[n.id] = String(st.port);
+                        } else {
+                          delete ids[n.id];
+                          delete ports[n.id];
+                        }
+                        return { ...s, ids, ports };
+                      })
+                    }
                   />
                 ))}
                 {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No network matches.</p>}
@@ -361,6 +375,7 @@ function NetworkRow({
   onToggle,
   onMlat,
   onId,
+  onStation,
 }: {
   network: AdsbNetwork;
   sel: RelaySelection;
@@ -368,6 +383,7 @@ function NetworkRow({
   onToggle: (on: boolean) => void;
   onMlat: (on: boolean) => void;
   onId: (v: string) => void;
+  onStation: (station: RegisteredStation | null) => void;
 }) {
   const on = sel.networks.includes(n.id);
   const id = `relay-${n.id}`;
@@ -385,6 +401,9 @@ function NetworkRow({
           )}
         </label>
         <p className="mt-1 text-sm text-muted-foreground">{n.data_use}</p>
+        {on && n.feeder_id === "registered" && (
+          <RegisterStation network={n} stationKey={sel.ids[n.id] ?? ""} port={sel.ports[n.id] ?? ""} onStation={onStation} />
+        )}
         {on && (n.feeder_id === "from_site" || n.feeder_id === "site_optional") && (
           <div className="mt-3 max-w-sm space-y-1.5">
             <Label htmlFor={`${id}-fid`}>
@@ -421,6 +440,151 @@ function NetworkRow({
         </label>
       ) : (
         <span className="shrink-0 text-xs text-muted-foreground">No MLAT</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A network that registers each station and gives it a key and its own feed
+ * port (AussieADSB): register here, or look up the key of a station
+ * registered before.
+ */
+function RegisterStation({
+  network: n,
+  stationKey,
+  port,
+  onStation,
+}: {
+  network: AdsbNetwork;
+  stationKey: string;
+  port: string;
+  onStation: (station: RegisteredStation | null) => void;
+}) {
+  const id = `relay-${n.id}`;
+  const [mode, setMode] = useState<"register" | "key">("register");
+  const [details, setDetails] = useState({ suburb: "", postcode: "", name: "", email: "" });
+  const [key, setKey] = useState("");
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [registeredAs, setRegisteredAs] = useState("");
+  const supported = n.id === "aussieadsb";
+
+  async function run(call: () => Promise<RegisteredStation>) {
+    if (pending) return;
+    setPending(true);
+    setProblem("");
+    try {
+      const st = await call();
+      setRegisteredAs(st.name);
+      onStation(st);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : `${n.name} couldn't be reached. Try again.`);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (stationKey && port) {
+    return (
+      <div className="mt-3 max-w-md space-y-1.5 rounded-lg border bg-background/60 p-3 text-sm">
+        <p>
+          {registeredAs ? `Registered as ${registeredAs}. ` : "Registered. "}
+          Feeds port {port}.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Key <code className="break-all font-mono">{stationKey}</code>. Keep it: it brings the same station back if
+          you set up again.{registeredAs && " Save networks to start feeding it."}
+        </p>
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onStation(null)}>
+          Use another key
+        </Button>
+      </div>
+    );
+  }
+
+  const filled =
+    details.suburb.trim() && /^\d{4}$/.test(details.postcode.trim()) && details.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim());
+  const field = (k: keyof typeof details, label: string, extra: Record<string, string> = {}) => (
+    <div className="space-y-1">
+      <Label htmlFor={`${id}-${k}`} className="text-xs">
+        {label}
+      </Label>
+      <Input
+        id={`${id}-${k}`}
+        value={details[k]}
+        disabled={pending}
+        onChange={(e) => setDetails((d) => ({ ...d, [k]: e.target.value }))}
+        {...extra}
+      />
+    </div>
+  );
+
+  return (
+    <div className="mt-3 max-w-md space-y-3 rounded-lg border bg-background/60 p-3">
+      <div className="flex gap-1">
+        <Button size="sm" variant={mode === "register" ? "secondary" : "ghost"} onClick={() => setMode("register")}>
+          Register this station
+        </Button>
+        <Button size="sm" variant={mode === "key" ? "secondary" : "ghost"} onClick={() => setMode("key")}>
+          I have a key
+        </Button>
+      </div>
+      {!supported ? (
+        <p className="text-xs text-muted-foreground">This version can't register with {n.name} yet.</p>
+      ) : mode === "register" ? (
+        <>
+          <div className="grid gap-2 sm:grid-cols-[1fr_7rem]">
+            {field("suburb", "Suburb of the antenna", { autoComplete: "address-level2" })}
+            {field("postcode", "Postcode", { inputMode: "numeric", maxLength: "4", autoComplete: "postal-code" })}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {field("name", "Your name", { autoComplete: "name" })}
+            {field("email", "Email", { type: "email", autoComplete: "email" })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            These go to {n.name} only, not kept on this device. {n.name} names the station after the suburb.
+          </p>
+          <Button
+            size="sm"
+            disabled={!filled || pending}
+            onClick={() => void run(() => adsbNetworksApi.registerAussieAdsb(details))}
+          >
+            {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Register with {n.name}
+          </Button>
+        </>
+      ) : (
+        <>
+          <div className="space-y-1">
+            <Label htmlFor={`${id}-key`} className="text-xs">
+              {n.name} key
+            </Label>
+            <Input
+              id={`${id}-key`}
+              value={key}
+              disabled={pending}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="The key it gave you when you registered"
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </div>
+          <Button
+            size="sm"
+            disabled={!key.trim() || pending}
+            onClick={() => void run(() => adsbNetworksApi.lookupAussieAdsb(key.trim()))}
+          >
+            {pending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Look up the station
+          </Button>
+        </>
+      )}
+      {problem && (
+        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {problem}
+        </p>
       )}
     </div>
   );

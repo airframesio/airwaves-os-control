@@ -1294,8 +1294,10 @@ export interface AdsbNetwork {
   operator: "community" | "nonprofit" | "commercial" | string;
   account: "none" | "optional" | "required" | string;
   /** "from_site": the network hands out the feeder ID and needs it.
-   *  "site_optional": it can hand one out (for an account or perks); the manager makes one otherwise. */
-  feeder_id?: "from_site" | "site_optional" | string;
+   *  "site_optional": it can hand one out (for an account or perks); the manager makes one otherwise.
+   *  "registered": the station is registered from the setup dialog, and the network answers with
+   *  its key (the feeder ID) and its own Beast port (AussieADSB). */
+  feeder_id?: "from_site" | "site_optional" | "registered" | string;
   feeder_id_format?: "uuid" | string;
   region: string;
   /** Link templates; `links` holds them filled in for this device. */
@@ -1602,7 +1604,34 @@ export const appsApi = {
 /** Every ADS-B network, with what this device sends to each. */
 export const adsbNetworksApi = {
   overview: () => apiFetch<AdsbNetworksOverview>("/adsb-networks", { cache: "no-store" }),
+  /** Register this station with AussieADSB. The details go to AussieADSB only. */
+  registerAussieAdsb: (details: AussieAdsbDetails) =>
+    apiFetch<RegisteredStation>("/adsb-networks/aussieadsb/register", {
+      method: "POST",
+      body: JSON.stringify(details),
+    }),
+  /** The feed port and name of a station registered with AussieADSB before. */
+  lookupAussieAdsb: (key: string) =>
+    apiFetch<RegisteredStation>("/adsb-networks/aussieadsb/lookup", {
+      method: "POST",
+      body: JSON.stringify({ key }),
+    }),
 };
+
+export interface AussieAdsbDetails {
+  suburb: string;
+  postcode: string;
+  name: string;
+  email: string;
+}
+
+/** A station a network registered: its key, the Beast port it feeds and its name there. */
+export interface RegisteredStation {
+  key: string;
+  port: number;
+  name: string;
+  connected?: boolean;
+}
 
 /** Every ship tracking network, with what this device sends to each. */
 export const aisNetworksApi = {

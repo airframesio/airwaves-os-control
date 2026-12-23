@@ -5,6 +5,8 @@ export const RELAY_APP = "adsb-networks";
 export const NETWORKS_KEY = "AIRWAVES_NETWORKS";
 export const MLAT_KEY = "AIRWAVES_MLAT_NETWORKS";
 export const IDS_KEY = "AIRWAVES_FEEDER_IDS";
+/** Ports networks gave this station when it registered: `aussieadsb=41234`. */
+export const PORTS_KEY = "AIRWAVES_FEED_PORTS";
 export const NAME_KEY = "MLAT_USER";
 
 export type Tone = "good" | "warn" | "bad" | "off" | "busy";
@@ -91,6 +93,8 @@ export interface RelaySelection {
   mlat: string[];
   /** Feeder IDs, by network. Kept for networks that are turned off. */
   ids: Record<string, string>;
+  /** Beast ports assigned at registration, by network. Kept like the IDs. */
+  ports: Record<string, string>;
   name: string;
 }
 
@@ -100,6 +104,7 @@ export function relaySelection(env: Record<string, string>): RelaySelection {
     networks,
     mlat: parseIdList(env[MLAT_KEY]).filter((id) => networks.includes(id)),
     ids: parseFeederIds(env[IDS_KEY]),
+    ports: parseFeederIds(env[PORTS_KEY]),
     name: env[NAME_KEY] ?? "",
   };
 }
@@ -114,7 +119,10 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
     const n = networks.find((x) => x.id === id);
     if (!n) problems.push(`${id} isn't a network this version knows.`);
     else if (n.feed !== "relay") problems.push(`${n.name} has its own app. Set it up from its card.`);
-    else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
+    else if (n.feeder_id === "registered") {
+      if (!sel.ids[id]?.trim() || !/^\d{1,5}$/.test(sel.ports[id]?.trim() ?? ""))
+        problems.push(`${n.name}: Register the station, or look up the key it gave you.`);
+    } else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
       // An optional ID left empty is made by the manager.
       const p = feederIdProblem(sel.ids[id] ?? "", n.feeder_id_format);
       if (p) problems.push(`${n.name}: ${p}`);
@@ -126,15 +134,17 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
 
 /** The env the manager turns into one connection per network. */
 export function relayEnv(sel: RelaySelection): Record<string, string> {
-  const ids = Object.entries(sel.ids)
-    .filter(([, v]) => v.trim())
-    .map(([k, v]) => `${k}=${v.trim()}`)
-    .sort()
-    .join(";");
+  const pairs = (m: Record<string, string>) =>
+    Object.entries(m)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => `${k}=${v.trim()}`)
+      .sort()
+      .join(";");
   return {
     [NETWORKS_KEY]: sel.networks.join(","),
     [MLAT_KEY]: sel.mlat.filter((id) => sel.networks.includes(id)).join(","),
-    [IDS_KEY]: ids,
+    [IDS_KEY]: pairs(sel.ids),
+    [PORTS_KEY]: pairs(sel.ports),
     // Always sent: saved settings are merged, and a blank name asks the
     // manager for a new anonymous one.
     [NAME_KEY]: sel.name.trim(),
