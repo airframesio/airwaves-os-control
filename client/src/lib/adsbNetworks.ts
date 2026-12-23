@@ -108,7 +108,8 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
     const n = networks.find((x) => x.id === id);
     if (!n) problems.push(`${id} isn't a network this version knows.`);
     else if (n.feed !== "relay") problems.push(`${n.name} has its own app. Set it up from its card.`);
-    else if (n.feeder_id === "from_site") {
+    else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
+      // An optional ID left empty is made by the manager.
       const p = feederIdProblem(sel.ids[id] ?? "");
       if (p) problems.push(`${n.name}: ${p}`);
     }

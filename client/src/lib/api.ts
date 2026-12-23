@@ -1293,7 +1293,9 @@ export interface AdsbNetwork {
   mlat?: { host: string; port: number } | null;
   operator: "community" | "nonprofit" | "commercial" | string;
   account: "none" | "optional" | "required" | string;
-  feeder_id?: string;
+  /** "from_site": the network hands out the feeder ID and needs it.
+   *  "site_optional": it can hand one out (for an account or perks); the manager makes one otherwise. */
+  feeder_id?: "from_site" | "site_optional" | string;
   region: string;
   /** Link templates; `links` holds them filled in for this device. */
   check_url?: string;
