@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Activity, Crosshair, Gauge, Plane, RadioTower, RefreshCw, Search, Send, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { demoModeEnabled } from "@/lib/demoMode";
 import { demoAdsbNetworks } from "@/lib/adsbNetworksDemo";
 import { filterNetworks, formatRate, summary, type Filter } from "@/lib/adsbNetworks";
 import { isNotFound, type AdsbNetworksOverview } from "@/lib/api";
+import { onReveal, takeReveal } from "@/lib/revealNetwork";
 
 /**
  * The ADS-B networks tab of Feeds: every network, its state on this device,
@@ -26,8 +27,17 @@ export function AdsbNetworksPanel() {
   const demo = demoModeEnabled && resolved && !available;
   const query = useAdsbNetworks(available);
   const data: AdsbNetworksOverview | undefined = demo ? demoAdsbNetworks : query.data;
-  const [filter, setFilter] = useState<Filter | null>(null);
+  const [filter, setFilter] = useState<Filter | null>(() => (takeReveal() ? "all" : null));
   const [search, setSearch] = useState("");
+  // A link to one network's card shows them all, so the card is there.
+  useEffect(
+    () =>
+      onReveal(() => {
+        setFilter("all");
+        setSearch("");
+      }),
+    [],
+  );
   const [setup, setSetup] = useState<{ open: boolean; preselect?: string }>({ open: false });
   const s = summary(data);
   const fedAny = !!data && data.totals.enabled > 0;
