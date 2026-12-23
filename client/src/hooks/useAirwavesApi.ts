@@ -14,6 +14,12 @@ import {
   networkApi,
   configApi,
   appsApi,
+  adsbNetworksApi,
+  datalinkNetworksApi,
+  type AdsbNetworksOverview,
+  aisNetworksApi,
+  type AisNetworksOverview,
+  type DatalinkNetworksOverview,
   feedsApi,
   trackingApi,
   fleetApi,
@@ -436,6 +442,38 @@ export function usePlaneWatchStatus(enabled = true) {
     queryFn: appsApi.planeWatchStatus,
     enabled,
     refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+/** Every ADS-B network and what this device sends to each (sampled each minute). */
+export function useAdsbNetworks(enabled = true) {
+  return useQuery<AdsbNetworksOverview>({
+    queryKey: ["adsb-networks"],
+    queryFn: adsbNetworksApi.overview,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+/** Every ship tracking network and what this device sends to each (sampled each minute). */
+export function useAisNetworks(enabled = true) {
+  return useQuery<AisNetworksOverview>({
+    queryKey: ["ais-networks"],
+    queryFn: aisNetworksApi.overview,
+    enabled,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+}
+
+export function useDatalinkNetworks(enabled = true) {
+  return useQuery<DatalinkNetworksOverview>({
+    queryKey: ["datalink-networks"],
+    queryFn: () => datalinkNetworksApi.overview(),
+    enabled,
+    refetchInterval: 60_000,
     retry: 1,
   });
 }

@@ -4,10 +4,24 @@ import { Button } from "@/components/ui/button";
 import { useAppCatalog, useInstallApp } from "@/hooks/useAirwavesApi";
 import ReceiverInstallWizard from "./ReceiverInstallWizard";
 
-export default function ReceiverSetup({ id, name, onInstalled }: {
-  id: "plane-watch" | "airplanes-live";
+export type ReceiverId = "plane-watch" | "airplanes-live";
+
+export function isReceiverId(id: string): id is ReceiverId {
+  return id === "plane-watch" || id === "airplanes-live";
+}
+
+/**
+ * Set up Plane.Watch or Airplanes.live through the guarded wizard: it checks
+ * the receiver is still absent, shows what location is shared, and installs
+ * only the receiver revision it reviewed. Falls back to the catalog link when
+ * the catalog entry can't take an ADS-B source.
+ */
+export function ReceiverSetupButton({ id, name, onInstalled, size = "sm", label }: {
+  id: ReceiverId;
   name: string;
   onInstalled: () => void;
+  size?: "sm" | "default";
+  label?: string;
 }) {
   const catalog = useAppCatalog();
   const app = catalog.data?.find(a => a.id === id);
@@ -32,21 +46,17 @@ export default function ReceiverSetup({ id, name, onInstalled }: {
   }
 
   return (
-    <div id={"setup-" + id} tabIndex={-1} className="scroll-mt-20 rounded-xl border p-4 space-y-2">
-      <h3 className="font-semibold">{name}</h3>
-      <p className="text-sm text-muted-foreground">
-        {id === "plane-watch" ? "Requires a Beast source and feeder key." : "Requires a Beast source. No account needed."}
-        {" "}MLAT is optional.
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        {app?.requires?.[0]?.kind === "beast" && (
-          <Button size="sm" disabled={busy} onClick={() => setOpen(true)}>Set up {name}</Button>
-        )}
-        <Link className="text-sm underline" href={"/store/" + id}>Open in catalog</Link>
-      </div>
+    <>
+      {app?.requires?.[0]?.kind === "beast" ? (
+        <Button size={size} disabled={busy} onClick={() => setOpen(true)}>{label ?? "Set up " + name}</Button>
+      ) : (
+        <Button size={size} asChild>
+          <Link href={"/store/" + id}>{label ?? "Set up " + name}</Link>
+        </Button>
+      )}
       {error && <p role="alert" className="text-sm">{error}</p>}
       {app && open && <ReceiverInstallWizard app={app} guarded open onOpenChange={v => !busy && setOpen(v)}
         installing={busy} onConfirm={confirm} />}
-    </div>
+    </>
   );
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import type { ReceiverStatus } from "@/lib/feedEvidence";
 import { useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { appsApi, configApi, containersApi, feedRoutesApi, forwardingApi, isNotFound } from "@/lib/api";
 import { applyChoices, choiceFor, mlatUpdate, needsKey, sameRoute, sourceLabels, type Choice } from "@/lib/feedRoutes";
+import { requestReveal } from "@/lib/revealNetwork";
 import { planSizeLimit, readFeedPlan, reviewFeedPlan, stationSummary, telemetrySnapshot, type PlanNetwork } from "@/lib/feedPlan";
 
 function label({ route, owner, network }: Choice, labels: Map<string, string>) {
@@ -122,12 +123,28 @@ function StationExport() {
   );
 }
 
+/** Scroll to and focus a network's card on the ADS-B tab once it has rendered. */
+function revealWhenShown(id: string) {
+  const until = Date.now() + 5000;
+  const look = () => {
+    const card = document.getElementById(id);
+    if (card && card.offsetParent !== null) {
+      card.scrollIntoView({ block: "start", behavior: "smooth" });
+      card.focus({ preventScroll: true });
+    } else if (Date.now() < until) {
+      window.setTimeout(look, 100);
+    }
+  };
+  look();
+}
+
 function FeedPlanImport({ data, installed, locked, onSelect }: {
   data?: Awaited<ReturnType<typeof inventory>>;
   installed: ReadonlySet<string>;
   locked: boolean;
   onSelect: (ids: string[]) => void;
 }) {
+  const [, setLocation] = useLocation();
   const [ids, setIds] = useState<PlanNetwork[]>([]);
   const [reading, setReading] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -173,7 +190,13 @@ function FeedPlanImport({ data, installed, locked, onSelect }: {
                 <strong>{row.resume ? label(row.resume, data.labels) : row.name}</strong>
                 <p>{row.detail}</p>
                 {row.setup && !locked && (
-                  <a className="underline" href={"#setup-" + row.id}>Review {row.name} setup</a>
+                  <a className="underline" href={"/feeds/adsb#setup-" + row.id} onClick={event => {
+                    // Setup lives on the network's card in the ADS-B tab.
+                    event.preventDefault();
+                    requestReveal();
+                    setLocation("/feeds/adsb");
+                    revealWhenShown("setup-" + row.id);
+                  }}>Review {row.name} setup</a>
                 )}
               </li>
             ))}

@@ -1221,6 +1221,225 @@ export interface PlaneWatchStatus {
   mlat_problems: string[];
 }
 
+/** A label and value shown on an ADS-B network card. */
+export interface NetworkFact {
+  label: string;
+  value: string;
+}
+
+/** Where a datalink network takes one mode. */
+export interface DatalinkEndpoint {
+  host: string;
+  port: number;
+  protocol: string;
+}
+
+export type DatalinkMode = "acars" | "vdl2" | "hfdl";
+
+/** One mode of a datalink network, as the station file xng runs has it. */
+export interface DatalinkModeStatus {
+  mode: DatalinkMode;
+  /** A radio runs this mode in xng. */
+  decoding: boolean;
+  /** xng's station file sends this mode to the network. */
+  sending: boolean;
+  /** What xng decoded on this mode in the last hour, on this device. */
+  messages_last_hour: number;
+}
+
+/** A network besides Airframes that takes ACARS, VDL2 and HFDL (GET /datalink-networks). */
+export interface DatalinkNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  feeds: Partial<Record<DatalinkMode, DatalinkEndpoint>>;
+  check_url?: string | null;
+  identified_by: string;
+  data_use: string;
+  chosen: boolean;
+  modes: DatalinkModeStatus[];
+}
+
+export interface DatalinkNetworksOverview {
+  xng: {
+    installed: boolean;
+    /** The xng image can send to other networks (0.37+). */
+    supported: boolean;
+    feeds_airframes: boolean;
+    station_id: string | null;
+  };
+  networks: DatalinkNetwork[];
+}
+
+/** The xng setting that lists the datalink networks, by id. */
+export const DATALINK_NETWORKS_KEY = "XNG_DATALINK_NETWORKS";
+
+export const datalinkNetworksApi = {
+  overview: (signal?: AbortSignal) =>
+    apiFetch<DatalinkNetworksOverview>("/datalink-networks", { cache: "no-store", signal }),
+};
+
+/** One ADS-B network and its state on this device (GET /adsb-networks). */
+export interface AdsbNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  /** "relay": fed by the ADS-B Networks Feeder. "app": has its own app. */
+  feed: "relay" | "app";
+  app_id?: string;
+  beast?: { host: string; port: number } | null;
+  mlat?: { host: string; port: number } | null;
+  operator: "community" | "nonprofit" | "commercial" | string;
+  account: "none" | "optional" | "required" | string;
+  feeder_id?: string;
+  region: string;
+  /** Link templates; `links` holds them filled in for this device. */
+  check_url?: string;
+  stats_url?: string;
+  claim_url?: string;
+  signup_url?: string;
+  privacy_url?: string;
+  data_use: string;
+  claim_note?: string;
+  network_status?: string;
+  client_status?: string;
+  enabled: boolean;
+  app_installed: boolean;
+  state?: string;
+  status: "off" | "stopped" | "starting" | "connected" | "disconnected" | "sending" | "unknown";
+  status_text: string;
+  connected_for_s?: number;
+  mlat_enabled: boolean;
+  /** MLAT as mlat-client or the network reports it. */
+  mlat_state?: AdsbMlatState;
+  sent_bytes_per_s?: number;
+  details: NetworkFact[];
+  identity: NetworkFact[];
+  links: { label: string; url: string }[];
+  network_check?: { feed?: boolean; mlat?: boolean; checked_at: string; error?: string };
+  uptime_24h?: number;
+  history: { start: string; uptime: number | null; sent_bytes_per_s: number | null }[];
+  problems: string[];
+}
+
+/** A network's MLAT state (the network's `mlat` is the server address). */
+export interface AdsbMlatState {
+  connected: boolean;
+  peers?: number;
+  sync_percent?: number;
+  bad_sync_percent?: number;
+  outlier_percent?: number;
+  message?: string;
+  updated_at?: string;
+}
+
+export interface AdsbNetworksOverview {
+  sampled_at?: string;
+  totals: {
+    available: number;
+    enabled: number;
+    connected: number;
+    mlat_in_sync: number;
+    sent_bytes_per_s?: number;
+  };
+  relay: {
+    installed: boolean;
+    state?: string;
+    source?: { host: string; port: number; app_id?: string; reachable: boolean };
+    sent_bytes_per_s?: number;
+    messages_per_s?: number;
+    aircraft?: number;
+    aircraft_with_position?: number;
+    feeder_name?: string;
+    networks: string[];
+    mlat_networks: string[];
+    mlat_problems: string[];
+  };
+  networks: AdsbNetwork[];
+}
+
+/** Where an AIS network's copy goes (registry entry; templates not filled in). */
+export interface AisOutput {
+  /** "udp": NMEA to host:port. "http": upload. "hub": AIS-catcher's community hub. */
+  type: "udp" | "http" | "hub" | string;
+  host?: string;
+  port?: number;
+  url?: string;
+  id?: string;
+  userpwd?: string;
+  protocol?: string;
+  interval?: number;
+  gzip: boolean;
+}
+
+/** A setting a network needs: the port it hands out, a station name, a key. */
+export interface AisField {
+  name: "port" | "host" | "key" | "station" | "callsign" | string;
+  label: string;
+  required: boolean;
+  help: string;
+}
+
+/** One ship tracking network and its state on this device (GET /ais-networks). */
+export interface AisNetwork {
+  id: string;
+  name: string;
+  website: string;
+  summary: string;
+  output: AisOutput;
+  fields: AisField[];
+  operator: "community" | "nonprofit" | "commercial" | string;
+  account: "none" | "optional" | "required" | string;
+  region: string;
+  /** Link templates; `links` holds them filled in for this device. */
+  stats_url?: string;
+  signup_url?: string;
+  privacy_url?: string;
+  data_use: string;
+  setup_note?: string;
+  enabled: boolean;
+  /** The AIS Networks Feeder is installed. */
+  app_installed: boolean;
+  state?: string;
+  status: "off" | "stopped" | "starting" | "connected" | "disconnected" | "sending" | "waiting" | "unknown";
+  status_text: string;
+  /** "xng": Airframes gets this device's AIS from xng directly. */
+  fed_by?: string;
+  sent_bytes_per_s?: number;
+  messages_per_min?: number;
+  /** Fields with a value. Secret values are never sent back. */
+  saved: { name: string; value?: string; secret: boolean }[];
+  details: NetworkFact[];
+  identity: NetworkFact[];
+  links: { label: string; url: string }[];
+  uptime_24h?: number;
+  history: { start: string; uptime: number | null; sent_bytes_per_s: number | null }[];
+  problems: string[];
+}
+
+export interface AisNetworksOverview {
+  sampled_at?: string;
+  totals: {
+    available: number;
+    enabled: number;
+    connected: number;
+    sent_bytes_per_s?: number;
+  };
+  relay: {
+    installed: boolean;
+    state?: string;
+    source?: { host: string; port: number; app_id?: string; reachable: boolean };
+    messages_per_min?: number;
+    vessels?: number;
+    sent_bytes_per_s?: number;
+    networks: string[];
+    problems: string[];
+  };
+  networks: AisNetwork[];
+}
+
 /** One radiosonde_auto_rx telemetry frame (GET /apps/radiosonde-auto-rx/status). */
 export interface AutoRxFrame {
   id: string;
@@ -1375,6 +1594,16 @@ export const appsApi = {
     apiFetch<{ status: string }>(`/apps/${encodeURIComponent(appId)}`, {
       method: "DELETE",
     }),
+};
+
+/** Every ADS-B network, with what this device sends to each. */
+export const adsbNetworksApi = {
+  overview: () => apiFetch<AdsbNetworksOverview>("/adsb-networks", { cache: "no-store" }),
+};
+
+/** Every ship tracking network, with what this device sends to each. */
+export const aisNetworksApi = {
+  overview: () => apiFetch<AisNetworksOverview>("/ais-networks", { cache: "no-store" }),
 };
 
 // ---------- Airframes account (device sign-in) ----------

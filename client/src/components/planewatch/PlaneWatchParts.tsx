@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { locationApi, type AppSources, type StationLocation } from "@/lib/api";
-import { ATC_URL, apiKeyProblem, type SourceChoice } from "./planeWatchModel";
+import { ATC_URL, apiKeyProblem, defaultSourcePort, sourcePortLabel, type SourceChoice } from "./planeWatchModel";
 
 export function Section({
   title,
@@ -84,7 +84,7 @@ function Tile({
 }
 
 /**
- * Pick where the feeder's ADS-B comes from: an app on this device (xng
+ * Pick where the feeder's ADS-B (or AIS) comes from: an app on this device (xng
  * first), or a receiver elsewhere on the network. Apps that aren't ready say
  * what they need, with a button to install them or a link to their settings.
  */
@@ -116,7 +116,7 @@ export function SourcePicker({
               )}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {c.note ?? `Serves ADS-B on ${c.host}:${c.port}.`}
+              {c.note ?? `Serves ${req.kind === "sbs" ? "SBS" : req.kind === "nmea" ? "AIS" : "ADS-B"} on ${c.host}:${c.port}.`}
             </p>
             {c.action === "install" && onInstall && (
               <Button
@@ -145,16 +145,23 @@ export function SourcePicker({
       {req.allow_custom && (
         <Tile
           selected={!!custom}
-          onSelect={() => !custom && onChange({ kind: "custom", host: "", port: "30005" })}
+          onSelect={() => !custom && onChange({ kind: "custom", host: "", port: defaultSourcePort(req) })}
         >
           <div className="flex items-center gap-2 font-medium">
             <Network className="h-4 w-4 text-muted-foreground" /> A receiver elsewhere on your network
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Any readsb, dump1090 or other Beast output your device can reach.
+            {req.kind === "sbs"
+              ? "Any readsb, dump1090 or other SBS (BaseStation) output your device can reach."
+              : req.kind === "nmea"
+                ? "Any AIS receiver or decoder serving NMEA over TCP that your device can reach."
+                : "Any readsb, dump1090 or other Beast output your device can reach."}
           </p>
           {custom && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_8rem]" onClick={(e) => e.stopPropagation()}>
+            <div
+              className={cn("mt-3 grid gap-3", req.port_key && "sm:grid-cols-[1fr_8rem]")}
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="space-y-1.5">
                 <Label htmlFor="pw-custom-host">Address</Label>
                 <Input
@@ -165,16 +172,18 @@ export function SourcePicker({
                   onChange={(e) => onChange({ ...custom, host: e.target.value })}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="pw-custom-port">Beast port</Label>
-                <Input
-                  id="pw-custom-port"
-                  value={custom.port}
-                  inputMode="numeric"
-                  placeholder="30005"
-                  onChange={(e) => onChange({ ...custom, port: e.target.value.replace(/[^0-9]/g, "") })}
-                />
-              </div>
+              {req.port_key && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="pw-custom-port">{sourcePortLabel(req)}</Label>
+                  <Input
+                    id="pw-custom-port"
+                    value={custom.port}
+                    inputMode="numeric"
+                    placeholder={defaultSourcePort(req)}
+                    onChange={(e) => onChange({ ...custom, port: e.target.value.replace(/[^0-9]/g, "") })}
+                  />
+                </div>
+              )}
             </div>
           )}
         </Tile>

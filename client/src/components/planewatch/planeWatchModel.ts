@@ -37,9 +37,20 @@ export function sourceProblem(req: AppSources | undefined, choice: SourceChoice 
     return null;
   }
   if (!HOST_RE.test(choice.host.trim())) return "Type the receiver's address, such as 192.168.1.20 or pi.local.";
+  if (!req.port_key) return null;
   const port = Number(choice.port);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return "Type the receiver's Beast port (usually 30005).";
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    return `Type the receiver's ${sourcePortLabel(req)} (usually ${defaultSourcePort(req)}).`;
   return null;
+}
+
+/** "Beast port", "SBS port" or "NMEA port". */
+export function sourcePortLabel(req: Pick<AppSources, "kind">): string {
+  return req.kind === "sbs" ? "SBS port" : req.kind === "nmea" ? "NMEA port" : "Beast port";
+}
+
+export function defaultSourcePort(req: Pick<AppSources, "kind">): string {
+  return req.kind === "sbs" ? "30003" : req.kind === "nmea" ? "10110" : "30005";
 }
 
 /** What the installed app uses now, as a choice; else the best ready app. */
@@ -49,7 +60,7 @@ export function initialChoice(req: AppSources | undefined): SourceChoice | null 
   if (cur?.app_id) return { kind: "app", appId: cur.app_id };
   // A saved host no catalog app matches is the user's own receiver, whatever its name.
   if (cur?.host)
-    return { kind: "custom", host: cur.host, port: cur.port || "30005" };
+    return { kind: "custom", host: cur.host, port: cur.port || defaultSourcePort(req) };
   const ready = req.candidates.find((c) => c.ready);
   return ready ? { kind: "app", appId: ready.app_id } : null;
 }
@@ -63,14 +74,15 @@ export function sourceEnv(req: AppSources, choice: SourceChoice): Record<string,
     if (req.port_key && c) env[req.port_key] = String(c.port);
   } else {
     env[req.host_key] = choice.host.trim();
-    if (req.port_key) env[req.port_key] = choice.port.trim() || "30005";
+    if (req.port_key) env[req.port_key] = choice.port.trim() || defaultSourcePort(req);
   }
   return env;
 }
 
 export function describeChoice(req: AppSources | undefined, choice: SourceChoice | null): string {
   if (!choice) return "Not chosen";
-  if (choice.kind === "custom") return `${choice.host.trim()}:${choice.port.trim() || "30005"}`;
+  if (choice.kind === "custom")
+    return `${choice.host.trim()}:${choice.port.trim() || (req ? defaultSourcePort(req) : "30005")}`;
   const c = candidateFor(req, choice);
   return c ? `${c.name} (${c.host}:${c.port})` : choice.appId;
 }
