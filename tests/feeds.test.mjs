@@ -107,7 +107,7 @@ test("AW-001 Feeds renders source counts and scoped receiver evidence", async ()
         assert.match(body, /lol\s+Connected/);
         assert.doesNotMatch(body, /opensky/);
         assert.match(body, /AIS networks\s+All AIS networks/);
-        assert.match(body, /1\s+fed of 21\s+1\s+receiving\s+148\s+ships/);
+        assert.match(body, /1\s+fed of 21\s+1\s+working\s+148\s+ships/);
         assert.match(body, /aiscatcher\.org\s+Connected/);
         assert.match(body, /Airframes\s+Fed by xng/);
         assert.doesNotMatch(body, /AISHub/);

@@ -349,7 +349,7 @@ function AisSummary({ demo }: { demo: boolean }) {
           </span>
           <span>
             <span className="text-lg font-semibold tabular-nums">{s.connected}</span>{" "}
-            <span className="text-muted-foreground">receiving</span>
+            <span className="text-muted-foreground">working</span>
           </span>
           <span>
             <span className="text-lg font-semibold tabular-nums">{s.ships}</span>{" "}

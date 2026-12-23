@@ -39,8 +39,8 @@ export function AisNetworksPanel() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Share the ships your receiver hears with the tracking networks you choose, and see whether each one is
-          getting them.
+          Share the ships your receiver hears with the tracking networks you choose, and see whether data is going
+          out to each one.
         </p>
         <div className="flex shrink-0 gap-2">
           <Button variant="outline" size="icon" aria-label="Refresh" disabled={demo || query.isFetching} onClick={() => void query.refetch()}>
@@ -88,10 +88,10 @@ export function AisNetworksPanel() {
             />
             <StatTile
               icon={Activity}
-              label="Receiving"
+              label="Working"
               value={s.connected}
               tone={!data.totals.enabled ? "default" : s.allUp ? "good" : "warn"}
-              hint={data.totals.enabled ? (s.allUp ? "Every network is getting data" : "Some need a look") : "Nothing fed yet"}
+              hint={data.totals.enabled ? (s.allUp ? "Every network is connected or sending" : "Some need a look") : "Nothing fed yet"}
             />
             <StatTile icon={Ship} label="Ships" value={s.ships} hint="Heard since the feeder started" />
             <StatTile icon={Send} label="Data sent" value={s.sent} hint="To all AIS networks together" />
