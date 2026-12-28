@@ -40,6 +40,8 @@ import {
 } from "@/lib/adsbNetworks";
 import { cn } from "@/lib/utils";
 
+const DISCARD_STATION = "Discard unsaved station settings? You will need your private key to restore this station.";
+
 /**
  * Pick the networks the ADS-B Networks Feeder sends to, MLAT for each, and
  * (when it isn't installed yet) where its ADS-B comes from. Saving installs
@@ -86,10 +88,39 @@ export default function RelaySetupDialog({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [open, registering, unsavedStation]);
+  // Browser Back changes the route without a beforeunload and would take the
+  // dialog, and a key only it holds, away. Keep an extra history entry while
+  // a station is unsaved: Back asks first, and waits while a key is on its way
+  // or shown.
+  const guarded = open && (registering || unsavedStation || !!newKey);
+  const guard = useRef({ locked, unsavedStation });
+  guard.current = { locked, unsavedStation };
+  useEffect(() => {
+    if (!guarded) return;
+    const mark = { airwavesRelayGuard: true };
+    window.history.pushState(mark, "", window.location.href);
+    const onBack = () => {
+      const { locked, unsavedStation } = guard.current;
+      if (!locked && (!unsavedStation || window.confirm(DISCARD_STATION))) {
+        window.removeEventListener("popstate", onBack);
+        onOpenChange(false);
+        window.history.back();
+        return;
+      }
+      window.history.pushState(mark, "", window.location.href);
+      if (locked) toast({ title: "Finish with the station key first", description: "Save the key somewhere safe, then continue." });
+    };
+    window.addEventListener("popstate", onBack);
+    return () => {
+      window.removeEventListener("popstate", onBack);
+      if (window.history.state?.airwavesRelayGuard) window.history.back();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guarded]);
 
   function dismiss() {
     if (locked) return;
-    if (unsavedStation && !window.confirm("Discard unsaved station settings? You will need your private key to restore this station.")) return;
+    if (unsavedStation && !window.confirm(DISCARD_STATION)) return;
     onOpenChange(false);
   }
 

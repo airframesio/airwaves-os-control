@@ -444,7 +444,12 @@ function InstalledAppConfiguration({
   }, [selectedApp.id]);
 
   const draftEnv = envFromRows(rows);
-  const visibleRows = rows.filter((row) => !isSdrIdEnvKey(row.key) && !privateRelayField(selectedApp.id, row.key));
+  // Rows added here stay editable whatever they are named; only saved private
+  // relay settings are hidden.
+  const [addedRows, setAddedRows] = useState<Set<string>>(() => new Set());
+  const visibleRows = rows.filter(
+    (row) => !isSdrIdEnvKey(row.key) && (addedRows.has(row.id) || !privateRelayField(selectedApp.id, row.key)),
+  );
   const dirty = envSignature(rows, imageTag) !== baseline;
   const missingRequired = configFields.filter(
     (field) => field.required && !String(draftEnv[field.key] ?? "").trim(),
@@ -492,7 +497,9 @@ function InstalledAppConfiguration({
   };
 
   const addEnvRow = () => {
-    setRows((current) => [...current, { id: envRowId(), key: "", value: "" }]);
+    const id = envRowId();
+    setAddedRows((current) => new Set(current).add(id));
+    setRows((current) => [...current, { id, key: "", value: "" }]);
   };
 
   const removeEnvRow = (id: string) => {
