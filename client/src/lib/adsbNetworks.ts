@@ -1,4 +1,4 @@
-import type { AdsbNetwork, AdsbNetworksOverview } from "./api";
+import type { AdsbNetwork, AdsbNetworksOverview, RegisteredStation } from "./api";
 
 /** The app that feeds every network without a client of its own. */
 export const RELAY_APP = "adsb-networks";
@@ -84,6 +84,23 @@ export function parseFeederIds(raw: string | undefined): Record<string, string> 
 
 const FEEDER_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
+/** A masked key can only stand for an existing credential, never a new registration. */
+export function savedStationPort(key?: string, port?: string): string | undefined {
+  if (!key || (key !== REDACTED && !FEEDER_ID_RE.test(key))) return;
+  if (port && /^[0-9]{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535) return port;
+}
+
+export function validStationReply(st: RegisteredStation, lookupKey?: string): boolean {
+  return typeof st?.key === "string" && FEEDER_ID_RE.test(st.key) &&
+    (lookupKey === undefined || lookupKey === st.key) &&
+    Number.isInteger(st.port) && st.port > 0 && st.port <= 65535;
+}
+
+// Older managers may also include the credential in the rendered feeder config.
+export function privateRelayField(appId: string, key: string): boolean {
+  return appId === RELAY_APP && (key === IDS_KEY || key === "ULTRAFEEDER_CONFIG" || key.endsWith("_KEY"));
+}
+
 /** Why a feeder ID a network handed out won't be accepted, or null. */
 export function feederIdProblem(raw: string, format?: string): string | null {
   const id = raw.trim();
@@ -108,19 +125,20 @@ export interface RelaySelection {
   name: string;
 }
 
-/**
- * Start with the owner's saved feeds plus only the relay card they chose.
- * `registered`: networks whose keys are kept in their own setting (shown masked).
- */
+/** Start with the owner's saved feeds plus only the relay card they chose. */
 export function relaySelection(env: Record<string, string>, add?: AdsbNetwork, registered: string[] = []): RelaySelection {
   const networks = parseIdList(env[NETWORKS_KEY]);
   // A stale MLAT setting must not opt a newly selected destination into location sharing.
   const mlat = parseIdList(env[MLAT_KEY]).filter((id) => networks.includes(id));
   if (add?.feed === "relay" && !networks.includes(add.id)) networks.push(add.id);
   const ids = parseFeederIds(env[IDS_KEY]);
-  for (const id of registered) {
-    const key = env[stationKeySetting(id)]?.trim();
-    if (key) ids[id] = key;
+  // A prior version stored AussieADSB in the shared ID list. The manager
+  // restores the saved key when sent its marker. Never copy a saved token
+  // into the dialog, even if the device supplies the old unmasked format.
+  for (const id of Array.from(new Set(["aussieadsb", ...registered]))) {
+    const key = env[stationKeySetting(id)]?.trim() || ids[id];
+    if (key && (key === REDACTED || FEEDER_ID_RE.test(key))) ids[id] = REDACTED;
+    else delete ids[id];
   }
   return {
     networks,
@@ -142,7 +160,7 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
     if (!n) problems.push(`${id} isn't a network this version knows.`);
     else if (n.feed !== "relay") problems.push(`${n.name} has its own app. Set it up from its card.`);
     else if (n.feeder_id === "registered") {
-      if (!sel.ids[id]?.trim() || !/^\d{1,5}$/.test(sel.ports[id]?.trim() ?? ""))
+      if (!savedStationPort(sel.ids[id], sel.ports[id]))
         problems.push(`${n.name}: Register the station, or look up the key it gave you.`);
     } else if (n.feeder_id === "from_site" || (n.feeder_id === "site_optional" && sel.ids[id]?.trim())) {
       // An optional ID left empty is made by the manager.
@@ -156,8 +174,8 @@ export function selectionProblems(sel: RelaySelection, networks: AdsbNetwork[]):
 
 /**
  * The env the manager turns into one connection per network. Registered
- * stations' keys go in their own settings (empty clears one; a masked one is
- * kept by the manager).
+ * stations' keys go in their own settings. The manager preserves a masked
+ * value. Omit absent keys because an empty value would request removal.
  */
 export function relayEnv(sel: RelaySelection, registered: string[] = []): Record<string, string> {
   const pairs = (m: Record<string, string>) =>
@@ -166,8 +184,12 @@ export function relayEnv(sel: RelaySelection, registered: string[] = []): Record
       .map(([k, v]) => `${k}=${v.trim()}`)
       .sort()
       .join(";");
-  const keys = Object.fromEntries(registered.map((id) => [stationKeySetting(id), sel.ids[id]?.trim() ?? ""]));
-  const ids = Object.fromEntries(Object.entries(sel.ids).filter(([id]) => !registered.includes(id)));
+  // Keep AussieADSB private even if a registry refresh omits its card.
+  const secrets = new Set(["aussieadsb", ...registered]);
+  const keys = Object.fromEntries(Object.entries(sel.ids)
+    .filter(([id, key]) => secrets.has(id) && key.trim())
+    .map(([id, key]) => [stationKeySetting(id), key.trim()]));
+  const ids = Object.fromEntries(Object.entries(sel.ids).filter(([id]) => !secrets.has(id)));
   return {
     ...keys,
     [NETWORKS_KEY]: sel.networks.join(","),

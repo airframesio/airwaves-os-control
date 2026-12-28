@@ -1,4 +1,5 @@
 import { savedEndpoint } from "@/lib/feedEvidence";
+import { privateRelayField } from "@/lib/adsbNetworks";
 import {
   Card,
   CardContent,
@@ -422,8 +423,8 @@ function InstalledAppConfiguration({
   const { toast } = useToast();
   const updateConfigMutation = useUpdateAppConfig();
   const { data: sdrDevices } = useSdrDevices();
-  const configFields = ((selectedApp as any).configFields ??
-    []) as ConfigField[];
+  const configFields = (((selectedApp as any).configFields ?? []) as ConfigField[])
+    .filter((field) => !privateRelayField(selectedApp.id, field.key));
   const fieldKeys = new Set(configFields.map((field) => field.key));
   const [imageTag, setImageTag] = useState(selectedApp.version ?? "latest");
   const [rows, setRows] = useState<EnvRow[]>(() =>
@@ -443,6 +444,7 @@ function InstalledAppConfiguration({
   }, [selectedApp.id]);
 
   const draftEnv = envFromRows(rows);
+  const visibleRows = rows.filter((row) => !isSdrIdEnvKey(row.key) && !privateRelayField(selectedApp.id, row.key));
   const dirty = envSignature(rows, imageTag) !== baseline;
   const missingRequired = configFields.filter(
     (field) => field.required && !String(draftEnv[field.key] ?? "").trim(),
@@ -685,12 +687,12 @@ function InstalledAppConfiguration({
         </div>
 
         <div className="grid gap-3">
-          {rows.filter((row) => !isSdrIdEnvKey(row.key)).length === 0 && (
+          {visibleRows.length === 0 && (
             <div className="rounded-md border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
               No environment variables are recorded for this app.
             </div>
           )}
-          {rows.filter((row) => !isSdrIdEnvKey(row.key)).map((row) => {
+          {visibleRows.map((row) => {
             const managed = fieldKeys.has(row.key);
             return (
               <div
