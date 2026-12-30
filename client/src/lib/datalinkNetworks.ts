@@ -120,7 +120,7 @@ export function networkState(n: DatalinkNetwork): { text: string; tone: ModeTone
   if (others.length) {
     const failing = others.some((m) => m.error);
     const xng = n.chosen ? xngState(n) : null;
-    const sending = others.some((m) => !m.error && m.sent_last_hour) || xng?.tone === "good";
+    const sending = others.some((m) => !m.error && m.sent_last_hour) || (n.chosen && n.modes.some((m) => m.decoding && m.sending));
     if (failing || xng?.tone === "warn") return { text: sending ? "Partly sending" : "Not sending yet", tone: "warn" };
     return sending ? { text: "Sending", tone: "good" } : { text: "On, waiting for messages", tone: "off" };
   }

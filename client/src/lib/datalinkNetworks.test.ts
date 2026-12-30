@@ -133,6 +133,9 @@ test("networkState counts every decoder", () => {
   assert.equal(networkState(italia({ decoders: [supply(true, 3)] })).text, "Sending");
   assert.equal(networkState(italia({ decoders: [supply(true, 0)] })).text, "On, waiting for messages");
   assert.equal(networkState(italia({ decoders: [supply(true, 0, "Can't reach it")] })).text, "Not sending yet");
+  // xng sends one of its modes, the other decoder nothing yet.
+  const partly = italia().modes.map((m) => ({ ...m, sending: m.mode === "acars" }));
+  assert.equal(networkState(italia({ chosen: true, modes: partly, decoders: [supply(true, 0)] })).text, "Partly sending");
   // xng picked but not sending yet, next to a decoder that is.
   assert.equal(networkState(italia({ chosen: true, decoders: [supply(true, 3)] })).text, "Partly sending");
 });
