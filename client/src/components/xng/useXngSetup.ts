@@ -106,6 +106,7 @@ export function useXngSetup(enabled = true) {
   // Older managers say nothing: they predate shared radios.
   const sharedRadios = response?.shared_radios ?? false;
   const host = response?.host ?? null;
+  const anyAppReclaims = response?.any_app_reclaims ?? false;
 
   const [plans, setPlans] = useState<Record<string, RadioPlan>>({});
   const [reclaimed, setReclaimed] = useState<Record<string, boolean>>({});
@@ -331,6 +332,7 @@ export function useXngSetup(enabled = true) {
     radiosQuery,
     installed,
     sharedRadios,
+    anyAppReclaims,
     host,
     absent,
     forget,

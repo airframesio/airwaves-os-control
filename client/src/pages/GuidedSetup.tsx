@@ -6,14 +6,15 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/PageHeader";
 import DemoBadge from "@/components/DemoBadge";
 import { AtcStep, SondeStep, StationStep } from "@/components/xng/XngSteps";
-import { ApplyStep, CheckStep, ModesStep, PlanStep } from "@/components/setup/SetupSteps";
+import { ApplyStep, CheckStep, DecodersStep, ModesStep, PlanStep } from "@/components/setup/SetupSteps";
 import { useGuidedSetup } from "@/components/setup/useGuidedSetup";
 
-type StepId = "check" | "modes" | "plan" | "atc" | "station" | "apply";
+type StepId = "check" | "modes" | "decoders" | "plan" | "atc" | "station" | "apply";
 
 const LABELS: Record<StepId, string> = {
   check: "Your device",
   modes: "What to receive",
+  decoders: "Decoders",
   plan: "Plan",
   atc: "ATC channels",
   station: "Station",
@@ -22,21 +23,34 @@ const LABELS: Record<StepId, string> = {
 
 /**
  * Guided setup: looks at the device (processor, memory, USB buses, radios),
- * asks what to receive, plans which radio does what (sharing wide radios
- * when there aren't enough), optionally gives RTL-SDRs serials of their own,
- * and applies it all. Optional: the xng page and the Radios page do the same
- * by hand.
+ * asks what to receive and with which decoder, plans which radio does what
+ * (xng can share a wide radio when there aren't enough), optionally gives RTL-SDRs serials of their own,
+ * and applies it all. Optional: each app's own setup and the Radios page do
+ * the same by hand.
  */
 export default function GuidedSetup() {
   const g = useGuidedSetup();
   const { setup } = g;
-  const [step, setStep] = useState(0);
+  // By name: steps come and go while the catalog loads and apps are set up.
+  const [stepId, setStepId] = useState<StepId>("check");
+  const hasChoices = g.decoderChoices.length > 0;
   const steps = useMemo<StepId[]>(
-    () => ["check", "modes", "plan", ...(setup.airband ? (["atc"] as StepId[]) : []), "station", "apply"],
-    [setup.airband],
+    () => [
+      "check",
+      "modes",
+      ...(hasChoices ? (["decoders"] as StepId[]) : []),
+      "plan",
+      ...(setup.airband ? (["atc"] as StepId[]) : []),
+      // The station ID, sharing and sonde uploads are xng's.
+      ...(g.usesXng ? (["station"] as StepId[]) : []),
+      "apply",
+    ],
+    [hasChoices, setup.airband, g.usesXng],
   );
-  const current = steps[Math.min(step, steps.length - 1)];
-  const busy = ["serials", "refresh", "xng"].includes(g.phase);
+  const order = Object.keys(LABELS) as StepId[];
+  const current = steps.find((id) => order.indexOf(id) >= order.indexOf(stepId)) ?? "apply";
+  const step = steps.indexOf(current);
+  const busy = ["serials", "refresh", "apps"].includes(g.phase);
   const done = g.phase === "done";
 
   useEffect(() => {
@@ -51,9 +65,11 @@ export default function GuidedSetup() {
       : current === "modes"
         ? g.interests.length === 0
           ? "Turn on at least one mode."
-          : null
+          : g.catalogProblem
+        : current === "decoders"
+          ? g.decodersProblem
         : current === "plan"
-          ? setup.radiosProblem
+          ? g.radiosProblem
           : current === "atc"
             ? setup.atcProblem
             : current === "station"
@@ -70,7 +86,7 @@ export default function GuidedSetup() {
         title="Guided setup"
         actions={<Button asChild variant="outline" size="sm"><Link href="/feeds">Manage feeds</Link></Button>}
         badge={setup.demo ? <DemoBadge /> : undefined}
-        description="Airwaves looks at this device and its radios, suggests what each radio should do, and sets it all up. Change anything before you apply."
+        description="Airwaves looks at this device and its radios, helps you choose decoders for them, and sets it all up. Change anything before you apply."
       />
 
       <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
@@ -82,7 +98,7 @@ export default function GuidedSetup() {
               <button
                 type="button"
                 disabled={i > step || busy || done}
-                onClick={() => setStep(i)}
+                onClick={() => setStepId(id)}
                 className={cn(
                   "flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm transition-colors",
                   active ? "bg-primary/10 text-primary" : isDone ? "text-foreground hover:bg-muted" : "text-muted-foreground",
@@ -112,6 +128,7 @@ export default function GuidedSetup() {
       <div>
         {current === "check" && <CheckStep g={g} />}
         {current === "modes" && <ModesStep g={g} />}
+        {current === "decoders" && <DecodersStep g={g} />}
         {current === "plan" && <PlanStep g={g} />}
         {current === "atc" && <AtcStep setup={setup} />}
         {current === "station" && setup.sonde && <SondeStep setup={setup} />}
@@ -132,7 +149,7 @@ export default function GuidedSetup() {
             </span>
             <div className="flex flex-wrap items-center gap-3">
               {step > 0 && (
-                <Button variant="outline" onClick={() => setStep((s) => s - 1)} disabled={busy}>
+                <Button variant="outline" onClick={() => setStepId(steps[step - 1])} disabled={busy}>
                   <ChevronLeft className="mr-1 h-4 w-4" /> Back
                 </Button>
               )}
@@ -142,7 +159,7 @@ export default function GuidedSetup() {
                   {busy ? "Applying…" : g.phase === "error" ? "Try again" : "Apply"}
                 </Button>
               ) : (
-                <Button size="lg" onClick={() => setStep((s) => s + 1)} disabled={!!problem}>
+                <Button size="lg" onClick={() => setStepId(steps[step + 1])} disabled={!!problem}>
                   Continue <ChevronRight className="ml-1 h-4 w-4" />
                 </Button>
               )}

@@ -16,8 +16,8 @@ const stored = (key: string) => {
 };
 
 /**
- * Offers the guided setup on the Overview while radios sit unused: xng isn't
- * set up, or some free radios have no job. Hidden once the wizard has run or
+ * Offers the guided setup on the Overview while free radios have no job,
+ * whichever decoders the others run. Hidden once the wizard has run or
  * the user closes it (this browser only).
  */
 export default function GuidedSetupCard({ enabled }: { enabled: boolean }) {
@@ -25,7 +25,7 @@ export default function GuidedSetupCard({ enabled }: { enabled: boolean }) {
   const radios = useXngRadios(enabled && !hidden);
   const list = radios.data?.radios ?? [];
   const idle = list.filter((r) => r.usage.state === "free" && r.modes.length > 0).length;
-  if (hidden || !enabled || !radios.data || list.length === 0 || (radios.data.installed && idle === 0)) return null;
+  if (hidden || !enabled || !radios.data || idle === 0) return null;
 
   const dismiss = () => {
     try {
@@ -47,7 +47,7 @@ export default function GuidedSetupCard({ enabled }: { enabled: boolean }) {
         </div>
         <div>
           <div className="font-semibold">
-            {radios.data.installed
+            {idle < list.length
               ? `${idle} radio${idle === 1 ? " has" : "s have"} nothing to do`
               : `Put your ${list.length === 1 ? "radio" : `${list.length} radios`} to work`}
           </div>
