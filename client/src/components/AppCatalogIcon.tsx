@@ -204,10 +204,13 @@ export function AppCatalogIcon({
   appId,
   className,
   iconClassName,
+  compact = false,
 }: {
   appId?: string | null;
   className?: string;
   iconClassName?: string;
+  /** Small sizes: leave out the label, which would cover the icon. */
+  compact?: boolean;
 }) {
   const spec = getAppIconSpec(appId);
   const Icon = spec.icon;
@@ -235,12 +238,14 @@ export function AppCatalogIcon({
         }}
       />
       <div className="absolute inset-x-0 top-0 h-1/3 bg-white/12" />
-      <div
-        className="absolute bottom-2 right-2 rounded-md px-1.5 py-0.5 text-[0.55rem] font-black leading-none text-white/80"
-        style={{ backgroundColor: `${spec.to}88` }}
-      >
-        {spec.label}
-      </div>
+      {!compact && (
+        <div
+          className="absolute bottom-2 right-2 rounded-md px-1.5 py-0.5 text-[0.55rem] font-black leading-none text-white/80"
+          style={{ backgroundColor: `${spec.to}88` }}
+        >
+          {spec.label}
+        </div>
+      )}
       <div className="relative flex h-3/5 w-3/5 items-center justify-center rounded-xl bg-black/24 shadow-inner ring-1 ring-white/20">
         <Icon
           className={cn("h-3/5 w-3/5 text-white drop-shadow", iconClassName)}

@@ -579,6 +579,8 @@ export interface XngRadiosResponse {
   host?: { cpus: number; memory_mb: number; usbfs_memory_mb?: number };
   /** The xng image can run several modes on one radio (newer managers). */
   shared_radios?: boolean;
+  /** Any app can take radios with `reclaim`, not just xng (newer managers). */
+  any_app_reclaims?: boolean;
 }
 
 /** GET /hardware/usb/buses: one USB root hub and the radios below it. */
@@ -1090,6 +1092,8 @@ export interface CatalogApp {
   }>;
   requires_sdr: boolean;
   sdr_types: string[];
+  /** Signals it decodes with a radio of its own (xng mode ids); guided setup offers it for them. */
+  decodes?: string[];
   /** Default environment variables (merged with wizard overrides at install). */
   env?: Record<string, string>;
   /** Fields the pre-install wizard should prompt for. */

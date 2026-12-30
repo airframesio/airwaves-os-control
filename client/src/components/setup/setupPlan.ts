@@ -109,7 +109,7 @@ export interface SetupPlan {
   spare: string[];
 }
 
-const emptyPlan = (r: XngRadio, mode: ModeId, use: boolean): RadioPlan => ({
+export const emptyPlan = (r: XngRadio, mode: ModeId, use: boolean): RadioPlan => ({
   use,
   mode,
   preset: presetFor(mode, []),
