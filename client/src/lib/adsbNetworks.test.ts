@@ -257,6 +257,8 @@ test("a UAT source is off until picked, and picking None clears a saved one", ()
   assert.deepEqual(app, { kind: "app", appId: "dump978" });
   assert.deepEqual(optionalSourceEnv(req, app), { AIRWAVES_UAT_HOST: "airwaves-dump978", AIRWAVES_UAT_PORT: "30978" });
   assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "airwaves-xng" }), { kind: "app", appId: "xng" });
+  assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "airwaves-dump978", AIRWAVES_UAT_PORT: "31000" }),
+    { kind: "custom", host: "airwaves-dump978", port: "31000" });
 
   assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "pi.local" }), { kind: "custom", host: "pi.local", port: "30978" });
   assert.match(optionalSourceProblem(req, { kind: "custom", host: "a,b", port: "1" }) ?? "", /address/);

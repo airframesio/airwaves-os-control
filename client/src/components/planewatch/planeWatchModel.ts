@@ -57,9 +57,11 @@ export function optionalChoice(req: AppSources, env: Record<string, string>): So
   const host = env[req.host_key]?.trim();
   if (!host) return null;
   const name = host.toLowerCase().replace(/\.+$/, "");
-  const app = req.candidates.find((c) => c.host === name);
+  const port = (req.port_key && env[req.port_key]?.trim()) || defaultSourcePort(req);
+  // An app on a port of the user's own stays as typed.
+  const app = req.candidates.find((c) => c.host === name && (!req.port_key || String(c.port) === port));
   if (app) return { kind: "app", appId: app.app_id };
-  return { kind: "custom", host, port: (req.port_key && env[req.port_key]?.trim()) || defaultSourcePort(req) };
+  return { kind: "custom", host, port };
 }
 
 /** Env values for an optional input. A blank host turns a saved source off. */
