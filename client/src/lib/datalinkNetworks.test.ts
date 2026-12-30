@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blocker, confirmText, modeLine, networkState, nextNetworks } from "./datalinkNetworks.ts";
+import {
+  blocker,
+  confirmDecoderText,
+  confirmText,
+  installable,
+  modeLine,
+  networkState,
+  nextDecoders,
+  nextNetworks,
+  senders,
+  stationId,
+} from "./datalinkNetworks.ts";
 import type { DatalinkNetwork, DatalinkNetworksOverview } from "./api.ts";
 
 const italia = (extra: Partial<DatalinkNetwork> = {}): DatalinkNetwork => ({
@@ -82,4 +93,59 @@ test("confirmText lists the modes and who else gets them", () => {
   assert.match(off, /Feed Airframes is off\. Other Net keeps getting them too/);
   assert.doesNotMatch(off, /only/);
   assert.match(confirmText(italia(), overview(), false), /stops sending to ADSB Italia/);
+});
+
+const supply = (chosen: boolean, sent: number, error?: string) => ({
+  app_id: "acarsdec",
+  chosen,
+  modes: [{ mode: "acars" as const, sent_last_hour: sent, error }],
+});
+const acarsdec = { app_id: "acarsdec", name: "acarsdec", modes: ["acars" as const], installed: true, running: true, ready: true };
+const router = { app_id: "acars-router", name: "ACARS Router", modes: ["acars" as const], installed: false, running: false, ready: false };
+
+test("senders lists installed decoders by name, xng among them", () => {
+  const n = italia({ decoders: [supply(true, 5), { ...supply(false, 0), app_id: "acars-router" }] });
+  const o = { ...overview(), decoders: [acarsdec, router] };
+  const list = senders(n, o);
+  assert.deepEqual(list.map((s) => [s.app_id, s.chosen]), [["acarsdec", true], ["xng", false]]);
+  assert.deepEqual(list[0].lines, [{ mode: "acars", text: "Sending, 5 messages in the last hour", tone: "good" }]);
+  assert.deepEqual(installable(o).map((d) => d.app_id), ["acars-router"]);
+  // Without xng, the other decoders still send.
+  const none = { ...overview({ installed: false }), decoders: [acarsdec, router] };
+  assert.deepEqual(senders(n, none).map((s) => s.app_id), ["acarsdec"]);
+  assert.deepEqual(installable(none).map((d) => d.app_id), ["acars-router", "xng"]);
+  // A stopped decoder says so, and an older manager lists only xng.
+  const stopped = { ...o, decoders: [{ ...acarsdec, running: false, ready: false, note: "Start it." }] };
+  assert.equal(senders(n, stopped)[0].blocked?.text, "Start it.");
+  assert.match(senders(n, stopped)[0].lines[0].text, /isn't running/);
+  assert.deepEqual(senders(italia(), overview()).map((s) => s.app_id), ["xng"]);
+});
+
+test("nextDecoders changes one decoder and keeps the rest", () => {
+  const n = italia({ decoders: [supply(true, 0), { ...supply(false, 0), app_id: "dumpvdl2" }] });
+  assert.deepEqual(nextDecoders(n, "dumpvdl2", true), ["acarsdec", "dumpvdl2"]);
+  assert.deepEqual(nextDecoders(n, "acarsdec", false), []);
+  assert.deepEqual(nextDecoders(n, "acarsdec", true), ["acarsdec"]);
+});
+
+test("networkState counts every decoder", () => {
+  assert.equal(networkState(italia({ decoders: [supply(false, 0)] })).text, "Off");
+  assert.equal(networkState(italia({ decoders: [supply(true, 3)] })).text, "Sending");
+  assert.equal(networkState(italia({ decoders: [supply(true, 0)] })).text, "On, waiting for messages");
+  assert.equal(networkState(italia({ decoders: [supply(true, 0, "Can't reach it")] })).text, "Not sending yet");
+  // xng sends one of its modes, the other decoder nothing yet.
+  const partly = italia().modes.map((m) => ({ ...m, sending: m.mode === "acars" }));
+  assert.equal(networkState(italia({ chosen: true, modes: partly, decoders: [supply(true, 0)] })).text, "Partly sending");
+  // xng picked but not sending yet, next to a decoder that is.
+  assert.equal(networkState(italia({ chosen: true, decoders: [supply(true, 3)] })).text, "Partly sending");
+});
+
+test("confirmDecoderText and stationId", () => {
+  const n = italia({ feeds: { acars: { host: "h", port: 1, protocol: "udp" } } });
+  const text = confirmDecoderText(n, { name: "ACARS Router", modes: ["acars", "vdl2"] }, true);
+  assert.match(text, /every ACARS message ACARS Router decodes to ADSB Italia/);
+  assert.match(confirmDecoderText(n, acarsdec, false), /keeps decoding/);
+  assert.equal(stationId(" xx-ksea "), "XX-KSEA");
+  assert.equal(stationId("no spaces"), null);
+  assert.equal(stationId(""), null);
 });

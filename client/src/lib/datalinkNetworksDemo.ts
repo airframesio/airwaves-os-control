@@ -1,8 +1,22 @@
 import type { DatalinkNetworksOverview } from "./api.ts";
 
-/** Demo mode only: one network, sending ACARS and VDL2. */
+/** Demo mode only: one network, with ACARS and VDL2 from xng and HFDL from dumphfdl. */
 export const demoDatalinkNetworks: DatalinkNetworksOverview = {
   xng: { installed: true, supported: true, feeds_airframes: true, station_id: "XX-DEMO" },
+  station_id: "XX-DEMO",
+  decoders: [
+    { app_id: "acarsdec", name: "acarsdec", modes: ["acars"], installed: false, running: false, ready: false },
+    { app_id: "dumpvdl2", name: "dumpvdl2", modes: ["vdl2"], installed: false, running: false, ready: false },
+    { app_id: "dumphfdl", name: "dumphfdl", modes: ["hfdl"], installed: true, running: true, ready: true },
+    {
+      app_id: "acars-router",
+      name: "ACARS Router",
+      modes: ["acars", "vdl2", "hfdl"],
+      installed: false,
+      running: false,
+      ready: false,
+    },
+  ],
   networks: [
     {
       id: "adsbitalia",
@@ -25,6 +39,7 @@ export const demoDatalinkNetworks: DatalinkNetworksOverview = {
         { mode: "vdl2", decoding: true, sending: true, messages_last_hour: 418 },
         { mode: "hfdl", decoding: false, sending: false, messages_last_hour: 0 },
       ],
+      decoders: [{ app_id: "dumphfdl", chosen: true, modes: [{ mode: "hfdl", sent_last_hour: 57 }] }],
     },
   ],
 };
