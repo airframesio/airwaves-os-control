@@ -129,6 +129,14 @@ const appIconSpecs: Record<string, IconSpec> = {
     accent: "#fdba74",
     label: "978",
   },
+  "airspy-adsb": {
+    icon: Plane,
+    from: "#1e3a8a",
+    via: "#0d9488",
+    to: "#111827",
+    accent: "#7dd3fc",
+    label: "1090",
+  },
   tar1090: {
     icon: Map,
     from: "#14532d",

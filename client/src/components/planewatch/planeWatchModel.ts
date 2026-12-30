@@ -44,16 +44,48 @@ export function sourceProblem(req: AppSources | undefined, choice: SourceChoice 
   return null;
 }
 
+/** 978 MHz in dump978's formats: raw messages, or the same decoded to JSON. */
+export function isUat(req: Pick<AppSources, "kind">): boolean {
+  return req.kind === "uat" || req.kind === "uat_json";
+}
+
+/**
+ * The source an optional input starts with: what the app's settings name, or
+ * none. Never a suggestion, so nothing extra is shared unless it is picked.
+ */
+export function optionalChoice(req: AppSources, env: Record<string, string>): SourceChoice | null {
+  const host = env[req.host_key]?.trim();
+  if (!host) return null;
+  const name = host.toLowerCase().replace(/\.+$/, "");
+  const port = (req.port_key && env[req.port_key]?.trim()) || defaultSourcePort(req);
+  // An app on a port of the user's own stays as typed.
+  const app = req.candidates.find((c) => c.host === name && (!req.port_key || String(c.port) === port));
+  if (app) return { kind: "app", appId: app.app_id };
+  return { kind: "custom", host, port };
+}
+
+/** Env values for an optional input. A blank host turns a saved source off. */
+export function optionalSourceEnv(req: AppSources, choice: SourceChoice | null): Record<string, string> {
+  return choice ? sourceEnv(req, choice) : { [req.host_key]: "" };
+}
+
+/** Why an optional input can't be saved, or null (also when it is off). */
+export function optionalSourceProblem(req: AppSources, choice: SourceChoice | null): string | null {
+  return choice ? sourceProblem(req, choice) : null;
+}
+
 /** "Beast port", "SBS port" or "NMEA port". */
 export function sourcePortLabel(req: Pick<AppSources, "kind">): string {
+  if (isUat(req)) return "UAT port";
   return req.kind === "sbs" ? "SBS port" : req.kind === "nmea" ? "NMEA port" : "Beast port";
 }
 
 export function defaultSourcePort(req: Pick<AppSources, "kind">): string {
+  if (isUat(req)) return req.kind === "uat_json" ? "30979" : "30978";
   return req.kind === "sbs" ? "30003" : req.kind === "nmea" ? "10110" : "30005";
 }
 
-/** What the installed app uses now, as a choice; else the best ready app. */
+/** What the installed app uses now, as a choice; else the first ready app. */
 export function initialChoice(req: AppSources | undefined): SourceChoice | null {
   if (!req) return null;
   const cur = req.current;

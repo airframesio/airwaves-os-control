@@ -674,7 +674,7 @@ export default function Military() {
                     <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                       {data.aircraft_source
                         ? "Nothing military in range right now. Sightings stay listed below for a day."
-                        : "Run xng or an ADS-B decoder to hear aircraft."}
+                        : "Run an ADS-B decoder, such as readsb, Ultrafeeder or xng, to hear aircraft."}
                     </p>
                   ) : (
                     <div className="space-y-0.5">

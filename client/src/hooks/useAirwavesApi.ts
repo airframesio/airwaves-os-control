@@ -426,6 +426,17 @@ export function useAppSources(appId: string | undefined, enabled = true) {
   });
 }
 
+/** Sources for data an app can do without (UAT). Empty on managers without them. */
+export function useOptionalSources(appId: string | undefined, enabled = true) {
+  return useQuery<AppSources[]>({
+    queryKey: ["apps", appId, "optional-sources"],
+    queryFn: () => appsApi.optionalSources(appId ?? ""),
+    enabled: enabled && !!appId,
+    refetchInterval: 10_000,
+    retry: 1,
+  });
+}
+
 export function useAirplanesLiveStatus(enabled: boolean) {
   return useQuery({
     queryKey: ["apps", "airplanes-live", "status"],

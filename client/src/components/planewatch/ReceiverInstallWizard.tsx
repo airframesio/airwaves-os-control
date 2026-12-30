@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { appsApi, locationApi, type CatalogApp } from "@/lib/api";
-import { useAppCatalog, useAppSources, useInstallApp } from "@/hooks/useAirwavesApi";
+import { useAppCatalog, useAppSources, useInstallApp, useOptionalSources } from "@/hooks/useAirwavesApi";
 import { useToast } from "@/hooks/use-toast";
 import AppInstallWizard from "@/components/AppInstallWizard";
 import {
@@ -29,6 +29,8 @@ import {
   candidateFor,
   describeChoice,
   initialChoice,
+  optionalSourceEnv,
+  optionalSourceProblem,
   isXngSource,
   reviewReceiver,
   sourceProblem,
@@ -66,6 +68,8 @@ export default function ReceiverInstallWizard({
   const { toast } = useToast();
   const sources = useAppSources(app.id, open);
   const req = sources.data?.[0];
+  // Data the feeder can also take (UAT for Airplanes.live), off until picked.
+  const optional = useOptionalSources(app.id, open && (app.optional_inputs?.length ?? 0) > 0).data ?? [];
   const locQuery = useStationLocation(open);
   const loc = !guarded || validReceiverLocation(locQuery.data) ? locQuery.data : undefined;
   const locFailed = locQuery.isError || (locQuery.isSuccess && !loc);
@@ -74,6 +78,7 @@ export default function ReceiverInstallWizard({
 
   const [step, setStep] = useState(0);
   const [choice, setChoice] = useState<SourceChoice | null>(null);
+  const [extra, setExtra] = useState<Record<string, SourceChoice | null>>({});
   const [touched, setTouched] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [mlat, setMlat] = useState(false);
@@ -84,6 +89,7 @@ export default function ReceiverInstallWizard({
     setStep(0);
     setTouched(false);
     setChoice(null);
+    setExtra({});
     setApiKey("");
     setMlat(false);
   }, [open]);
@@ -120,7 +126,10 @@ export default function ReceiverInstallWizard({
     ? review && "error" in review ? review.error : "Checking receiver and location…"
     : null;
   const problems: Record<StepId, string | null> = {
-    source: sourceProblem(req, choice),
+    source:
+      sourceProblem(req, choice) ??
+      optional.map((r) => optionalSourceProblem(r, extra[r.host_key] ?? null)).find((p) => !!p) ??
+      null,
     account: keyed ? apiKeyProblem(apiKey) : null,
     mlat: mlat && isXngSource(choice)
       ? "Turn off MLAT for xng. Its sample clock is unverified."
@@ -134,7 +143,11 @@ export default function ReceiverInstallWizard({
   const last = step >= steps.length - 1;
   const chosen = candidateFor(req, choice);
 
-  const env = req && choice ? receiverEnv(app.id, req, choice, apiKey, mlat) : null;
+  const receiver = req && choice ? receiverEnv(app.id, req, choice, apiKey, mlat) : null;
+  const env: Record<string, string> | null = receiver && {
+    ...receiver,
+    ...Object.assign({}, ...optional.map((r) => optionalSourceEnv(r, extra[r.host_key] ?? null))),
+  };
 
   const installSourceApp = (appId: string) => {
     const full = catalog?.find((a) => a.id === appId);
@@ -214,6 +227,21 @@ export default function ReceiverInstallWizard({
               </Section>
             )}
 
+            {current === "source" &&
+              optional.map((r) => (
+                <div key={r.host_key} className="mt-8">
+                  <Section title={`${r.label} (optional)`} description={(r.description ?? "").replace(/^Optional\. /, "")}>
+                    <SourcePicker
+                      req={r}
+                      choice={extra[r.host_key] ?? null}
+                      onChange={(c) => setExtra((p) => ({ ...p, [r.host_key]: c }))}
+                      onNone={() => setExtra((p) => ({ ...p, [r.host_key]: null }))}
+                      onInstall={installSourceApp}
+                    />
+                  </Section>
+                </div>
+              ))}
+
             {current === "account" && (
               <div className="space-y-8">
                 <Section
@@ -248,6 +276,7 @@ export default function ReceiverInstallWizard({
                 <dl className="divide-y divide-border/60 rounded-xl border border-border/70 text-sm">
                   {[
                     ["ADS-B source", describeChoice(req, choice)],
+                    ...optional.map((r) => [r.label, extra[r.host_key] ? describeChoice(r, extra[r.host_key]) : "None"]),
                     keyed ? ["API key", apiKey ? "Entered" : "Not set"] : ["Feeder ID", "Generated on this device"],
                     ["MLAT", mlat ? "On" : "Off"],
                     [

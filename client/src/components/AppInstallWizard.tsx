@@ -29,11 +29,14 @@ import {
   SlidersHorizontal,
   Network,
 } from "lucide-react";
-import { useAppSources, useSdrDevices } from "@/hooks/useAirwavesApi";
+import { useAppSources, useOptionalSources, useSdrDevices } from "@/hooks/useAirwavesApi";
 import { SourcePicker } from "@/components/planewatch/PlaneWatchParts";
 import {
   describeChoice,
   initialChoice,
+  optionalChoice,
+  optionalSourceEnv,
+  optionalSourceProblem,
   sourceEnv,
   sourceProblem,
   type SourceChoice,
@@ -41,7 +44,7 @@ import {
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import ReceiverInstallWizard from "@/components/planewatch/ReceiverInstallWizard";
 import AutoRxInstallWizard from "@/components/autorx/AutoRxInstallWizard";
-import type { CatalogApp, ConfigField, SdrDevice } from "@/lib/api";
+import type { AppSources, CatalogApp, ConfigField, SdrDevice } from "@/lib/api";
 
 const SDR_ID_ENV_PREFIX = "AIRWAVES_SDR_ID__";
 const sdrIdEnvKey = (fieldKey: string) => `${SDR_ID_ENV_PREFIX}${fieldKey}`;
@@ -148,7 +151,10 @@ function GenericInstallWizard({
   // pick it on a step of its own; its host and port fields are filled from it.
   const requires = app?.requires ?? [];
   const sources = useAppSources(app?.id, open && requires.length > 0);
-  const sourceKeys = new Set(requires.flatMap((r) => [r.host_key, r.port_key ?? ""]).filter(Boolean));
+  // Data the app can do without (UAT): off until a source is picked. If the
+  // list can't be read, the plain host and port fields stay on Settings.
+  const optional = useOptionalSources(app?.id, open && (app?.optional_inputs?.length ?? 0) > 0).data ?? [];
+  const sourceKeys = new Set([...requires, ...optional].flatMap((r) => [r.host_key, r.port_key ?? ""]).filter(Boolean));
   const fields: ConfigField[] = (app?.config_fields ?? []).filter((f) => !sourceKeys.has(f.key));
   const sdrFields = fields.filter((f) => f.kind === "sdr");
   const configFields = fields.filter((f) => f.kind !== "sdr");
@@ -161,16 +167,6 @@ function GenericInstallWizard({
   // The catalog says which sources the app needs; the device's answer has to
   // cover each one, or the install would go out without it.
   const unlisted = sources.data ? requires.filter((r) => !sources.data?.some((s) => s.host_key === r.host_key)) : [];
-  // A failed refresh blocks too: older source data may no longer be true.
-  const sourceProblems = requires.length
-    ? sources.data && !sources.isError
-      ? [
-          ...sources.data.map((r) => sourceProblem(r, choiceFor(r.host_key))).filter((p): p is string => !!p),
-          ...(unlisted.length ? ["This device didn't list a source for " + unlisted.map((r) => r.host_key).join(", ") + ". Update Airwaves OS or try again."] : []),
-        ]
-      : [sources.isError ? "Could not read this app's sources. Install it from Feeds or try again." : "Checking sources on this device…"]
-    : [];
-
   // Form state keyed by field key; initialized from field defaults.
   const initial = useMemo(() => {
     const m: Record<string, string> = {};
@@ -193,6 +189,21 @@ function GenericInstallWizard({
     setChoices({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app?.id]);
+
+  // An optional source typed on Settings before the list arrived is kept.
+  const optionalFor = (req: AppSources) =>
+    req.host_key in choices ? choices[req.host_key] : optionalChoice(req, values);
+
+  // A failed refresh blocks too: older source data may no longer be true.
+  const sourceProblems = requires.length
+    ? sources.data && !sources.isError
+      ? [
+          ...sources.data.map((r) => sourceProblem(r, choiceFor(r.host_key))).filter((p): p is string => !!p),
+          ...optional.map((r) => optionalSourceProblem(r, optionalFor(r))).filter((p): p is string => !!p),
+          ...(unlisted.length ? ["This device didn't list a source for " + unlisted.map((r) => r.host_key).join(", ") + ". Update Airwaves OS or try again."] : []),
+        ]
+      : [sources.isError ? "Could not read this app's sources. Install it from Feeds or try again." : "Checking sources on this device…"]
+    : [];
 
   // Settle on the suggested source once it is known, so a later refresh of
   // the sources can't change what the Source step showed.
@@ -258,6 +269,7 @@ function GenericInstallWizard({
       const choice = choiceFor(req.host_key);
       if (choice) Object.assign(env, sourceEnv(req, choice));
     }
+    for (const req of optional) Object.assign(env, optionalSourceEnv(req, optionalFor(req)));
     onConfirm(env, (imageTag ?? "").trim());
   };
 
@@ -428,6 +440,22 @@ function GenericInstallWizard({
                   />
                 </div>
               ))}
+              {optional.map((req) => (
+                <div key={req.host_key} className="space-y-3">
+                  <div>
+                    <h3 className="font-semibold">{req.label} (optional)</h3>
+                    {req.description && (
+                      <p className="mt-1 text-sm text-muted-foreground">{req.description.replace(/^Optional\. /, "")}</p>
+                    )}
+                  </div>
+                  <SourcePicker
+                    req={req}
+                    choice={optionalFor(req)}
+                    onChange={(c) => setChoices((p) => ({ ...p, [req.host_key]: c }))}
+                    onNone={() => setChoices((p) => ({ ...p, [req.host_key]: null }))}
+                  />
+                </div>
+              ))}
               {sourceProblems.length > 0 && (
                 <p className="flex items-center gap-1.5 text-sm text-amber-600">
                   <AlertTriangle className="h-4 w-4" /> {sourceProblems[0]}
@@ -475,6 +503,13 @@ function GenericInstallWizard({
                       key={req.host_key}
                       label={req.label}
                       value={describeChoice(req, choiceFor(req.host_key))}
+                    />
+                  ))}
+                  {optional.map((req) => (
+                    <SummaryRow
+                      key={req.host_key}
+                      label={req.label}
+                      value={optionalFor(req) ? describeChoice(req, optionalFor(req)) : "None"}
                     />
                   ))}
                   {fields

@@ -1145,6 +1145,8 @@ export interface CatalogApp {
   screenshots?: AppScreenshot[];
   /** Data this app needs from another app (an ADS-B source for a feeder). */
   requires?: AppRequirement[];
+  /** Data this app can also use when a source is picked, such as UAT (978 MHz). */
+  optional_inputs?: AppRequirement[];
   /** Data this app serves to other apps on the device. */
   provides?: Array<{ kind: string; port: number }>;
   /** In-memory mounts (Docker --tmpfs form). */
@@ -1153,7 +1155,7 @@ export interface CatalogApp {
 
 /** Something an app needs another app to serve. See docs/APP-SDK.md. */
 export interface AppRequirement {
-  /** "beast": Mode S / ADS-B in Beast format. */
+  /** "beast": Mode S / ADS-B in Beast format; "uat", "uat_json": 978 MHz in dump978's formats. */
   kind: string;
   label: string;
   description?: string;
@@ -1177,7 +1179,8 @@ export interface SourceCandidate {
   running: boolean;
   /** Can be picked now. */
   ready: boolean;
-  recommended: boolean;
+  /** Older managers mark xng; not shown, since no decoder is favored. */
+  recommended?: boolean;
   /** What keeps it from being picked, or what happens when it is. */
   note?: string;
   /** "install" (not installed) or "configure" (needs a setting first). */
@@ -1353,6 +1356,8 @@ export interface AdsbNetworksOverview {
     installed: boolean;
     state?: string;
     source?: { host: string; port: number; app_id?: string; reachable: boolean };
+    /** The UAT (978 MHz) source, when one is picked. */
+    uat_source?: { host: string; port: number; app_id?: string; reachable: boolean } | null;
     sent_bytes_per_s?: number;
     messages_per_s?: number;
     aircraft?: number;
@@ -1573,6 +1578,9 @@ export const appsApi = {
   /** Sources an app can take its required data from (an ADS-B source). */
   sources: (appId: string) =>
     apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/sources`),
+  /** Sources for data an app can do without (a UAT source). Older managers answer 404. */
+  optionalSources: (appId: string) =>
+    apiFetch<AppSources[]>(`/apps/${encodeURIComponent(appId)}/optional-sources`),
   /** Whether Plane.Watch receives this device's feed. */
   airplanesLiveStatus: () => apiFetch<AirplanesLiveStatus>("/apps/airplanes-live/status", { cache: "no-store" }),
   planeWatchStatus: () => apiFetch<PlaneWatchStatus>("/apps/plane-watch/status", { cache: "no-store" }),

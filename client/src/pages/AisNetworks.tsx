@@ -180,7 +180,7 @@ function RelaySummary({ overview, demo, onSetup }: { overview: AisNetworksOvervi
           <div>
             <h3 className="font-semibold">Feed {overview.totals.available} networks from one app</h3>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              The AIS Networks Feeder shares what xng or AIS-catcher decode with any of these networks, aiscatcher.org
+              The AIS Networks Feeder shares what AIS-catcher or xng decodes with any of these networks, aiscatcher.org
               included. A few take data from anyone; most give you a port or key when you add your station on their
               site.
             </p>
