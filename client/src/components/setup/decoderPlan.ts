@@ -176,6 +176,10 @@ export interface AppPlan {
   unplaced: { mode: ModeId; reason: string }[];
 }
 
+/** Radios held by the apps this plan leaves alone, idle ones included. */
+export const keptRadios = (running: AppJob[], radios: XngRadio[]): Set<string> =>
+  new Set(radios.filter((r) => running.some((j) => j.app.id === r.usage.app_id)).map((r) => r.id));
+
 const HF_ONLY = new Set(["airspy_hf"]);
 
 /**
@@ -202,6 +206,8 @@ export function planApps(
     if (on) plan.running.push({ ...w, radioId: on.id });
     else waiting.push({ ...w, able: radiosFor(w.app, w.modes, ctx) });
   }
+  const kept = keptRadios(plan.running, ctx.radios);
+  for (const w of waiting) w.able = w.able.filter((r) => !kept.has(r.id));
 
   // A radio that is some other mode's only chance is taken last.
   const onlyChance = (r: XngRadio, own: ModeId[]) =>
@@ -209,7 +215,9 @@ export function planApps(
       if (own.includes(c.mode) || !r.modes.includes(c.mode)) return false;
       const other = ctx.catalog.find((a) => a.id === c.decoder && a.id !== XNG);
       if (other && runningRadio(ctx.radios, other.id)) return false;
-      const able = other ? radiosFor(other, [c.mode], ctx) : ctx.candidates.filter((x) => x.modes.includes(c.mode));
+      const able = (
+        other ? radiosFor(other, [c.mode], ctx) : ctx.candidates.filter((x) => x.modes.includes(c.mode))
+      ).filter((x) => !kept.has(x.id));
       return able.length === 1 && able[0].id === r.id;
     });
   const cost = (r: XngRadio, app: CatalogApp, modes: ModeId[]) => {

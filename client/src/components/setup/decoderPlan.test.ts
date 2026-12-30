@@ -7,6 +7,7 @@ import {
   driverSerial,
   jobEnv,
   jobReclaims,
+  keptRadios,
   planApps,
   sdrFieldValue,
   type DecoderContext,
@@ -85,6 +86,19 @@ test("the decoder already doing the job is filled in, and left alone", () => {
   assert.equal(decoderFor(decoderOptions("adsb", x), undefined), "xng");
   const idle = ctx([radio("1", { usage: { state: "reclaimable", app_id: "acarsdec", reason: "idle" } })]);
   assert.equal(planApps([{ mode: "acars", decoder: "acarsdec" }], idle).running.length, 1);
+});
+
+test("a radio of an app left running goes to no other app", () => {
+  const idle = { usage: { state: "reclaimable" as const, app_id: "acarsdec", reason: "idle" } };
+  const choices = [{ mode: "acars" as const, decoder: "acarsdec" }, { mode: "uat" as const, decoder: "dump978" }];
+  const one = [radio("1", idle)];
+  const plan = planApps(choices, ctx(one), { dump978: "1" });
+  assert.equal(plan.jobs.length, 0);
+  assert.deepEqual(plan.unplaced.map((u) => u.mode), ["uat"]);
+  assert.deepEqual(Array.from(keptRadios(plan.running, one)), ["1"]);
+  assert.equal(planApps(choices, ctx([...one, radio("2")])).jobs[0].radioId, "2");
+  // Once its app isn't part of the plan, the idle radio can be taken.
+  assert.equal(planApps(choices.slice(1), ctx(one)).jobs[0].radioId, "1");
 });
 
 test("a running app on the same network ports blocks a decoder", () => {

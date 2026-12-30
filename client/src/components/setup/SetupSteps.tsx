@@ -505,7 +505,7 @@ export function DecodersStep({ g }: { g: GuidedSetup }) {
 /** A decoder app's place in the plan: its radio and the settings it needs. */
 function AppJobCard({ g, job }: { g: GuidedSetup; job: AppJob }) {
   const { app, modes, radioId } = job;
-  const options = radiosFor(app, modes, g.ctx);
+  const options = radiosFor(app, modes, g.ctx).filter((r) => !g.kept.has(r.id));
   const radio = g.setup.radios.find((r) => r.id === radioId);
   const values = g.valuesFor(app);
   const from =
@@ -564,7 +564,7 @@ export function PlanStep({ g }: { g: GuidedSetup }) {
   const [open, setOpen] = useState<string | null>(null);
   const { jobs, running } = g.apps;
   const planned = setup.radios.filter(
-    (r) => g.candidates.some((c) => c.id === r.id) && !jobs.some((j) => j.radioId === r.id),
+    (r) => g.candidates.some((c) => c.id === r.id) && !g.kept.has(r.id) && !jobs.some((j) => j.radioId === r.id),
   );
   const using = planned.filter((r) => setup.plans[r.id]?.use);
   const spare = planned.filter((r) => !setup.plans[r.id]?.use);

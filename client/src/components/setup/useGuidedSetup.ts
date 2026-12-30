@@ -28,6 +28,7 @@ import {
   jobEnv,
   jobReclaims,
   neededFields,
+  keptRadios,
   planApps,
   recordedEnv,
   recordedIds,
@@ -144,7 +145,9 @@ export function useGuidedSetup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [decoderKey, ctx, pins],
   );
-  const appRadios = new Set(apps.jobs.map((j) => j.radioId));
+  /** Radios of apps left as they are: not for other apps, xng or new serials. */
+  const kept = keptRadios(apps.running, setup.radios);
+  const appRadios = new Set([...apps.jobs.map((j) => j.radioId), ...Array.from(kept)]);
   const appRadiosKey = Array.from(appRadios).sort().join();
   const proposal: SetupPlan = useMemo(() => {
     const own = planRadios(
@@ -211,7 +214,7 @@ export function useGuidedSetup() {
   const notes = useMemo(() => loadNotes(load, setup.host), [load, setup.host]);
 
   // ---- Serials ----------------------------------------------------------
-  const rtl = candidates.filter(isWritable);
+  const rtl = candidates.filter((r) => isWritable(r) && !kept.has(r.id));
   const serialTrouble = rtl.some((r) => isFactorySerial(r.serial)) || sharedSerials(rtl).size > 0;
   const [serialize, setSerialize] = useState<boolean | null>(null);
   const serialsOn = serialize ?? serialTrouble;
@@ -423,6 +426,7 @@ export function useGuidedSetup() {
     canDecode,
     pickDecoder,
     apps,
+    kept,
     pinRadio,
     valuesFor,
     setAppValue,
