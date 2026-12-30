@@ -30,8 +30,15 @@ import { SignalStatus } from "@/components/radios/SignalCheck";
 import { useRunSignalCheck, useSignalChecks } from "@/hooks/useAirwavesApi";
 import ModelPicker from "@/components/radios/ModelPicker";
 import type { XngRadio } from "@/lib/api";
-import { CPU_HEADROOM, WIZARD_MODES, busOf, canReceive, comfortableRadios } from "./setupPlan";
+import { AppCatalogIcon } from "@/components/AppCatalogIcon";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tile } from "@/components/planewatch/PlaneWatchParts";
+import { XNG, neededFields, radiosFor, type AppJob } from "./decoderPlan";
+import { CPU_HEADROOM, WIZARD_MODES, busOf, comfortableRadios } from "./setupPlan";
 import type { GuidedSetup } from "./useGuidedSetup";
+
+const modeNames = (modes: ModeId[]) => listJoin(modes.map((m) => modeInfo(m)?.short ?? m));
 
 // ---------------------------------------------------------------------------
 // Shared pieces
@@ -294,7 +301,7 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
             )}
             <CheckRow state={setup.location ? "ok" : "info"} title={setup.location ? "Location is set" : "No location yet"}>
               {setup.location ? (
-                "Used to find nearby ATC channels."
+                "Used for maps and to find nearby ATC channels."
               ) : (
                 <>
                   ATC audio needs it to find nearby channels. <Link href="/settings" className="underline">Set it in Settings</Link>.
@@ -333,12 +340,12 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
             )}
             {!setup.sharedRadios && radios.length > 0 && (
               <CheckRow state="info" title="One mode per radio">
-                This xng version runs one mode on each radio. Update xng to share wide radios between modes.
+                Update xng if you want it to share a wide radio between modes.
               </CheckRow>
             )}
             {setup.installed && (
               <CheckRow state="info" title="xng is already set up">
-                Applying the plan replaces its radio settings. The station ID and sharing choices are kept.
+                If the plan uses xng, its radio settings are replaced. The station ID and sharing choices are kept.
               </CheckRow>
             )}
           </ul>
@@ -352,7 +359,6 @@ export function CheckStep({ g }: { g: GuidedSetup }) {
 // Step 2: what to receive
 
 export function ModesStep({ g }: { g: GuidedSetup }) {
-  const radios = g.candidates;
   const [showMore, setShowMore] = useState(false);
   const groups = MODE_GROUPS.filter((grp) => showMore || !grp.more);
   const modesIn = (group: string) =>
@@ -363,8 +369,8 @@ export function ModesStep({ g }: { g: GuidedSetup }) {
   return (
     <div className="space-y-8">
       <StepIntro title="What would you like to receive?">
-        Turn on what your antennas are for. The wizard puts each on the radio that suits it best, and shares a wide
-        radio between modes when there aren't enough to go round.
+        Turn on what your antennas are for. Next you choose the decoder for each, and the wizard puts it on the radio
+        that suits it best.
       </StepIntro>
 
       {g.reclaimable.length > 0 && (
@@ -387,7 +393,7 @@ export function ModesStep({ g }: { g: GuidedSetup }) {
           <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{grp.label}</h3>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {modesIn(grp.id).map((m) => {
-              const able = canReceive(radios, m.id);
+              const able = g.canDecode(m.id);
               const on = g.interests.includes(m.id);
               return (
                 <label
@@ -407,7 +413,7 @@ export function ModesStep({ g }: { g: GuidedSetup }) {
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground">{m.description}</p>
                     {able && m.needs && <p className="mt-2 text-xs text-muted-foreground">Needs {m.needs.charAt(0).toLowerCase() + m.needs.slice(1)}</p>}
-                    {!able && <p className="mt-2 text-xs text-muted-foreground">None of these radios tunes it.</p>}
+                    {!able && <p className="mt-2 text-xs text-muted-foreground">No free radio here can receive it.</p>}
                   </div>
                   <Switch
                     id={`mode-${m.id}`}
@@ -433,25 +439,152 @@ export function ModesStep({ g }: { g: GuidedSetup }) {
 }
 
 // ---------------------------------------------------------------------------
-// Step 3: the plan
+// Step 3: which decoder receives each
+
+export function DecodersStep({ g }: { g: GuidedSetup }) {
+  return (
+    <div className="space-y-8">
+      <StepIntro title="Choose your decoders">
+        More than one app can receive these. Pick the one you prefer for each; you can change it later, and any of them
+        can supply the networks you share with.
+      </StepIntro>
+      {g.decoderChoices.map((mode) => {
+        const info = modeInfo(mode);
+        return (
+          <section key={mode} className="space-y-3" data-decoder-mode={mode}>
+            <h3 className="flex items-baseline gap-2 text-sm font-semibold" id={`decoder-${mode}`}>
+              {info?.label ?? mode}
+              <span className="text-xs font-normal text-muted-foreground">{info?.band}</span>
+            </h3>
+            <div className="grid gap-3 md:grid-cols-2" role="radiogroup" aria-labelledby={`decoder-${mode}`}>
+              {g.optionsByMode[mode].map((o) => (
+                <Tile
+                  key={o.id}
+                  selected={g.decoders[mode] === o.id}
+                  disabled={!!o.problem}
+                  onSelect={() => g.pickDecoder(mode, o.id)}
+                >
+                  <div className="flex items-start gap-3" data-decoder={o.id}>
+                    <AppCatalogIcon compact appId={o.id} className={cn("h-9 w-9 rounded-lg", o.problem && "opacity-50")} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className={cn("font-medium", o.problem && "text-muted-foreground")}>{o.name}</span>
+                        {(o.running || o.installed) && (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                            {o.running ? "Receiving this now" : "Installed"}
+                          </span>
+                        )}
+                      </div>
+                      {o.problem ? (
+                        <p className="mt-1 text-sm text-muted-foreground">{o.problem}</p>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-sm text-muted-foreground">{o.description}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {o.id === XNG && g.setup.sharedRadios
+                              ? "Can share one radio between several signals."
+                              : "Uses a radio of its own."}
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </Tile>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step 4: the plan
+
+/** A decoder app's place in the plan: its radio and the settings it needs. */
+function AppJobCard({ g, job }: { g: GuidedSetup; job: AppJob }) {
+  const { app, modes, radioId } = job;
+  const options = radiosFor(app, modes, g.ctx);
+  const radio = g.setup.radios.find((r) => r.id === radioId);
+  const values = g.valuesFor(app);
+  const from =
+    radio?.usage.state === "reclaimable" && radio.usage.app_id !== app.id
+      ? `Taken from ${radio.usage.app_name ?? radio.usage.app_id}, which isn't using it.`
+      : radio?.usage.state === "xng"
+        ? "xng uses this radio now and gives it up."
+        : null;
+  return (
+    <div className="space-y-4 rounded-xl border border-border/70 bg-card p-5" data-app-job={app.id}>
+      <div className="flex flex-wrap items-center gap-4">
+        <AppCatalogIcon compact appId={app.id} className="h-10 w-10 rounded-lg" />
+        <div className="min-w-0 flex-1">
+          <div className="font-medium">{modeNames(modes)}</div>
+          <div className="text-sm text-muted-foreground">Received by {app.name}</div>
+        </div>
+        <div className="w-full sm:w-72">
+          <Select value={radioId} onValueChange={(id) => g.pinRadio(app.id, id)}>
+            <SelectTrigger aria-label={`Radio for ${app.name}`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.name}
+                  {r.serial ? ` · ${r.serial}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      {from && <p className="text-xs text-muted-foreground">{from}</p>}
+      {neededFields(app).length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {neededFields(app).map((f) => (
+            <div key={f.key} className="space-y-1.5">
+              <Label htmlFor={`${app.id}-${f.key}`}>{f.label}</Label>
+              <Input
+                id={`${app.id}-${f.key}`}
+                value={values[f.key]}
+                onChange={(e) => g.setAppValue(app.id, f.key, e.target.value)}
+              />
+              {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PlanStep({ g }: { g: GuidedSetup }) {
   const { setup, load, notes, proposal } = g;
   const host = setup.host;
   const [open, setOpen] = useState<string | null>(null);
-  const planned = setup.radios.filter((r) => g.candidates.some((c) => c.id === r.id));
+  const { jobs, running } = g.apps;
+  const planned = setup.radios.filter(
+    (r) => g.candidates.some((c) => c.id === r.id) && !jobs.some((j) => j.radioId === r.id),
+  );
   const using = planned.filter((r) => setup.plans[r.id]?.use);
   const spare = planned.filter((r) => !setup.plans[r.id]?.use);
+  const busyRadios = using.length + jobs.length + running.length;
+  const planModesList = Array.from(
+    new Set([
+      ...[...jobs, ...running].flatMap((j) => j.modes),
+      ...using.flatMap((r) => planModes(setup.plans[r.id]).map((m) => m.mode)),
+    ]),
+  );
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <StepIntro title="Your plan">
-          {using.length
-            ? `${using.length} radio${using.length === 1 ? "" : "s"} with ${listJoin(
-                Array.from(new Set(using.flatMap((r) => planModes(setup.plans[r.id]).map((m) => modeInfo(m.mode)?.short ?? m.mode)))),
-              )}. Open a radio to change its mode, channels or gain.`
-            : "Turn on at least one mode on the previous step."}
+          {busyRadios
+            ? `${busyRadios} radio${busyRadios === 1 ? "" : "s"} with ${modeNames(planModesList)}.${
+                using.length ? " Open an xng radio to change its mode, channels or gain." : ""
+              }`
+            : "Nothing is planned yet. Go back and turn on something to receive."}
         </StepIntro>
         <Button variant="outline" size="sm" onClick={g.replan}>
           Start the plan over
@@ -517,8 +650,22 @@ export function PlanStep({ g }: { g: GuidedSetup }) {
         </div>
       )}
 
+      {running.length > 0 && (
+        <ul className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card px-5" data-already-running>
+          {running.map((j) => (
+            <CheckRow key={j.app.id} state="ok" title={`${j.app.name} already receives ${modeNames(j.modes)}`}>
+              On {setup.radios.find((r) => r.id === j.radioId)?.name ?? "its radio"}. It is left as it is.
+            </CheckRow>
+          ))}
+        </ul>
+      )}
+
       <div className="space-y-4">
-        {[...using, ...spare].map((r) =>
+        {jobs.map((j) => (
+          <AppJobCard key={j.app.id} g={g} job={j} />
+        ))}
+        {/* A spare radio's card gives it an xng mode, so it shows only when xng is in the plan. */}
+        {[...using, ...(g.usesXng ? spare : [])].map((r) =>
           setup.plans[r.id] ? (
             <RadioCard
               key={r.id}
@@ -535,8 +682,8 @@ export function PlanStep({ g }: { g: GuidedSetup }) {
         )}
         {spare.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {spare.length === 1 ? "One radio is" : `${spare.length} radios are`} spare. Turn on another mode, or switch a
-            spare radio on above to give it a job.
+            {spare.length === 1 ? "One radio is" : `${spare.length} radios are`} spare. Go back and turn on another mode
+            {g.usesXng ? ", or switch a spare radio on above to give it a job with xng." : " to give it a job."}
           </p>
         )}
       </div>
@@ -649,17 +796,11 @@ function ActionRow({ state, title, detail }: { state: ActionState; title: string
 }
 
 export function ApplyStep({ g }: { g: GuidedSetup }) {
-  const { setup, phase } = g;
+  const { setup, phase, run } = g;
   const using = setup.active;
   const serials = g.serialChanges.length;
-  const order: Record<string, number> = { idle: 0, serials: 1, refresh: 2, xng: 3, done: 4, error: -1 };
-  const at = order[phase];
-  const failedAt = phase === "error" ? (g.serialResult ? 3 : serials ? 1 : 3) : null;
-  const stateOf = (step: number): ActionState => {
-    if (failedAt != null) return step < failedAt ? "done" : step === failedAt ? "failed" : "todo";
-    if (at >= step + 1 || (step === 1 && at >= 2)) return "done";
-    return at === step || (step === 1 && at === 2) ? "running" : "todo";
-  };
+  const wroteSerials = !!g.serialResult;
+  const stateOf = (id: string): ActionState => g.steps[id] ?? "todo";
   // "ACARS, VDL2 + ATC and ATC on 3 radios": each radio's modes, the same ones counted once.
   const counts = new Map<string, number>();
   for (const r of using) {
@@ -668,53 +809,81 @@ export function ApplyStep({ g }: { g: GuidedSetup }) {
   }
   const modes = Array.from(counts.entries()).map(([label, n]) => (n > 1 ? `${label} on ${n} radios` : label));
   const replug = g.serialResult?.results.filter((r) => r.status === "replug") ?? [];
+  const apps = [...run.jobs.map((j) => j.app.name), ...(run.xng ? ["xng"] : [])];
+  const onMap = run.jobs.some((j) => j.app.outputs?.some((o) => o.kind === "tracking"));
+  const hasMessages = run.xng || run.jobs.some((j) => j.app.outputs?.some((o) => o.kind === "messages"));
+  /** "Attic RTL from acarsdec": radios an app takes from one that isn't using them. */
+  const takenBy = (ids: string[]) =>
+    ids
+      .map((id) => run.radios[id])
+      .filter((r) => r?.usage.state === "reclaimable")
+      .map((r) => `${r.name} from ${r.usage.app_name ?? r.usage.app_id}`);
 
   return (
     <div className="space-y-8">
       <StepIntro title={phase === "done" ? "All set" : "Review and apply"}>
         {phase === "done"
-          ? `xng is ${g.wasInstalled ? "running with the new plan" : "starting"}. Messages show up under Live messages within a minute or two.`
-          : "These run in order. You can come back to this wizard, or change any of it on the xng page, at any time."}
+          ? `${listJoin(apps)} ${apps.length === 1 ? "is" : "are"} starting. What ${apps.length === 1 ? "it hears" : "they hear"} shows up within a minute or two.`
+          : "These run in order. You can come back to this wizard, or change any of it in each app's settings, at any time."}
       </StepIntro>
 
       <ol className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card px-5">
-        {serials > 0 ? (
+        {serials > 0 || wroteSerials ? (
           <ActionRow
-            state={stateOf(1)}
-            title={`Write ${serials} serial${serials === 1 ? "" : "s"}`}
-            detail={listJoin(g.serialChanges.map((r) => `${r.radio.serial || "none"} → ${r.serial}`))}
+            state={stateOf("serials")}
+            title={serials > 0 ? `Write ${serials} serial${serials === 1 ? "" : "s"}` : "Write serials"}
+            detail={serials > 0 ? listJoin(g.serialChanges.map((r) => `${r.radio.serial || "none"} → ${r.serial}`)) : undefined}
           />
         ) : (
           <ActionRow state="skipped" title="Write serials" detail="Not needed." />
         )}
-        {setup.reclaim.length > 0 && (
-          <ActionRow
-            state={stateOf(3)}
-            title={`Take ${setup.reclaim.length} radio${setup.reclaim.length === 1 ? "" : "s"} from idle apps`}
-            detail={listJoin(
-              setup.radios
-                .filter((r) => setup.reclaim.includes(r.id))
-                .map((r) => `${r.name} from ${r.usage.app_name ?? r.usage.app_id}`),
+        {run.xng && (
+          <>
+            {setup.reclaim.length > 0 && (
+              <ActionRow
+                state={stateOf(XNG)}
+                title={`Take ${setup.reclaim.length} radio${setup.reclaim.length === 1 ? "" : "s"} from idle apps`}
+                detail={listJoin(takenBy(setup.reclaim))}
+              />
             )}
-          />
+            <ActionRow
+              state={stateOf(XNG)}
+              title={`${run.xngInstalled ? "Restart" : "Install"} xng on ${using.length} radio${using.length === 1 ? "" : "s"}`}
+              detail={modes.length ? listJoin(modes) : undefined}
+            />
+            {setup.airband && (
+              <ActionRow
+                state={stateOf(XNG)}
+                title={`Listen to ${setup.channels.length} ATC channel${setup.channels.length === 1 ? "" : "s"}`}
+                detail={setup.atcFeed ? "Audio shared with the ATC network." : "Audio kept on this device."}
+              />
+            )}
+            <ActionRow
+              state={stateOf(XNG)}
+              title={setup.feed ? `Share xng's messages as ${setup.env.XNG_STATION_ID || "your station"}` : "Airframes message sharing is off"}
+              detail={setup.feed ? "Change sharing at any time on the xng page." : undefined}
+            />
+          </>
         )}
-        <ActionRow
-          state={stateOf(3)}
-          title={`${setup.installed ? "Restart" : "Install"} xng on ${using.length} radio${using.length === 1 ? "" : "s"}`}
-          detail={modes.length ? listJoin(modes) : undefined}
-        />
-        {setup.airband && (
+        {run.stopXng && run.jobs[0] && (
           <ActionRow
-            state={stateOf(3)}
-            title={`Listen to ${setup.channels.length} ATC channel${setup.channels.length === 1 ? "" : "s"}`}
-            detail={setup.atcFeed ? "Audio shared with the ATC network." : "Audio kept on this device."}
+            state={stateOf(run.jobs[0].app.id)}
+            title="Stop xng"
+            detail="Nothing in this plan uses it. It stays installed, without a radio."
           />
         )}
-        <ActionRow
-          state={stateOf(3)}
-          title={setup.feed ? `Share decoded messages as ${setup.env.XNG_STATION_ID || "your station"}` : "Airframes message sharing is off"}
-          detail={setup.feed ? "Change sharing at any time on the xng page." : undefined}
-        />
+        {run.jobs.map((j) => {
+          const taken = takenBy(run.reclaims[j.app.id] ?? []);
+          const radio = run.radios[j.radioId];
+          return (
+            <ActionRow
+              key={j.app.id}
+              state={stateOf(j.app.id)}
+              title={`Set up ${j.app.name} for ${modeNames(j.modes)}`}
+              detail={`On ${radio?.name ?? "its radio"}.${taken.length ? ` Takes ${listJoin(taken)}, which isn't using it.` : ""}`}
+            />
+          );
+        })}
       </ol>
 
       {g.error && (
@@ -734,18 +903,28 @@ export function ApplyStep({ g }: { g: GuidedSetup }) {
       )}
       {phase === "done" && (
         <div className="flex flex-wrap gap-3">
-          <Button asChild>
-            <Link href="/messages">Live messages</Link>
+          {hasMessages && (
+            <Button asChild>
+              <Link href="/messages">Live messages</Link>
+            </Button>
+          )}
+          {onMap && (
+            <Button asChild variant={hasMessages ? "outline" : "default"}>
+              <Link href="/map">Map</Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link href="/feeds">Share with networks</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href="/airframes">xng settings</Link>
+            {run.jobs.length > 0 ? <Link href="/apps">App settings</Link> : <Link href="/airframes">xng settings</Link>}
           </Button>
           <Button asChild variant="ghost">
             <Link href="/">Overview</Link>
           </Button>
         </div>
       )}
-      {phase === "idle" && (
+      {phase === "idle" && run.xng && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <MapPin className="h-3.5 w-3.5" /> Station ID {setup.env.XNG_STATION_ID || "not set"}
           {setup.deviceName ? ` on ${setup.deviceName}` : ""}.

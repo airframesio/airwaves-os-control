@@ -6,14 +6,15 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/PageHeader";
 import DemoBadge from "@/components/DemoBadge";
 import { AtcStep, SondeStep, StationStep } from "@/components/xng/XngSteps";
-import { ApplyStep, CheckStep, ModesStep, PlanStep } from "@/components/setup/SetupSteps";
+import { ApplyStep, CheckStep, DecodersStep, ModesStep, PlanStep } from "@/components/setup/SetupSteps";
 import { useGuidedSetup } from "@/components/setup/useGuidedSetup";
 
-type StepId = "check" | "modes" | "plan" | "atc" | "station" | "apply";
+type StepId = "check" | "modes" | "decoders" | "plan" | "atc" | "station" | "apply";
 
 const LABELS: Record<StepId, string> = {
   check: "Your device",
   modes: "What to receive",
+  decoders: "Decoders",
   plan: "Plan",
   atc: "ATC channels",
   station: "Station",
@@ -22,21 +23,31 @@ const LABELS: Record<StepId, string> = {
 
 /**
  * Guided setup: looks at the device (processor, memory, USB buses, radios),
- * asks what to receive, plans which radio does what (sharing wide radios
- * when there aren't enough), optionally gives RTL-SDRs serials of their own,
- * and applies it all. Optional: the xng page and the Radios page do the same
- * by hand.
+ * asks what to receive and with which decoder, plans which radio does what
+ * (xng can share a wide radio when there aren't enough), optionally gives RTL-SDRs serials of their own,
+ * and applies it all. Optional: each app's own setup and the Radios page do
+ * the same by hand.
  */
 export default function GuidedSetup() {
   const g = useGuidedSetup();
   const { setup } = g;
   const [step, setStep] = useState(0);
+  const hasChoices = g.decoderChoices.length > 0;
   const steps = useMemo<StepId[]>(
-    () => ["check", "modes", "plan", ...(setup.airband ? (["atc"] as StepId[]) : []), "station", "apply"],
-    [setup.airband],
+    () => [
+      "check",
+      "modes",
+      ...(hasChoices ? (["decoders"] as StepId[]) : []),
+      "plan",
+      ...(setup.airband ? (["atc"] as StepId[]) : []),
+      // The station ID, sharing and sonde uploads are xng's.
+      ...(g.usesXng ? (["station"] as StepId[]) : []),
+      "apply",
+    ],
+    [hasChoices, setup.airband, g.usesXng],
   );
   const current = steps[Math.min(step, steps.length - 1)];
-  const busy = ["serials", "refresh", "xng"].includes(g.phase);
+  const busy = ["serials", "refresh", "apps"].includes(g.phase);
   const done = g.phase === "done";
 
   useEffect(() => {
@@ -52,8 +63,10 @@ export default function GuidedSetup() {
         ? g.interests.length === 0
           ? "Turn on at least one mode."
           : null
+        : current === "decoders"
+          ? g.decodersProblem
         : current === "plan"
-          ? setup.radiosProblem
+          ? g.radiosProblem
           : current === "atc"
             ? setup.atcProblem
             : current === "station"
@@ -70,7 +83,7 @@ export default function GuidedSetup() {
         title="Guided setup"
         actions={<Button asChild variant="outline" size="sm"><Link href="/feeds">Manage feeds</Link></Button>}
         badge={setup.demo ? <DemoBadge /> : undefined}
-        description="Airwaves looks at this device and its radios, suggests what each radio should do, and sets it all up. Change anything before you apply."
+        description="Airwaves looks at this device and its radios, helps you choose decoders for them, and sets it all up. Change anything before you apply."
       />
 
       <ol className="flex flex-wrap items-center gap-2" aria-label="Steps">
@@ -112,6 +125,7 @@ export default function GuidedSetup() {
       <div>
         {current === "check" && <CheckStep g={g} />}
         {current === "modes" && <ModesStep g={g} />}
+        {current === "decoders" && <DecodersStep g={g} />}
         {current === "plan" && <PlanStep g={g} />}
         {current === "atc" && <AtcStep setup={setup} />}
         {current === "station" && setup.sonde && <SondeStep setup={setup} />}

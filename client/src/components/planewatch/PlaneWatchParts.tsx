@@ -42,7 +42,7 @@ export function Section({
   );
 }
 
-function Tile({
+export function Tile({
   selected,
   disabled,
   onSelect,

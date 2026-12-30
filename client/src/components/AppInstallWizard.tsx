@@ -41,6 +41,7 @@ import {
   sourceProblem,
   type SourceChoice,
 } from "@/components/planewatch/planeWatchModel";
+import { driverSerial, sdrFieldValue } from "@/components/setup/decoderPlan";
 import XngInstallWizard from "@/components/xng/XngInstallWizard";
 import ReceiverInstallWizard from "@/components/planewatch/ReceiverInstallWizard";
 import AutoRxInstallWizard from "@/components/autorx/AutoRxInstallWizard";
@@ -692,18 +693,9 @@ function SdrSelect({
     );
   }
 
-  const driverFor = (t: string) =>
-    t?.toLowerCase().includes("airspy") ? "airspy" : "rtlsdr";
-
   // Encode the picked device into the env value the app expects: a SoapySDR
   // device string, or (for readsb/dump978-style apps) the bare serial.
-  const encode = (d: SdrDevice): string => {
-    if (format === "serial") return d.serial ?? "";
-    const driver = driverFor(d.device_type as unknown as string);
-    return d.serial
-      ? `driver=${driver},serial=${d.serial}`
-      : `driver=${driver}`;
-  };
+  const encode = (d: SdrDevice): string => sdrFieldValue(format, d);
 
   const serialCounts = serialCountsFor(list);
   const selectedById = list.find((device) => device.id === selectedDeviceId);
@@ -715,7 +707,7 @@ function SdrSelect({
       (device) =>
         device.serial &&
         valueSerial &&
-        device.serial.toLowerCase() === valueSerial.toLowerCase() &&
+        driverSerial(device.serial).toLowerCase() === driverSerial(valueSerial).toLowerCase() &&
         serialCounts[device.serial.toLowerCase()] === 1,
     );
   const selectValue = selectedByValue?.id ?? (value ? "__manual" : "__auto");
