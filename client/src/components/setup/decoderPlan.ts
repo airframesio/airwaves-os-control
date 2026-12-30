@@ -98,12 +98,13 @@ export function radiosFor(app: CatalogApp, modes: ModeId[], ctx: DecoderContext)
 
 /** Another running app that publishes a port this one needs. */
 function portClash(app: CatalogApp, ctx: DecoderContext): string | null {
-  const wanted = new Set(app.ports.map((p) => p.host_port).filter((p): p is number => p != null));
+  const key = (p: { host_port?: number | null; protocol?: string }) => `${p.host_port}/${(p.protocol || "tcp").toLowerCase()}`;
+  const wanted = new Set(app.ports.filter((p) => p.host_port != null).map(key));
   const other = ctx.containers.find(
     (c) =>
       c.state === "running" &&
       c.name !== `airwaves-${app.id}` &&
-      c.ports.some((p) => p.host_port != null && wanted.has(p.host_port)),
+      c.ports.some((p) => p.host_port != null && wanted.has(key(p))),
   );
   if (!other) return null;
   const id = other.name.replace(/^airwaves-/, "");

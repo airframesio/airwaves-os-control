@@ -106,6 +106,9 @@ test("a running app on the same network ports blocks a decoder", () => {
     containers: [{ id: "u", name: "airwaves-ultrafeeder", image: "", status: "Up", state: "running", created: 0, ports: [port(30005)] }],
   });
   assert.match(decoderOptions("adsb", c).find((o) => o.id === "readsb")!.problem!, /^ultrafeeder is running/);
+  // The same number over UDP is another port.
+  c.containers[0].ports[0].protocol = "udp";
+  assert.equal(decoderOptions("adsb", c).find((o) => o.id === "readsb")!.problem, null);
 });
 
 test("each app gets its own radio, and leaves a mode its only one", () => {

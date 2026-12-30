@@ -39,6 +39,8 @@ import {
 import { WIZARD_MODES, canReceive, defaultInterests, emptyPlan, loadNotes, planLoad, planRadios, plannable, type SetupPlan } from "./setupPlan";
 
 export type ApplyPhase = "idle" | "serials" | "refresh" | "apps" | "done" | "error";
+const SERIALS = "serials";
+
 export type StepState = "running" | "done" | "failed";
 
 /** Everything one Apply does, fixed when it starts. */
@@ -92,6 +94,11 @@ export function useGuidedSetup() {
 
   // ---- Decoders ---------------------------------------------------------
   const catalog = useAppCatalog();
+  // Without the catalog xng would look like the only decoder there is.
+  const catalogProblem =
+    setup.demo || catalog.data ? null
+    : catalog.isError ? "Couldn't load the app catalog. Reload the page to try again."
+    : "Loading the app catalog…";
   const containers = useContainers();
   const { data: config } = useConfig();
   const ctx: DecoderContext = useMemo(
@@ -128,8 +135,10 @@ export function useGuidedSetup() {
     setPins((prev) => ({ ...prev, [appId]: radioId }));
   };
   const [typed, setTyped] = useState<Record<string, Record<string, string>>>({});
-  const setAppValue = (appId: string, key: string, value: string) =>
+  const setAppValue = (appId: string, key: string, value: string) => {
+    startOver();
     setTyped((prev) => ({ ...prev, [appId]: { ...prev[appId], [key]: value } }));
+  };
   /** The settings an app needs: typed here, else saved, else its defaults. */
   const valuesFor = (app: CatalogApp): Record<string, string> => {
     const saved = recordedEnv(config?.apps, app.id);
@@ -195,7 +204,7 @@ export function useGuidedSetup() {
 
   /** Radios xng ends up running with this plan. */
   const usesXng = setup.active.some((r) => !appRadios.has(r.id));
-  const stopXng = !usesXng && apps.jobs.length > 0 && setup.radios.some((r) => r.usage.state === "xng");
+  const stopXng = !usesXng && setup.anyAppReclaims && apps.jobs.length > 0 && setup.radios.some((r) => r.usage.state === "xng");
   // What each radio runs, whichever app runs it, for the load estimate.
   const allPlans = useMemo(() => {
     const plans: Record<string, RadioPlan> = { ...setup.plans };
@@ -263,6 +272,8 @@ export function useGuidedSetup() {
   /** A new choice after a failed run starts over from what is set up by now. */
   const startOver = () => {
     if (phase !== "error") return;
+    // Serials already written stay as they are.
+    if (finished.current.has(SERIALS)) setSerialize(false);
     setRun(null);
     setSteps({});
     setError(null);
@@ -330,7 +341,7 @@ export function useGuidedSetup() {
     setRun(plan);
     // Radios change hands as this runs; keep the live plan from reshuffling.
     setPins((prev) => ({ ...prev, ...Object.fromEntries(plan.jobs.map((j) => [j.app.id, j.radioId])) }));
-    if (serialChanges.length === 0) {
+    if (serialChanges.length === 0 || finished.current.has(SERIALS)) {
       void setUp(plan);
       return;
     }
@@ -362,6 +373,7 @@ export function useGuidedSetup() {
             failed("Some serials couldn't be written. Nothing else was changed.");
             return;
           }
+          finished.current.add(SERIALS);
           setSteps((prev) => ({ ...prev, serials: "done" }));
           await queryClient.refetchQueries({ queryKey: ["xng", "radios"] });
           setPhase("refresh");
@@ -400,13 +412,26 @@ export function useGuidedSetup() {
     : !setup.settingsReady ? "Loading settings…"
     : // A failed run goes on with what it set out to do.
       run ? null
-    : decodersProblem ?? radiosProblem ??
+    : catalogProblem ?? decodersProblem ?? radiosProblem ??
       (nothingToDo ? "Everything you chose is already running." : null) ??
       (usesXng ? setup.stationProblem ?? (setup.sonde ? setup.sondeProblem : null) ?? setup.atcProblem : null) ??
       (serialProblem ? `Serials: ${serialProblem}` : null);
 
+  // Editing xng's settings after a failed run counts as a new choice too, or
+  // Try again would skip xng and leave the edit unsaved.
+  const editable = Object.fromEntries(
+    Object.entries(setup).map(([name, value]) =>
+      typeof value === "function" && /^(set|forget)/.test(name)
+        ? [name, (...args: unknown[]) => {
+            startOver();
+            return (value as (...a: unknown[]) => unknown)(...args);
+          }]
+        : [name, value],
+    ),
+  ) as typeof setup;
+
   return {
-    setup,
+    setup: editable,
     system: info.data ?? null,
     buses,
     busesLoading: usb.isLoading,
@@ -436,10 +461,16 @@ export function useGuidedSetup() {
     load,
     notes,
     serialsOn,
-    setSerialize,
+    setSerialize: (on: boolean) => {
+      startOver();
+      setSerialize(on);
+    },
     serialTrouble,
     serialStyle,
-    setSerialStyle,
+    setSerialStyle: (style: FunctionStyle) => {
+      startOver();
+      setSerialStyle(style);
+    },
     serialRows,
     serialChanges,
     phase,
@@ -448,6 +479,7 @@ export function useGuidedSetup() {
     run: shown,
     steps,
     apply,
+    catalogProblem,
     decodersProblem,
     radiosProblem,
     applyProblem,
