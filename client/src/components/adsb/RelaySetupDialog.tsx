@@ -16,11 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { useAppSources, useConfig, useInstallApp, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
+import { useAppSources, useConfig, useInstallApp, useOptionalSources, useUpdateAppConfig } from "@/hooks/useAirwavesApi";
 import { Section, SourcePicker, useStationLocation } from "@/components/planewatch/PlaneWatchParts";
 import {
   initialChoice,
   isXngSource,
+  optionalChoice,
+  optionalSourceEnv,
+  optionalSourceProblem,
   recordedEnv,
   sourceEnv,
   sourceProblem,
@@ -66,6 +69,8 @@ export default function RelaySetupDialog({
   const config = useConfig();
   const sources = useAppSources(RELAY_APP, open);
   const req = sources.data?.[0];
+  // UAT (978 MHz) is optional. Managers without it list none, and nothing about it is saved.
+  const uatReq = useOptionalSources(RELAY_APP, open).data?.find((r) => r.kind === "uat");
   const location = useStationLocation(open);
   const install = useInstallApp();
   const update = useUpdateAppConfig();
@@ -137,6 +142,9 @@ export default function RelaySetupDialog({
   const [sel, setSel] = useState<RelaySelection>({ networks: [], mlat: [], ids: {}, ports: {}, name: "" });
   const [choice, setChoice] = useState<SourceChoice | null>(null);
   const [changeSource, setChangeSource] = useState(false);
+  // undefined: not touched, so the saved source stays.
+  const [uatPick, setUatPick] = useState<SourceChoice | null | undefined>(undefined);
+  const [savedEnv, setSavedEnv] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   // Feeds keeps a visited tab mounted. Close when the tab is left, but never
@@ -186,6 +194,8 @@ export default function RelaySetupDialog({
     const env = recordedEnv(config.data?.apps, RELAY_APP);
     setSel(relaySelection(env, relayNetworks.find((n) => n.id === preselect), registered));
     setSavedHost(env[req?.host_key ?? "BEASTHOST"]?.trim() ?? "");
+    setSavedEnv(env);
+    setUatPick(undefined);
     setChoice(null);
     setChangeSource(!installed);
     setQuery("");
@@ -209,6 +219,10 @@ export default function RelaySetupDialog({
     : (req?.current ?? overview.relay.source ?? undefined);
   const keptXng = kept?.app_id === "xng" || (!!kept?.host && isXngSource({ kind: "custom", host: kept.host, port: "" }));
   const xng = changeSource ? isXngSource(choice) : keptXng;
+  const uatChoice = uatPick !== undefined ? uatPick : uatReq ? optionalChoice(uatReq, savedEnv) : null;
+  // An untouched source that is down now doesn't block other changes here;
+  // the manager has the last word on saving.
+  const uatProblem = uatReq && uatPick !== undefined ? optionalSourceProblem(uatReq, uatPick) : null;
   const mlatProblems = location.data?.mlat.problems ?? overview.relay.mlat_problems;
   // xng's Beast can't be used for MLAT: keep the switches as chosen (in case the
   // source changes back) but save without MLAT.
@@ -226,6 +240,7 @@ export default function RelaySetupDialog({
               (p): p is string => !!p,
             )
           : []),
+        ...(uatProblem ? [`UAT source: ${uatProblem}`] : []),
         ...(wantsMlat && mlatProblems.length ? ["MLAT needs the antenna's exact position. " + mlatProblems.join(" ")] : []),
       ];
 
@@ -241,6 +256,7 @@ export default function RelaySetupDialog({
     setError("");
     const env = {
       ...(changeSource && req && choice ? sourceEnv(req, choice) : {}),
+      ...(uatReq && uatPick !== undefined ? optionalSourceEnv(uatReq, uatPick) : {}),
       ...relayEnv(effective, registered),
     };
     try {
@@ -397,6 +413,15 @@ export default function RelaySetupDialog({
                 </p>
               )}
             </Section>
+
+            {uatReq && (
+              <Section
+                title="UAT source (optional)"
+                description="In the United States many light aircraft send their position on 978 MHz (UAT) instead of 1090 MHz. dump978 hears them with a radio of its own. What it hears goes to every network picked above."
+              >
+                <SourcePicker req={uatReq} choice={uatChoice} onChange={setUatPick} onNone={() => setUatPick(null)} />
+              </Section>
+            )}
           </fieldset>
         )}
 

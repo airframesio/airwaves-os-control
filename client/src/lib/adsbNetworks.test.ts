@@ -18,6 +18,7 @@ import {
   toggle,
   validStationReply,
 } from "./adsbNetworks.ts";
+import { defaultSourcePort, optionalChoice, optionalSourceEnv, optionalSourceProblem } from "../components/planewatch/planeWatchModel.ts";
 import type { AdsbNetwork } from "./api.ts";
 
 const net = (id: string, extra: Partial<AdsbNetwork> = {}): AdsbNetwork => ({
@@ -236,4 +237,25 @@ test("filters put fed networks first", () => {
   assert.deepEqual(filterNetworks(list, "fed").map((n) => n.id), ["a"]);
   assert.deepEqual(filterNetworks(list, "account").map((n) => n.id), ["c"]);
   assert.deepEqual(filterNetworks(list, "all", "C").map((n) => n.id), ["c"]);
+});
+
+test("a UAT source is off until picked, and picking None clears a saved one", () => {
+  const req = {
+    kind: "uat", label: "UAT source", host_key: "AIRWAVES_UAT_HOST", port_key: "AIRWAVES_UAT_PORT",
+    providers: ["dump978"], allow_custom: true,
+    candidates: [{ app_id: "dump978", name: "dump978", host: "airwaves-dump978", port: 30978, installed: true, running: true, ready: true, recommended: true }],
+  };
+  // Ready, but never suggested: nothing extra is shared unasked.
+  assert.equal(optionalChoice(req, {}), null);
+  assert.deepEqual(optionalSourceEnv(req, null), { AIRWAVES_UAT_HOST: "" });
+  assert.equal(optionalSourceProblem(req, null), null);
+
+  const app = optionalChoice(req, { AIRWAVES_UAT_HOST: "Airwaves-dump978.", AIRWAVES_UAT_PORT: "30978" });
+  assert.deepEqual(app, { kind: "app", appId: "dump978" });
+  assert.deepEqual(optionalSourceEnv(req, app), { AIRWAVES_UAT_HOST: "airwaves-dump978", AIRWAVES_UAT_PORT: "30978" });
+
+  assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "pi.local" }), { kind: "custom", host: "pi.local", port: "30978" });
+  assert.match(optionalSourceProblem(req, { kind: "custom", host: "a,b", port: "1" }) ?? "", /address/);
+  // AirNav Radar reads dump978's decoded output on the next port.
+  assert.equal(defaultSourcePort({ kind: "uat_json" }), "30979");
 });

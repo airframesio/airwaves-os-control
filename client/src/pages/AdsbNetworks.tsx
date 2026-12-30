@@ -222,11 +222,16 @@ function RelaySummary({ overview, demo, onSetup }: { overview: AdsbNetworksOverv
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4 border-t border-border/60 pt-4 md:grid-cols-4">
-        <Fact icon={RadioTower} label="ADS-B source" value={r.source ? `${r.source.host}:${r.source.port}` : "—"} />
+        <Fact icon={RadioTower} label="ADS-B source" value={r.source ? `${r.source.host}:${r.source.port}` : "—"} hint={r.uat_source ? `UAT: ${r.uat_source.host}:${r.uat_source.port}` : undefined} />
         <Fact icon={Plane} label="Aircraft" value={r.aircraft != null ? `${r.aircraft}` : "—"} hint={r.aircraft_with_position != null ? `${r.aircraft_with_position} with position` : undefined} />
         <Fact icon={Gauge} label="Messages" value={r.messages_per_s != null ? `${Math.round(r.messages_per_s)}/s` : "—"} />
         <Fact icon={Send} label="Sent" value={formatRate(r.sent_bytes_per_s)} hint="to all its networks" />
       </div>
+      {r.state === "running" && r.uat_source && !r.uat_source.reachable && (
+        <p className="text-sm text-amber-700 dark:text-amber-300">
+          Can't reach the UAT source, so only 1090 MHz aircraft are fed.
+        </p>
+      )}
       {r.mlat_problems.length > 0 && (
         <p className="text-sm text-amber-700 dark:text-amber-300">
           MLAT: {r.mlat_problems.join(" ")}{" "}

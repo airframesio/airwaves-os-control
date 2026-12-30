@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { locationApi, type AppSources, type StationLocation } from "@/lib/api";
-import { ATC_URL, apiKeyProblem, defaultSourcePort, sourcePortLabel, type SourceChoice } from "./planeWatchModel";
+import { ATC_URL, apiKeyProblem, defaultSourcePort, isUat, sourcePortLabel, type SourceChoice } from "./planeWatchModel";
 
 export function Section({
   title,
@@ -93,15 +93,29 @@ export function SourcePicker({
   choice,
   onChange,
   onInstall,
+  onNone,
 }: {
   req: AppSources;
   choice: SourceChoice | null;
   onChange: (c: SourceChoice) => void;
   onInstall?: (appId: string) => void;
+  /** Set for an input the app can do without: adds a "none" choice, picked while `choice` is null. */
+  onNone?: () => void;
 }) {
   const custom = choice?.kind === "custom" ? choice : null;
+  // Two pickers can be on one page (ADS-B and UAT).
+  const hostId = `source-${req.host_key}`;
+  const portId = `source-${req.port_key}`;
   return (
     <div role="radiogroup" aria-label={req.label} className="grid gap-3">
+      {onNone && (
+        <Tile selected={!choice} onSelect={onNone}>
+          <span className="font-medium">None</span>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {isUat(req) ? "Feed 1090 MHz only. Right for everywhere outside the United States." : "Leave this out."}
+          </p>
+        </Tile>
+      )}
       {req.candidates.map((c) => {
         const selected = choice?.kind === "app" && choice.appId === c.app_id;
         return (
@@ -116,7 +130,7 @@ export function SourcePicker({
               )}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {c.note ?? `Serves ${req.kind === "sbs" ? "SBS" : req.kind === "nmea" ? "AIS" : "ADS-B"} on ${c.host}:${c.port}.`}
+              {c.note ?? `Serves ${req.kind === "sbs" ? "SBS" : req.kind === "nmea" ? "AIS" : isUat(req) ? "UAT" : "ADS-B"} on ${c.host}:${c.port}.`}
             </p>
             {c.action === "install" && onInstall && (
               <Button
@@ -155,7 +169,9 @@ export function SourcePicker({
               ? "Any readsb, dump1090 or other SBS (BaseStation) output your device can reach."
               : req.kind === "nmea"
                 ? "Any AIS receiver or decoder serving NMEA over TCP that your device can reach."
-                : "Any readsb, dump1090 or other Beast output your device can reach."}
+                : isUat(req)
+                  ? "A dump978 your device can reach."
+                  : "Any readsb, dump1090 or other Beast output your device can reach."}
           </p>
           {custom && (
             <div
@@ -163,9 +179,9 @@ export function SourcePicker({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="space-y-1.5">
-                <Label htmlFor="pw-custom-host">Address</Label>
+                <Label htmlFor={hostId}>Address</Label>
                 <Input
-                  id="pw-custom-host"
+                  id={hostId}
                   value={custom.host}
                   placeholder="192.168.1.20"
                   autoComplete="off"
@@ -174,9 +190,9 @@ export function SourcePicker({
               </div>
               {req.port_key && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="pw-custom-port">{sourcePortLabel(req)}</Label>
+                  <Label htmlFor={portId}>{sourcePortLabel(req)}</Label>
                   <Input
-                    id="pw-custom-port"
+                    id={portId}
                     value={custom.port}
                     inputMode="numeric"
                     placeholder={defaultSourcePort(req)}
