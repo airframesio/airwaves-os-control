@@ -242,8 +242,11 @@ test("filters put fed networks first", () => {
 test("a UAT source is off until picked, and picking None clears a saved one", () => {
   const req = {
     kind: "uat", label: "UAT source", host_key: "AIRWAVES_UAT_HOST", port_key: "AIRWAVES_UAT_PORT",
-    providers: ["dump978"], allow_custom: true,
-    candidates: [{ app_id: "dump978", name: "dump978", host: "airwaves-dump978", port: 30978, installed: true, running: true, ready: true, recommended: true }],
+    providers: ["dump978", "xng"], allow_custom: true,
+    candidates: [
+      { app_id: "dump978", name: "dump978", host: "airwaves-dump978", port: 30978, installed: true, running: true, ready: true },
+      { app_id: "xng", name: "xng", host: "airwaves-xng", port: 30978, installed: true, running: true, ready: true },
+    ],
   };
   // Ready, but never suggested: nothing extra is shared unasked.
   assert.equal(optionalChoice(req, {}), null);
@@ -253,6 +256,7 @@ test("a UAT source is off until picked, and picking None clears a saved one", ()
   const app = optionalChoice(req, { AIRWAVES_UAT_HOST: "Airwaves-dump978.", AIRWAVES_UAT_PORT: "30978" });
   assert.deepEqual(app, { kind: "app", appId: "dump978" });
   assert.deepEqual(optionalSourceEnv(req, app), { AIRWAVES_UAT_HOST: "airwaves-dump978", AIRWAVES_UAT_PORT: "30978" });
+  assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "airwaves-xng" }), { kind: "app", appId: "xng" });
 
   assert.deepEqual(optionalChoice(req, { AIRWAVES_UAT_HOST: "pi.local" }), { kind: "custom", host: "pi.local", port: "30978" });
   assert.match(optionalSourceProblem(req, { kind: "custom", host: "a,b", port: "1" }) ?? "", /address/);

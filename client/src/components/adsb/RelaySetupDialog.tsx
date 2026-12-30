@@ -417,7 +417,7 @@ export default function RelaySetupDialog({
             {uatReq && (
               <Section
                 title="UAT source (optional)"
-                description="In the United States many light aircraft send their position on 978 MHz (UAT) instead of 1090 MHz. dump978 hears them with a radio of its own. What it hears goes to every network picked above."
+                description="In the United States many light aircraft send their position on 978 MHz (UAT) instead of 1090 MHz. dump978 or xng hears them with a radio set to it. What it hears goes to every network picked above."
               >
                 <SourcePicker req={uatReq} choice={uatChoice} onChange={setUatPick} onNone={() => setUatPick(null)} />
               </Section>

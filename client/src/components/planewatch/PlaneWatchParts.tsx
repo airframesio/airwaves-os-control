@@ -1,7 +1,6 @@
 import type React from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -84,8 +83,8 @@ function Tile({
 }
 
 /**
- * Pick where the feeder's ADS-B (or AIS) comes from: an app on this device (xng
- * first), or a receiver elsewhere on the network. Apps that aren't ready say
+ * Pick where the feeder's ADS-B (or AIS) comes from: an app on this device
+ * (any decoder that serves it, none favored), or a receiver elsewhere on the network. Apps that aren't ready say
  * what they need, with a button to install them or a link to their settings.
  */
 export function SourcePicker({
@@ -122,7 +121,6 @@ export function SourcePicker({
           <Tile key={c.app_id} selected={selected} disabled={!c.ready} onSelect={() => onChange({ kind: "app", appId: c.app_id })}>
             <div className="flex flex-wrap items-center gap-2">
               <span className={cn("font-medium", !c.ready && "text-muted-foreground")}>{c.name}</span>
-              {c.recommended && <Badge className="bg-primary/15 text-primary hover:bg-primary/15">Recommended</Badge>}
               {c.installed && c.ready && (
                 <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Ready
@@ -135,7 +133,7 @@ export function SourcePicker({
             {c.action === "install" && onInstall && (
               <Button
                 size="sm"
-                variant={c.recommended ? "default" : "outline"}
+                variant="outline"
                 className="mt-3"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -170,7 +168,7 @@ export function SourcePicker({
               : req.kind === "nmea"
                 ? "Any AIS receiver or decoder serving NMEA over TCP that your device can reach."
                 : isUat(req)
-                  ? "A dump978 your device can reach."
+                  ? "Any dump978 output your device can reach."
                   : "Any readsb, dump1090 or other Beast output your device can reach."}
           </p>
           {custom && (

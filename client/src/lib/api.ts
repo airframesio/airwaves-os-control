@@ -1155,7 +1155,7 @@ export interface CatalogApp {
 
 /** Something an app needs another app to serve. See docs/APP-SDK.md. */
 export interface AppRequirement {
-  /** "beast": Mode S / ADS-B in Beast format; "uat", "uat_json": dump978's 978 MHz output. */
+  /** "beast": Mode S / ADS-B in Beast format; "uat", "uat_json": 978 MHz in dump978's formats. */
   kind: string;
   label: string;
   description?: string;
@@ -1179,7 +1179,8 @@ export interface SourceCandidate {
   running: boolean;
   /** Can be picked now. */
   ready: boolean;
-  recommended: boolean;
+  /** Older managers mark xng; not shown, since no decoder is favored. */
+  recommended?: boolean;
   /** What keeps it from being picked, or what happens when it is. */
   note?: string;
   /** "install" (not installed) or "configure" (needs a setting first). */

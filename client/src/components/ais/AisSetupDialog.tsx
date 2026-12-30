@@ -267,7 +267,7 @@ export default function AisSetupDialog({
               description={
                 installed && !changeSource
                   ? `Using ${keptSource ? `${keptSource.host}:${keptSource.port}` : "the source you picked"}.`
-                  : "Where the feeder takes its AIS from. It reads NMEA over TCP, so xng or AIS-catcher keep the radio and the feeder only shares what they decode."
+                  : "Where the feeder takes its AIS from. It reads NMEA over TCP, so AIS-catcher or xng keeps the radio and the feeder only shares what they decode."
               }
             >
               {installed && !changeSource ? (

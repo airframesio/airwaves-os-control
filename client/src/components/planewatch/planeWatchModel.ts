@@ -44,7 +44,7 @@ export function sourceProblem(req: AppSources | undefined, choice: SourceChoice 
   return null;
 }
 
-/** 978 MHz from dump978: raw messages, or the same decoded to JSON. */
+/** 978 MHz in dump978's formats: raw messages, or the same decoded to JSON. */
 export function isUat(req: Pick<AppSources, "kind">): boolean {
   return req.kind === "uat" || req.kind === "uat_json";
 }
@@ -74,7 +74,7 @@ export function optionalSourceProblem(req: AppSources, choice: SourceChoice | nu
 
 /** "Beast port", "SBS port" or "NMEA port". */
 export function sourcePortLabel(req: Pick<AppSources, "kind">): string {
-  if (isUat(req)) return "dump978 port";
+  if (isUat(req)) return "UAT port";
   return req.kind === "sbs" ? "SBS port" : req.kind === "nmea" ? "NMEA port" : "Beast port";
 }
 
@@ -83,7 +83,7 @@ export function defaultSourcePort(req: Pick<AppSources, "kind">): string {
   return req.kind === "sbs" ? "30003" : req.kind === "nmea" ? "10110" : "30005";
 }
 
-/** What the installed app uses now, as a choice; else the best ready app. */
+/** What the installed app uses now, as a choice; else the first ready app. */
 export function initialChoice(req: AppSources | undefined): SourceChoice | null {
   if (!req) return null;
   const cur = req.current;
