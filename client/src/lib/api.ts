@@ -1260,8 +1260,30 @@ export interface DatalinkNetwork {
   check_url?: string | null;
   identified_by: string;
   data_use: string;
+  /** Picked in xng's settings. */
   chosen: boolean;
   modes: DatalinkModeStatus[];
+  /** The other decoders that can supply it. Absent on older managers. */
+  decoders?: DatalinkSupply[];
+}
+
+/** What one decoder (not xng) sends one network. */
+export interface DatalinkSupply {
+  app_id: string;
+  chosen: boolean;
+  modes: { mode: DatalinkMode; sent_last_hour: number; error?: string }[];
+}
+
+/** A decoder other than xng that can supply datalink networks. */
+export interface DatalinkDecoder {
+  app_id: string;
+  name: string;
+  modes: DatalinkMode[];
+  installed: boolean;
+  running: boolean;
+  /** Can be picked now. */
+  ready: boolean;
+  note?: string;
 }
 
 export interface DatalinkNetworksOverview {
@@ -1272,6 +1294,9 @@ export interface DatalinkNetworksOverview {
     feeds_airframes: boolean;
     station_id: string | null;
   };
+  /** The ID the other decoders' messages are sent under. */
+  station_id?: string | null;
+  decoders?: DatalinkDecoder[];
   networks: DatalinkNetwork[];
 }
 
@@ -1281,6 +1306,12 @@ export const DATALINK_NETWORKS_KEY = "XNG_DATALINK_NETWORKS";
 export const datalinkNetworksApi = {
   overview: (signal?: AbortSignal) =>
     apiFetch<DatalinkNetworksOverview>("/datalink-networks", { cache: "no-store", signal }),
+  /** Which decoders (not xng) supply a network. None turns them off. */
+  setDecoders: (network: string, decoders: string[], stationId?: string) =>
+    apiFetch<DatalinkNetworksOverview>(`/datalink-networks/${encodeURIComponent(network)}/decoders`, {
+      method: "PUT",
+      body: JSON.stringify({ decoders, station_id: stationId }),
+    }),
 };
 
 /** One ADS-B network and its state on this device (GET /adsb-networks). */
