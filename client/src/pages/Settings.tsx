@@ -19,6 +19,7 @@ import { useConfig, useSystemInfo } from "@/hooks/useAirwavesApi";
 import { demoModeEnabled } from "@/lib/demoMode";
 import InstallToDisk from "@/components/InstallToDisk";
 import SshSetting from "@/components/SshSetting";
+import GlobalDnsSetting from "@/components/GlobalDnsSetting";
 import AutoUpdateSetting from "@/components/AutoUpdateSetting";
 import ProfilingSetting from "@/components/ProfilingSetting";
 import LocationSetting from "@/components/LocationSetting";
@@ -331,6 +332,8 @@ export default function Settings() {
             </div>
           </CardContent>
         </Card>
+
+        <GlobalDnsSetting apiAvailable={apiAvailable} />
 
         {/* Updates */}
         <Card className="bg-card/50 backdrop-blur-sm border-border/50">

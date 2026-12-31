@@ -143,6 +143,9 @@ function LinkCard({ data, onRefresh, refreshing }: { data: AirframesDevice; onRe
             <div className="font-medium">{ago(d?.lastHeartbeatAt)}</div>
           </div>
         </div>
+        <Link href="/settings#global-dns" className="inline-flex items-center gap-1 text-primary hover:underline">
+          Manage global DNS names in Settings
+        </Link>
         <div>
           <div className="mb-2 flex items-center gap-2 text-muted-foreground">
             <Rss className="h-3.5 w-3.5" /> Feeds reported to your account
@@ -380,6 +383,10 @@ export default function AirframesAccount() {
             <div className="flex gap-2">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
               <span>Your Airframes stations listed here, with the one this device feeds marked. Free.</span>
+            </div>
+            <div className="flex gap-2">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+              <span>Optional global DNS names for opening this device on your local network.</span>
             </div>
             <div className="flex gap-2">
               <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
